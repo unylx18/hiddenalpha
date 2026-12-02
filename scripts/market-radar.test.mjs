@@ -44,6 +44,19 @@ test("market pulse: breadth, weighting and mood", () => {
   assert.equal(marketPulse([]).pairs, 0);
 });
 
+test("pulse averages ignore thin pairs and clip spikes", () => {
+  const rows = [
+    toRadarRow(raw("BTCUSDT", 100, -0.01, 9e9), 480), toRadarRow(raw("ETHUSDT", 10, -0.01, 3e9), 480),
+    toRadarRow(raw("SOLUSDT", 10, -0.01, 1e9), 480), toRadarRow(raw("XRPUSDT", 1, -0.01, 5e8), 480),
+    toRadarRow(raw("DOGEUSDT", 1, -0.01, 3e8), 480),
+    toRadarRow(raw("MEMEUSDT", 1, 0.92, 1e7, "-0.02"), 60), // thin, +92%, -2%/1h funding
+  ];
+  const p = marketPulse(rows);
+  assert.ok(p.weightedChange < 0, "a thin meme spike must not flip the market average");
+  assert.ok(Math.abs(p.avgFunding8h - 0.0001) < 1e-9);
+  assert.equal(p.extremeFunding, 1);
+});
+
 test("formatting helpers", () => {
   assert.equal(compactUsd(1_234_000_000), "$1.23B");
   assert.equal(compactUsd(45_600_000), "$45.6M");

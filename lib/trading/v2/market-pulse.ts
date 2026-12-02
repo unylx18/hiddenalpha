@@ -87,6 +87,9 @@ export function funding8h(row: Pick<RadarRow, "funding" | "fundingHours">): numb
 }
 
 export const EXTREME_FUNDING_8H = 0.0005;
+/** Averages describe the liquid market; thin pairs and meme spikes would otherwise dominate. */
+export const PULSE_LIQUID_USD = 20_000_000;
+const clip = (v: number, lim: number) => Math.max(-lim, Math.min(lim, v));
 
 const pct = (v: number, d = 1) => `${v > 0 ? "+" : ""}${v.toFixed(d)}%`;
 
@@ -96,13 +99,17 @@ export function marketPulse(rows: readonly RadarRow[]): MarketPulse {
   const declining = rows.filter(r => r.change24h < 0).length;
   const breadth = pairs ? advancing / pairs : 0;
   const turnover24h = rows.reduce((s, r) => s + r.turnover24h, 0);
-  const weightedChange = turnover24h ? rows.reduce((s, r) => s + r.change24h * r.turnover24h, 0) / turnover24h : 0;
+  const liquid = rows.filter(r => r.turnover24h >= PULSE_LIQUID_USD);
+  const base = liquid.length >= 5 ? liquid : rows;
+  const baseTurnover = base.reduce((s, r) => s + r.turnover24h, 0);
+  const weightedChange = baseTurnover ? base.reduce((s, r) => s + clip(r.change24h, 20) * r.turnover24h, 0) / baseTurnover : 0;
   let fw = 0, fs = 0, extremeFunding = 0;
   for (const r of rows) {
     const f = funding8h(r);
     if (f === null) continue;
-    fw += r.turnover24h; fs += f * r.turnover24h;
     if (Math.abs(f) >= EXTREME_FUNDING_8H) extremeFunding++;
+    if (base !== rows && r.turnover24h < PULSE_LIQUID_USD) continue;
+    fw += r.turnover24h; fs += clip(f, 0.003) * r.turnover24h;
   }
   const avgFunding8h = fw ? fs / fw : null;
   const btc = rows.find(r => r.symbol === "BTCUSDT");

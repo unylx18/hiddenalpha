@@ -16,9 +16,13 @@ function subscribe(cb: () => void) {
 const readSeen = () => { try { return window.localStorage.getItem(SEEN_KEY) ?? ""; } catch { return ""; } };
 const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
+/** Several bells can be mounted (mobile bar + page header); notify once per signal. */
+const notified = new Set<string>();
 function notify(fresh: FeedSignal[]) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   for (const s of fresh.slice(0, 3)) {
+    if (notified.has(s.id)) continue;
+    notified.add(s.id);
     try {
       new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
         body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · ${s.leverage}x`

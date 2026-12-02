@@ -23,14 +23,14 @@ export const metadata: Metadata = {
     template: "%s | Hidden Alpha",
   },
   description:
-    "Sinyal crypto futures dengan entry, take profit, stop loss dan leverage, plus risk manager, jurnal dan analitik portofolio.",
+    "Radar live seluruh perpetual Bybit, terminal untuk pair apa pun, kalkulator risiko, jurnal dan sinyal dengan track record publik.",
   applicationName: "Hidden Alpha",
-  keywords: ["Hidden Alpha", "crypto signals", "trading terminal", "risk management", "Bybit", "trading journal"],
+  keywords: ["Hidden Alpha", "terminal trading crypto", "radar pasar crypto", "funding rate", "Bybit", "jurnal trading", "kalkulator risiko"],
   openGraph: {
     type: "website",
     siteName: "Hidden Alpha",
-    title: "Hidden Alpha — Trading pakai rencana, bukan perasaan",
-    description: "Sinyal crypto futures dengan entry, TP, SL dan leverage yang jelas, dicek terhadap aturan risikomu sendiri.",
+    title: "Hidden Alpha — Seluruh pasar crypto futures, satu layar",
+    description: "Radar live ratusan perpetual Bybit, chart dan analisis per pair, kalkulator risiko dan jurnal. Dalam bahasa Indonesia.",
     locale: "id_ID",
   },
 };

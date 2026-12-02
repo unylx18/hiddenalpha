@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "Hidden Alpha — Trading pakai rencana, bukan perasaan";
+export const alt = "Hidden Alpha — Seluruh pasar crypto futures, satu layar";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -18,12 +18,12 @@ export default function OpengraphImage() {
           <div style={{ width: 9, height: 34, background: "#0aa2ec", borderRadius: 2 }}/>
           <div style={{ width: 9, height: 26, background: "#0e9a5c", borderRadius: 2 }}/>
         </div>
-        <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1, display: "flex" }}>HIDDEN&nbsp;<span style={{ color: "#22c8f5" }}>ALPHA</span></div>
+        <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: -1, display: "flex" }}>Hidden&nbsp;<span style={{ color: "#22c8f5" }}>Alpha</span></div>
       </div>
       <div style={{ display: "flex", flexDirection: "column" }}>
-        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2 }}>Trading pakai rencana,</div>
-        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, color: "#22c8f5" }}>bukan perasaan.</div>
-        <div style={{ marginTop: 28, fontSize: 30, color: "#8eb2c5" }}>Sinyal crypto futures · Risk manager · Jurnal · Alert Telegram</div>
+        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2 }}>Seluruh pasar,</div>
+        <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, color: "#22c8f5" }}>satu layar.</div>
+        <div style={{ marginTop: 28, fontSize: 30, color: "#8eb2c5" }}>Radar pasar live · Terminal · Kalkulator risiko · Jurnal</div>
       </div>
       <div style={{ display: "flex", fontSize: 26, color: "#8fe3fb" }}>Coba gratis 7 hari · tanpa kartu</div>
     </div>,
