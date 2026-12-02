@@ -22,6 +22,18 @@ export async function POST(request: Request) {
   if (!secret || !process.env.SUPABASE_SERVICE_ROLE_KEY) return fail(503, "Pembayaran online belum diaktifkan.");
 
   const admin = createAdminClient();
+  // Re-use an unpaid invoice for the same plan instead of creating a new one per click.
+  const since = new Date(Date.now() - 20 * 60 * 60 * 1000).toISOString();
+  const { data: pending } = await admin.from("payments")
+    .select("invoice_url,created_at").eq("user_id", user.id).eq("plan", plan.id).eq("status", "PENDING")
+    .not("invoice_url", "is", null).gte("created_at", since).order("created_at", { ascending: false }).limit(1);
+  if (pending?.[0]?.invoice_url) {
+    return Response.json({ success: true, invoiceUrl: pending[0].invoice_url, reused: true }, { headers: { "Cache-Control": "no-store" } });
+  }
+  const { count } = await admin.from("payments").select("id", { count: "exact", head: true })
+    .eq("user_id", user.id).gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
+  if ((count ?? 0) >= 10) return fail(429, "Terlalu banyak percobaan checkout hari ini. Coba lagi besok atau hubungi support.");
+
   const externalId = buildExternalId(user.id, plan.id);
   const { error: insertError } = await admin.from("payments").insert({
     user_id: user.id, external_id: externalId, plan: plan.id, amount: plan.priceIdr,

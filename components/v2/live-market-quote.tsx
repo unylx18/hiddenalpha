@@ -33,7 +33,7 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
 
     async function fetchSnapshot() {
       try {
-        const res = await fetch("/api/market/ticker?symbol=" + encodeURIComponent(symbol), {
+        const res = await fetch("/api/v2/market/ticker?symbol=" + encodeURIComponent(symbol), {
           signal: controller.signal,
           cache: "no-store",
         });

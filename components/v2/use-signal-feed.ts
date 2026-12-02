@@ -5,37 +5,67 @@ import type { FeedSignal, FeedStats } from "@/lib/trading/v2/signal-feed";
 
 export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; error: string; loading: boolean; updatedAt: number | null };
 
-/** Polls the public signal feed. `onNew` fires for signals that appear after the first load. */
+/*
+ * One shared poller for every component on the page (bell, feed table, ...):
+ * a single request per interval instead of one per mounted component.
+ */
+type Listener = { onState: (s: FeedState) => void; onNew?: (fresh: FeedSignal[]) => void; intervalMs: number };
+const listeners = new Set<Listener>();
+let shared: FeedState = { items: [], stats: null, error: "", loading: true, updatedAt: null };
+let known: Set<string> | null = null;
+let timer: number | undefined;
+let currentInterval = 0;
+let inFlight: Promise<void> | null = null;
+
+async function fetchFeed() {
+  if (inFlight) return inFlight;
+  inFlight = (async () => {
+    try {
+      const res = await fetch("/api/v2/signals?limit=100", { cache: "no-store" });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok || !j.success) throw new Error(j.error ?? "Signal feed unavailable");
+      const items = j.items as FeedSignal[];
+      if (known) {
+        const fresh = items.filter(s => !known!.has(s.id) && s.source === "live");
+        if (fresh.length) listeners.forEach(l => l.onNew?.(fresh));
+      }
+      known = new Set(items.map(s => s.id));
+      shared = { items, stats: j.stats, error: "", loading: false, updatedAt: Date.now() };
+    } catch (e) {
+      shared = { ...shared, loading: false, error: e instanceof Error ? e.message : "Signal feed unavailable" };
+    } finally {
+      inFlight = null;
+      listeners.forEach(l => l.onState(shared));
+    }
+  })();
+  return inFlight;
+}
+
+function reschedule() {
+  const wanted = listeners.size ? Math.min(...[...listeners].map(l => l.intervalMs)) : 0;
+  if (wanted === currentInterval) return;
+  if (timer !== undefined) window.clearInterval(timer);
+  timer = undefined;
+  currentInterval = wanted;
+  if (wanted > 0) timer = window.setInterval(() => { if (document.visibilityState !== "hidden") void fetchFeed(); }, wanted);
+}
+
+/** Polls the subscriber signal feed. `onNew` fires for signals that appear after the first load. */
 export function useSignalFeed(intervalMs = 30_000, onNew?: (fresh: FeedSignal[]) => void) {
-  const [state, setState] = useState<FeedState>({ items: [], stats: null, error: "", loading: true, updatedAt: null });
-  const known = useRef<Set<string> | null>(null);
+  const [state, setState] = useState<FeedState>(shared);
   const onNewRef = useRef(onNew);
   useEffect(() => { onNewRef.current = onNew; }, [onNew]);
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/v2/signals?limit=100", { cache: "no-store" });
-      const j = await res.json();
-      if (!res.ok || !j.success) throw new Error(j.error ?? "Signal feed unavailable");
-      const items = j.items as FeedSignal[];
-      if (known.current) {
-        const fresh = items.filter(s => !known.current!.has(s.id) && s.source === "live");
-        if (fresh.length) onNewRef.current?.(fresh);
-      }
-      known.current = new Set(items.map(s => s.id));
-      setState({ items, stats: j.stats, error: "", loading: false, updatedAt: Date.now() });
-    } catch (e) {
-      setState(s => ({ ...s, loading: false, error: e instanceof Error ? e.message : "Signal feed unavailable" }));
-    }
-  }, []);
-
   useEffect(() => {
-    const first = window.setTimeout(load, 0);
-    const id = window.setInterval(load, intervalMs);
-    return () => { window.clearTimeout(first); window.clearInterval(id); };
-  }, [load, intervalMs]);
+    const listener: Listener = { onState: setState, onNew: fresh => onNewRef.current?.(fresh), intervalMs };
+    listeners.add(listener);
+    reschedule();
+    if (shared.updatedAt === null || Date.now() - shared.updatedAt > intervalMs) void fetchFeed();
+    return () => { listeners.delete(listener); reschedule(); };
+  }, [intervalMs]);
 
-  return { ...state, reload: load };
+  const reload = useCallback(() => fetchFeed(), []);
+  return { ...state, reload };
 }
 
 export function timeAgo(iso: string, now = Date.now()) {

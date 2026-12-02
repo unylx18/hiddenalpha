@@ -6,7 +6,9 @@ import { getAccount } from "@/lib/auth/account";
 import { createClient } from "@/lib/supabase/server";
 import { PLANS, formatIdr, tierLabel } from "@/lib/billing/plans";
 import RedeemCode from "@/components/account/redeem-code";
+import PaymentWatcher from "@/components/account/payment-watcher";
 import { AuthShell } from "@/components/auth/auth-shell";
+import { SUPPORT_EMAIL } from "@/components/legal/legal-page";
 import CheckoutButton from "@/components/account/checkout-button";
 
 export const metadata: Metadata = { title: "Paket & pembayaran" };
@@ -23,11 +25,13 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     .select("id,plan,amount,status,paid_at,created_at,invoice_url,payment_method")
     .order("created_at", { ascending: false }).limit(12);
   const a = account.access;
-  const paymentsLive = Boolean(process.env.XENDIT_SECRET_KEY);
+  const paymentsLive = Boolean(process.env.XENDIT_SECRET_KEY && process.env.SUPABASE_SERVICE_ROLE_KEY && process.env.XENDIT_CALLBACK_TOKEN);
+  const whatsapp = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
 
   return <AuthShell wide title="Paket & pembayaran" subtitle={account.email}>
-    {status === "success" && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-4 py-3 text-[13px] text-[var(--ha-bull)]">
-      <CircleCheck size={16}/> Pembayaran diterima. Paket aktif begitu Xendit mengonfirmasi (biasanya kurang dari 1 menit). Muat ulang halaman ini.</p>}
+    {status === "success" && <PaymentWatcher/>}
+    {status === "paid" && <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-4 py-3 text-[13px] text-[var(--ha-bull)]">
+      <CircleCheck size={16}/> Pembayaran berhasil dan paketmu sudah aktif. Terima kasih!</p>}
     {status === "failed" && <p role="alert" className="mb-4 rounded-lg border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-4 py-3 text-[13px] text-[var(--ha-bear)]">Pembayaran tidak selesai. Kamu tidak ditagih.</p>}
     {reason === "expired" && !a.hasAccess && <p role="alert" className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--ha-warn)]/40 px-4 py-3 text-[13px] text-[var(--ha-warn)]">
       <CircleAlert size={16}/> Trial atau paket kamu sudah berakhir. Pilih paket untuk lanjut memakai terminal dan sinyal.</p>}
@@ -60,7 +64,14 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         </div>;
       })}
     </section>}
-    {a.tier !== "lifetime" && !paymentsLive && <p className="mt-4 text-center text-[12px] text-[var(--ha-warn)]">Pembayaran online sedang disiapkan. Selama itu trial kamu tetap punya akses penuh.</p>}
+    {a.tier !== "lifetime" && !paymentsLive && <div className="ha-panel mt-4 p-5 text-center">
+      <p className="text-[14px] font-semibold">Pembayaran online sedang disiapkan</p>
+      <p className="mx-auto mt-1 max-w-xl text-[13px] leading-6 text-[var(--ha-muted)]">Mau berlangganan sekarang? Hubungi kami untuk bayar via transfer bank atau e-wallet. Setelah pembayaran diterima, kamu mendapat kode premium untuk dimasukkan di atas.</p>
+      <div className="mt-3 flex flex-wrap justify-center gap-2">
+        {whatsapp && <a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(`Halo, saya mau berlangganan Hidden Alpha Pro. Email akun: ${account.email}`)}`} target="_blank" rel="noopener noreferrer" className="ha-btn-primary">Chat WhatsApp</a>}
+        <a href={`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent("Berlangganan Hidden Alpha Pro")}&body=${encodeURIComponent(`Email akun: ${account.email}`)}`} className="ha-btn-ghost">Email {SUPPORT_EMAIL}</a>
+      </div>
+    </div>}
 
     {payments && payments.length > 0 && <section className="ha-panel mt-5 overflow-hidden">
       <h2 className="border-b border-[var(--ha-line)] px-5 py-3 text-[13px] font-bold">Riwayat pembayaran</h2>

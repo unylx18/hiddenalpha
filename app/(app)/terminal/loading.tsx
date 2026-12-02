@@ -1,6 +1,6 @@
 /** Next.js route-loading skeleton; never represents a fabricated quote. */
 export default function Loading(){
-  return <main aria-busy="true" aria-label="Loading Hidden Alpha V2" className="min-h-screen bg-[#05111a] p-4 text-[#8eb2c5] lg:p-6">
+  return <main aria-busy="true" aria-label="Memuat Hidden Alpha" className="min-h-screen bg-[#05111a] p-4 text-[#8eb2c5] lg:p-6">
     <div className="mx-auto max-w-[1530px] space-y-4">
       <div className="h-12 animate-pulse rounded-xl border border-[#14364d] bg-[#0a2647]"/>
       <div className="rounded-2xl border border-[#14364d] bg-[#0a2647] p-5">

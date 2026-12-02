@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { getAccount, summarize } from "@/lib/auth/account";
 import { AccountProvider } from "@/components/account/account-context";
+import { ExpiryBanner } from "@/components/account/trial-banner";
 
 /**
  * Every app page needs a signed-in user who finished onboarding and has an
@@ -11,5 +12,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!account) redirect("/login");
   if (!account.onboarded) redirect("/onboarding");
   if (!account.access.hasAccess) redirect("/billing?reason=expired");
-  return <AccountProvider account={summarize(account)}>{children}</AccountProvider>;
+  return <AccountProvider account={summarize(account)}><ExpiryBanner access={account.access}/>{children}</AccountProvider>;
 }

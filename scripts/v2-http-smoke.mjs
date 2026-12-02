@@ -51,6 +51,8 @@ try {
     ["/terms", "Syarat Layanan"],
     ["/privacy", "Kebijakan Privasi"],
     ["/risk-disclosure", "Pengungkapan Risiko"],
+    ["/robots.txt", "Sitemap"],
+    ["/sitemap.xml", "track-record"],
   ]) {
     const response = await get(path);
     assert.equal(response.status, 200, path + " returned HTTP " + response.status);
@@ -74,6 +76,16 @@ try {
     assert.equal(response.status, 401, path + " returned HTTP " + response.status);
     console.log("PASS guest API call rejected", path);
   }
+
+  const notFound = await get("/halaman-yang-tidak-ada");
+  assert.equal(notFound.status, 404);
+  assert.match(await notFound.text(), /Halaman tidak ditemukan/);
+  console.log("PASS branded 404 page");
+
+  const headersCheck = await get("/");
+  assert.equal(headersCheck.headers.get("x-frame-options"), "DENY");
+  assert.equal(headersCheck.headers.get("x-content-type-options"), "nosniff");
+  console.log("PASS security headers");
 
   const webhook = await get("/api/billing/xendit/webhook", { method: "POST", body: "{}", headers: { "x-callback-token": "wrong" } });
   assert.equal(webhook.status, 401, "webhook without a valid token returned " + webhook.status);
