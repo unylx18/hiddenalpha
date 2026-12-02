@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getAccount } from "@/lib/auth/account";
 import OnboardingFlow from "@/components/account/onboarding-flow";
 
-export const metadata: Metadata = { title: "Set up your terminal" };
+export const metadata: Metadata = { title: "Siapkan terminal" };
 
 export default async function OnboardingPage() {
   const account = await getAccount();

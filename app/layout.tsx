@@ -19,18 +19,19 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hiddenalpha.vercel.app"),
   title: {
-    default: "Hidden Alpha — Crypto trading terminal with rule-based signals",
+    default: "Hidden Alpha — Terminal trading kripto dengan sinyal berbasis aturan",
     template: "%s | Hidden Alpha",
   },
   description:
-    "Rule-based crypto futures signals with entry, take profit, stop loss and leverage, plus a risk manager, journal and portfolio analytics.",
+    "Sinyal crypto futures dengan entry, take profit, stop loss dan leverage, plus risk manager, jurnal dan analitik portofolio.",
   applicationName: "Hidden Alpha",
   keywords: ["Hidden Alpha", "crypto signals", "trading terminal", "risk management", "Bybit", "trading journal"],
   openGraph: {
     type: "website",
     siteName: "Hidden Alpha",
-    title: "Hidden Alpha — Trade with a plan, not a feeling",
-    description: "Crypto futures signals with exact entry, TP, SL and leverage, checked against your own risk rules.",
+    title: "Hidden Alpha — Trading pakai rencana, bukan perasaan",
+    description: "Sinyal crypto futures dengan entry, TP, SL dan leverage yang jelas, dicek terhadap aturan risikomu sendiri.",
+    locale: "id_ID",
   },
 };
 
@@ -41,7 +42,7 @@ export default function RootLayout({
 }>) {
   return (
     <html
-      lang="en"
+      lang="id"
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
       <body>{children}</body>

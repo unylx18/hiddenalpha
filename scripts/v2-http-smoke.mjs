@@ -43,12 +43,14 @@ try {
   assert.equal(ready, true, "Built Next.js server was not ready within 25s");
 
   for (const [path, marker] of [
-    ["/", "Trade with a plan"],
-    ["/login", "Welcome back"],
-    ["/signup", "free for 7 days"],
-    ["/terms", "Terms of Service"],
-    ["/privacy", "Privacy Policy"],
-    ["/risk-disclosure", "Risk Disclosure"],
+    ["/", "Trading pakai rencana"],
+    ["/login", "Selamat datang kembali"],
+    ["/signup", "gratis 7 hari"],
+    ["/signup?ref=ABCD234", "14 hari"],
+    ["/track-record", "Track record"],
+    ["/terms", "Syarat Layanan"],
+    ["/privacy", "Kebijakan Privasi"],
+    ["/risk-disclosure", "Pengungkapan Risiko"],
   ]) {
     const response = await get(path);
     assert.equal(response.status, 200, path + " returned HTTP " + response.status);
@@ -56,7 +58,7 @@ try {
     console.log("PASS public page", path);
   }
 
-  for (const path of ["/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/billing", "/onboarding"]) {
+  for (const path of ["/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/billing", "/onboarding", "/account"]) {
     const response = await get(path);
     assert.ok([302, 303, 307].includes(response.status), path + " returned HTTP " + response.status);
     assert.equal(response.headers.get("location"), "/login?next=" + encodeURIComponent(path), path + " redirect target");

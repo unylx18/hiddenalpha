@@ -15,10 +15,10 @@ export default function CheckoutButton({ plan, enabled, label }: { plan: PlanId;
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ plan }),
       });
       const j = await res.json().catch(() => ({}));
-      if (!res.ok || !j.invoiceUrl) throw new Error(j.error ?? "Checkout is unavailable right now.");
+      if (!res.ok || !j.invoiceUrl) throw new Error(j.error ?? "Checkout sedang tidak tersedia.");
       window.location.assign(j.invoiceUrl);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Checkout is unavailable right now.");
+      setError(e instanceof Error ? e.message : "Checkout sedang tidak tersedia.");
       setBusy(false);
     }
   }

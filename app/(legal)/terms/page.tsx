@@ -3,44 +3,47 @@ import Link from "next/link";
 import { LegalPage, SUPPORT_EMAIL } from "@/components/legal/legal-page";
 import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
 
-export const metadata: Metadata = { title: "Terms of Service" };
+export const metadata: Metadata = { title: "Syarat Layanan" };
 
 export default function TermsPage() {
-  return <LegalPage title="Terms of Service" updated="2 December 2026">
-    <p>These terms apply when you create an account or use Hidden Alpha (&ldquo;the service&rdquo;). By using the service you agree to them. If you do not agree, do not use the service.</p>
+  return <LegalPage title="Syarat Layanan" updated="2 Desember 2026">
+    <p>Syarat ini berlaku saat kamu membuat akun atau memakai Hidden Alpha (&ldquo;layanan&rdquo;). Dengan memakai layanan, kamu menyetujuinya. Kalau tidak setuju, jangan gunakan layanan ini.</p>
 
-    <h2>1. The service</h2>
-    <p>Hidden Alpha provides rule-based market analysis, trading signals, charts, a risk calculator, a journal and portfolio tools for crypto and forex markets. The service is educational and informational. It is not investment advice, and we are not a broker or exchange. Please read the <Link href="/risk-disclosure">Risk Disclosure</Link>.</p>
+    <h2>1. Layanan</h2>
+    <p>Hidden Alpha menyediakan analisis pasar berbasis aturan, sinyal trading, chart, kalkulator risiko, jurnal, alat portofolio dan alert Telegram untuk pasar kripto dan forex. Layanan bersifat edukasi dan informasi, bukan saran investasi, dan kami bukan broker maupun exchange. Baca <Link href="/risk-disclosure">Pengungkapan Risiko</Link>.</p>
 
-    <h2>2. Your account</h2>
+    <h2>2. Akun</h2>
     <ul>
-      <li>You must be at least 18 and legally able to enter into this agreement.</li>
-      <li>Keep your login secure. You are responsible for activity on your account.</li>
-      <li>One person per account. Do not share your account or create several accounts to extend the free trial.</li>
+      <li>Kamu harus berusia minimal 18 tahun dan cakap hukum untuk membuat perjanjian ini.</li>
+      <li>Jaga keamanan login-mu. Kamu bertanggung jawab atas aktivitas di akunmu.</li>
+      <li>Satu orang satu akun. Jangan berbagi akun atau membuat banyak akun untuk memperpanjang trial. Trial hanya diberikan sekali per alamat email, dan tidak diberikan untuk email sekali pakai.</li>
     </ul>
 
-    <h2>3. Trial, plans and payment</h2>
+    <h2>3. Trial, paket dan pembayaran</h2>
     <ul>
-      <li>New accounts get a {TRIAL_DAYS}-day free trial with full access. No payment details are needed for the trial.</li>
-      <li>After the trial, access requires a paid plan: {PLANS.monthly.name} ({formatIdr(PLANS.monthly.priceIdr)} per month) or {PLANS.yearly.name} ({formatIdr(PLANS.yearly.priceIdr)} per year). Prices include any applicable taxes unless stated otherwise.</li>
-      <li>Payments are processed by Xendit. Plans do not renew automatically; you pay each period by completing an invoice. Paying before your current period ends adds the new period on top.</li>
-      <li>Because you can use the full service free before paying, payments are non-refundable except where the law requires otherwise or where we fail to provide the service you paid for.</li>
-      <li>We may change prices for future periods. Changes never affect a period you have already paid for.</li>
+      <li>Akun baru mendapat trial gratis {TRIAL_DAYS} hari dengan akses penuh, tanpa data pembayaran. Pendaftaran lewat link referral mendapat 14 hari.</li>
+      <li>Setelah trial, akses memerlukan paket berbayar: {PLANS.monthly.name} ({formatIdr(PLANS.monthly.priceIdr)} per bulan) atau {PLANS.yearly.name} ({formatIdr(PLANS.yearly.priceIdr)} per tahun). Harga sudah termasuk pajak yang berlaku kecuali disebutkan lain.</li>
+      <li>Pembayaran diproses oleh Xendit. Paket tidak diperpanjang otomatis; kamu membayar setiap periode dengan menyelesaikan invoice. Membayar sebelum periode berakhir menambah periode baru di atas sisa masa aktif.</li>
+      <li>Karena kamu bisa mencoba layanan penuh secara gratis sebelum membayar, pembayaran tidak dapat dikembalikan, kecuali diwajibkan hukum atau kami gagal menyediakan layanan yang sudah kamu bayar.</li>
+      <li>Kami dapat mengubah harga untuk periode berikutnya. Perubahan tidak berlaku untuk periode yang sudah dibayar.</li>
     </ul>
 
-    <h2>4. Acceptable use</h2>
-    <p>Do not resell, republish or redistribute signals or other content from the service, scrape it, interfere with it, or use it to break any law.</p>
+    <h2>4. Program referral</h2>
+    <p>Pengguna yang mendaftar lewat link referral mendapat trial 14 hari. Pemilik link mendapat 30 hari akses gratis saat pengguna tersebut pertama kali membayar. Referral ke diri sendiri atau penyalahgunaan lain membatalkan hadiah.</p>
 
-    <h2>5. Intellectual property</h2>
-    <p>The service, its software and content belong to Hidden Alpha. Your journal entries and data remain yours.</p>
+    <h2>5. Penggunaan yang dilarang</h2>
+    <p>Jangan menjual ulang, mempublikasikan ulang atau menyebarkan sinyal atau konten lain dari layanan (termasuk meneruskan alert Telegram ke grup), melakukan scraping, mengganggu layanan, atau memakainya untuk melanggar hukum.</p>
 
-    <h2>6. No warranty and limitation of liability</h2>
-    <p>The service is provided &ldquo;as is&rdquo;. We do not guarantee that signals are accurate, that the service is uninterrupted, or that you will make money. To the extent the law allows, we are not liable for trading losses or for indirect or consequential losses, and our total liability is limited to the amount you paid us in the 3 months before the claim.</p>
+    <h2>6. Hak kekayaan intelektual</h2>
+    <p>Layanan, perangkat lunak dan kontennya milik Hidden Alpha. Entri jurnal dan datamu tetap milikmu.</p>
 
-    <h2>7. Suspension and termination</h2>
-    <p>You can stop using the service at any time. We may suspend accounts that break these terms. You can ask us to delete your account by emailing <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+    <h2>7. Tanpa jaminan dan batas tanggung jawab</h2>
+    <p>Layanan disediakan &ldquo;sebagaimana adanya&rdquo;. Kami tidak menjamin sinyal akurat, layanan selalu tersedia, atau kamu akan mendapat keuntungan. Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian trading atau kerugian tidak langsung, dan total tanggung jawab kami terbatas pada jumlah yang kamu bayar dalam 3 bulan sebelum klaim.</p>
 
-    <h2>8. Changes and governing law</h2>
-    <p>We may update these terms and will notify you of material changes. These terms are governed by the laws of the Republic of Indonesia.</p>
+    <h2>8. Penghentian</h2>
+    <p>Kamu bisa berhenti kapan saja dan menghapus akunmu sendiri dari halaman Akun. Kami dapat menangguhkan akun yang melanggar syarat ini. Bantuan: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+
+    <h2>9. Perubahan dan hukum yang berlaku</h2>
+    <p>Kami dapat memperbarui syarat ini dan akan memberi tahu perubahan penting. Syarat ini tunduk pada hukum Republik Indonesia.</p>
   </LegalPage>;
 }

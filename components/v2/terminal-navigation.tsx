@@ -50,18 +50,18 @@ function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   const account=useAccount();
   if(!account)return null;
   const a=account.access;
-  const label=a.tier==="trial"?"Free trial":a.tier==="none"?"No active plan":PLANS[a.tier].name;
+  const label=a.tier==="trial"?"Trial gratis":a.tier==="none"?"Tidak ada paket":PLANS[a.tier].name;
   const urgent=a.tier==="trial"&&(a.daysLeft??0)<=2;
   return <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a1e2d] p-3">
     <div className="truncate text-[11px] font-semibold text-[#e9f7ff]" title={account.email}>{account.displayName||account.email}</div>
     <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
-      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · ${a.daysLeft}d left`:""}</span>
+      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · sisa ${a.daysLeft} hari`:""}</span>
     </div>
     {a.tier==="trial"&&<Link href="/billing" onClick={onNavigate} className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#22c8f5] px-3 py-2 text-[11px] font-bold text-[#03121c] hover:brightness-110">
-      <CreditCard size={13}/> Upgrade to Pro</Link>}
+      <CreditCard size={13}/> Upgrade ke Pro</Link>}
     <div className="mt-2 flex items-center justify-between border-t border-[#14364d] pt-2 text-[10px]">
-      <Link href="/billing" onClick={onNavigate} className="font-semibold text-[#8eb2c5] hover:text-[#8fe3fb]">Plan & billing</Link>
-      <form action="/auth/signout" method="post"><button className="inline-flex items-center gap-1 font-semibold text-[#8eb2c5] hover:text-[#f0505c]"><LogOut size={11}/> Sign out</button></form>
+      <Link href="/account" onClick={onNavigate} className="font-semibold text-[#8eb2c5] hover:text-[#8fe3fb]">Akun & paket</Link>
+      <form action="/auth/signout" method="post"><button className="inline-flex items-center gap-1 font-semibold text-[#8eb2c5] hover:text-[#f0505c]"><LogOut size={11}/> Keluar</button></form>
     </div>
   </div>;
 }
