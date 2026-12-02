@@ -1,6 +1,8 @@
 /**
  * Historical replay of the live signal engine on Bybit candles.
- *   ./scripts/replay-signals.sh [days=7]
+ *   ./scripts/replay-signals.sh [days=7] [offsetDays=0]
+ * offsetDays shifts the window into the past, e.g. "30 30" replays the 30 days
+ * that ended 30 days ago: data the live rules were not tuned on (walk-forward).
  * Runs the exact production pipeline (analysis -> plan -> selection -> lifecycle)
  * at every closed 15m bar, then prints results per rule set. No look-ahead: each
  * step only sees candles closed at that moment. Fees: taker 0.055% per side
@@ -15,7 +17,8 @@ import { DEFAULT_LIFECYCLE, resolveSignal } from "@/lib/trading/v2/signal-lifecy
 
 const DAYS = Number(process.argv[2] ?? 7);
 const TAKER_FEE = 0.00055;
-const END = Math.floor(Date.now() / 900_000) * 900_000;
+const OFFSET_DAYS = Number(process.argv[3] ?? 0);
+const END = Math.floor(Date.now() / 900_000) * 900_000 - OFFSET_DAYS * 86_400_000;
 const START = END - DAYS * 86_400_000;
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -33,7 +36,8 @@ async function fetchPolitely(symbol: string, timeframe: string, end?: number): P
 
 async function history(symbol: string, timeframe: string, from: number): Promise<BybitKline[]> {
   const out = new Map<number, BybitKline>();
-  let end: number | undefined;
+  // Start a few days after the window so trades opened near END can still resolve.
+  let end: number | undefined = OFFSET_DAYS > 0 ? Math.min(Date.now(), END + 3 * 86_400_000) : undefined;
   for (let page = 0; page < 12; page++) {
     const rows = await fetchPolitely(symbol, timeframe, end);
     if (!rows.length) break;
