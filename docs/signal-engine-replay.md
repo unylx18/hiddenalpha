@@ -29,3 +29,32 @@ Funding and slippage are ignored, so real results are slightly worse.
   picked as the best of six variants on the same data. **It is not evidence of
   an edge.** Treat the feed as experimental until a walk-forward test on unseen
   months stays positive after fees.
+
+## Walk-forward test (2 Dec 2026)
+
+The live rules were picked on 2 Nov – 2 Dec. To check whether they hold on data
+they were **not** tuned on, the same replay ran on the two months before:
+`./scripts/replay-signals.sh 30 30` and `./scripts/replay-signals.sh 30 60`.
+
+| Window (live default: 1h, HTF strict, cap 2) | Trades | Win rate | Net R before fees | Net R after fees | Max drawdown |
+|---|---|---|---|---|---|
+| 2 Nov – 2 Dec (tuning window) | 103 | 42.7% | +12.1 | +4.0 | -9.5R |
+| 3 Oct – 2 Nov (unseen) | 105 | 40.0% | +3.8 | **-8.6** | -9.0R |
+| 3 Sep – 3 Oct (unseen) | 109 | 35.8% | -8.1 | **-18.8** | -17.6R |
+
+### Conclusion
+
+**The signal rules have no demonstrated edge.** On unseen data they lose after
+fees in both months (about -0.08R and -0.17R per trade). Before fees they are
+roughly break-even, so taker fees (~0.1R per trade) are enough to make them
+negative. The filters still do their job of limiting damage: drawdowns stay far
+below the old rules and correlated stop-outs stay at 1-2 per candle.
+
+Implications for the product:
+- Do not market the feed as profitable signals. The landing page headlines no
+  win rate until 50 live signals have closed, and /track-record shows every one.
+- Sell the terminal on risk control, discipline and transparency first.
+- Ideas worth testing next (each needs its own walk-forward run, not a re-tune on
+  the same months): limit entries to pay maker instead of taker fees, a minimum
+  stop distance so fees are a smaller share of R, and trading only in the
+  direction of the daily trend.
