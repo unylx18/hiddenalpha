@@ -75,3 +75,19 @@ test("lifetime access never expires and is labelled permanent", async () => {
   assert.equal(tierLabel("monthly"), PLANS.monthly.name);
   assert.equal(tierLabel("none"), "Tidak ada paket aktif");
 });
+
+test("signal validity helpers", async () => {
+  const { minutesLeft, wibTime, toFeedSignal, SIGNAL_VALID_MINUTES } = await import("../lib/trading/v2/signal-feed.ts");
+  assert.equal(SIGNAL_VALID_MINUTES, 10);
+  const until = "2026-12-03T05:10:00Z";
+  assert.equal(minutesLeft(until, Date.parse("2026-12-03T05:00:00Z")), 10);
+  assert.equal(minutesLeft(until, Date.parse("2026-12-03T05:09:01Z")), 1);
+  assert.equal(minutesLeft(until, Date.parse("2026-12-03T05:20:00Z")), 0);
+  assert.equal(minutesLeft(null, 0), null);
+  assert.equal(wibTime(until), "12.10");
+  const row = { id: "x", symbol: "BTCUSDT", timeframe: "1h", side: "LONG", entry: "1", stop: "0.9", take_profit: "1.15", take_profit_2: null,
+    leverage: 5, confidence: 60, status: "PENDING", signal_at: until, filled_at: null, closed_at: null, exit_price: null, result_r: null,
+    result_pct: null, ambiguous: false, source: "live", valid_until: until };
+  assert.equal(toFeedSignal(row).validUntil, until);
+  assert.equal(toFeedSignal({ ...row, valid_until: undefined }).validUntil, null);
+});

@@ -13,8 +13,20 @@
   3. calls `ha_apply_paid_invoice`, which checks the amount and is idempotent (`already_applied`).
 - Server-only secrets: `SUPABASE_SERVICE_ROLE_KEY`, `XENDIT_SECRET_KEY`, `XENDIT_CALLBACK_TOKEN`. Never prefix them with `NEXT_PUBLIC_`.
 
+## No order execution
+Hidden Alpha is a signal and analysis terminal only. It never stores exchange API
+keys and never places orders: subscribers execute on their own exchange. The old
+Bybit testnet order route was removed on 3 Dec 2026 (see git history if a separate,
+opt-in execution product is built later).
+
+## Signal validity
+Every live signal is actionable for 10 minutes after it is published
+(`ha_signals.valid_until`, set by the `ha_signals_validity` trigger). If the entry is
+not reached inside that window the signal becomes `EXPIRED` and is excluded from the
+track record, so results only contain trades a subscriber could actually take.
+
 ## Privileged API routes
-Signal writes and order execution require `Authorization: Bearer <CRON_SECRET>` or an administrator session listed in `HIDDENALPHA_ADMIN_USER_IDS`. Order execution is testnet-only unless `BYBIT_ENV=mainnet` **and** `HIDDENALPHA_ALLOW_LIVE_TRADING=true`.
+Signal writes require `Authorization: Bearer <CRON_SECRET>` or an administrator session listed in `HIDDENALPHA_ADMIN_USER_IDS`.
 
 ## Signal scanner
 `pg_cron` job `hiddenalpha-signal-scan` calls the `signals-scan` Edge Function every 5 minutes. Its shared secret lives only in `ha_private.settings` and is checked by `ha_verify_cron_secret()`. The old GitHub Actions desk cron has been removed.

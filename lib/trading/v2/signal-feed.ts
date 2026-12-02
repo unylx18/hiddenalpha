@@ -21,7 +21,11 @@ export type SignalRow = {
   result_pct: number | string | null;
   ambiguous: boolean;
   source: "live" | "replay";
+  valid_until?: string | null;
 };
+
+/** How long a published signal stays actionable (enforced in the database). */
+export const SIGNAL_VALID_MINUTES = 10;
 
 export type FeedSignal = {
   id: string;
@@ -42,6 +46,8 @@ export type FeedSignal = {
   resultPct: number | null;
   ambiguous: boolean;
   source: "live" | "replay";
+  /** Entry must be reached before this time, otherwise the signal expires. */
+  validUntil: string | null;
 };
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
@@ -53,7 +59,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     leverage: r.leverage, confidence: r.confidence, status: r.status,
     signalAt: r.signal_at, filledAt: r.filled_at, closedAt: r.closed_at,
     exitPrice: num(r.exit_price), resultR: num(r.result_r), resultPct: num(r.result_pct),
-    ambiguous: r.ambiguous, source: r.source,
+    ambiguous: r.ambiguous, source: r.source, validUntil: r.valid_until ?? null,
   };
 }
 
@@ -69,4 +75,15 @@ export function feedStats(items: readonly FeedSignal[]): FeedStats {
     totalR: Number(closed.reduce((sum, s) => sum + (s.resultR ?? 0), 0).toFixed(2)),
     active: items.filter(s => s.status === "PENDING" || s.status === "OPEN").length,
   };
+}
+
+/** Clock time in WIB (Asia/Jakarta), e.g. "14:32". */
+export function wibTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Minutes left before a pending signal expires (0 when already past). */
+export function minutesLeft(validUntil: string | null, now: number): number | null {
+  if (!validUntil) return null;
+  return Math.max(0, Math.ceil((Date.parse(validUntil) - now) / 60_000));
 }

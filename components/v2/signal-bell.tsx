@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
-import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { SIGNAL_VALID_MINUTES, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
 
 const SEEN_KEY = "hiddenalpha:v2:signals-last-seen";
@@ -21,7 +21,8 @@ function notify(fresh: FeedSignal[]) {
   for (const s of fresh.slice(0, 3)) {
     try {
       new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
-        body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · ${s.leverage}x`,
+        body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · ${s.leverage}x`
+          + (s.validUntil ? `\nBerlaku sampai ${wibTime(s.validUntil)} WIB (${SIGNAL_VALID_MINUTES} menit)` : ""),
         icon: "/icon.svg", tag: s.id,
       });
     } catch { /* some browsers only allow notifications from a service worker */ }
@@ -94,6 +95,8 @@ export default function SignalBell() {
             <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
               Entry {formatPrice(s.entry)} · TP {formatPrice(s.takeProfit)} · SL {formatPrice(s.stop)} · {s.leverage}x
             </div>
+            {s.status === "PENDING" && s.validUntil && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">Berlaku sampai {wibTime(s.validUntil)} WIB</div>}
+            {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">Kedaluwarsa · entry tidak tercapai</div>}
           </Link>;
         })}
       </div>

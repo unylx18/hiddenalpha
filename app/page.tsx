@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export const revalidate = 300;
 
 const features = [
-  { icon: BellRing, title: "Feed sinyal live", body: "Scanner memeriksa 12 pair perpetual utama setiap 5 menit. Setiap sinyal lengkap dengan entry, dua take profit, stop loss, leverage maksimal dan waktu persisnya." },
+  { icon: BellRing, title: "Feed sinyal live", body: "Scanner memeriksa 12 pair perpetual utama setiap 5 menit. Setiap sinyal lengkap dengan entry, dua take profit, stop loss, leverage maksimal, dan berlaku 10 menit sejak dikirim. Kamu yang mengeksekusi di exchange sendiri." },
   { icon: Send, title: "Alert ke Telegram", body: "Sinyal baru dan hasil TP/SL langsung masuk ke Telegram kamu, walaupun terminal tidak dibuka." },
   { icon: ShieldCheck, title: "Risk manager & discipline check", body: "Hitung ukuran posisi dari modal dan % risiko, lalu dapat peringatan sebelum rencana trade melanggar aturanmu sendiri." },
   { icon: LineChart, title: "Terminal multi-timeframe", body: "Chart TradingView, level kunci, konteks tren lintas timeframe dan watchlist dalam satu layar." },

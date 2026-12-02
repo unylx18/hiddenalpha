@@ -21,7 +21,7 @@ const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.verc
 type Signal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;
   take_profit: number; take_profit_2: number | null; leverage: number | null; status: string;
-  signal_at: string; closed_at: string | null; result_r: number | null; source: string;
+  signal_at: string; closed_at: string | null; result_r: number | null; source: string; valid_until: string | null;
 };
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -64,6 +64,7 @@ const px = (v: number | null | undefined) => {
 const wib = (iso: string | null) => iso
   ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) + " WIB"
   : "—";
+const wibClock = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function formatNew(s: Signal) {
@@ -77,8 +78,9 @@ export function formatNew(s: Signal) {
     `SL: <code>${px(s.stop)}</code>`,
     s.leverage ? `Leverage maks: ${s.leverage}x` : null,
     `Waktu: ${wib(s.signal_at)}`,
+    s.valid_until ? `⏳ <b>Berlaku sampai ${wibClock(s.valid_until)} WIB</b> (10 menit). Lewat dari itu, jangan entry.` : null,
     "",
-    "<i>Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
+    "<i>Eksekusi sendiri di exchange-mu. Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
     `${APP_URL}/signals`,
   ];
   return lines.filter((line): line is string => line !== null).join("\n");

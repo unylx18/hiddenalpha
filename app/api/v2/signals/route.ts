@@ -15,7 +15,7 @@ export async function GET(request: Request) {
   const limit = Math.min(Math.max(Number(new URL(request.url).searchParams.get("limit") ?? 100) || 100, 1), 200);
   const db = await createClient();
   const { data, error } = await db.from("ha_signals")
-    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source")
+    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until")
     .order("signal_at", { ascending: false })
     .limit(limit);
   if (error) {

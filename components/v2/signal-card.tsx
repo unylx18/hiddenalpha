@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDownRight, ArrowUpRight, CircleSlash, Loader2, ShieldAlert, Zap } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import { ArrowDownRight, ArrowUpRight, Calculator, Check, CircleSlash, Copy, Loader2, ShieldAlert, Zap } from "lucide-react";
 import { buildSignalPlan, type PlanBias } from "@/lib/trading/v2/signal-plan";
 
 type AlphaLike = {
@@ -11,8 +12,6 @@ type AlphaLike = {
   volatility?: { value: number | null };
   keyLevels?: { referenceClose: number; r1: number | null; r2: number | null; s1: number | null; s2: number | null };
 };
-
-type ExecStatus = { configured: boolean; environment: "testnet" | "mainnet"; maxRiskUsd: number };
 
 const fmt = (v: number) => { const d = v >= 10 ? 2 : v >= 1 ? 4 : 6; return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d }); };
 
@@ -38,6 +37,10 @@ function Ladder({ side, entry, stop, tp1, tp2 }: { side: "LONG" | "SHORT"; entry
   </div>;
 }
 
+/**
+ * On-demand plan for the market on screen. Hidden Alpha never places orders:
+ * the trader copies the plan and executes it on their own exchange.
+ */
 export default function SignalCard({ alpha, stale, crypto, loading = false, onAnalyze }: {
   alpha: AlphaLike | null; stale: boolean; crypto: boolean; loading?: boolean; onAnalyze?: () => void;
 }) {
@@ -52,49 +55,24 @@ export default function SignalCard({ alpha, stale, crypto, loading = false, onAn
     });
   }, [alpha]);
 
-  const [status, setStatus] = useState<ExecStatus | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [riskUsd, setRiskUsd] = useState("10");
-  const [sending, setSending] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    fetch("/api/v2/execution/status", { cache: "no-store" })
-      .then(r => r.json()).then(j => { if (live) setStatus(j); }).catch(() => {});
-    return () => { live = false; };
-  }, []);
-
+  const [copied, setCopied] = useState(false);
   const signal = plan?.status === "SIGNAL" ? plan : null;
   const long = signal?.side === "LONG";
-  const risk = Number(riskUsd);
-  const qty = signal && risk > 0 ? risk / signal.riskPerUnit : 0;
-  const canExecute = Boolean(signal && crypto && !stale && status?.configured);
 
-  async function execute() {
+  async function copyPlan() {
     if (!signal || !alpha) return;
-    setSending(true); setResult(null);
-    try {
-      const res = await fetch("/api/v2/execution/order", {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ symbol: alpha.symbol, side: signal.side, riskUsd: risk, stop: signal.stop, takeProfit: signal.tp1 }),
-      });
-      const j = await res.json().catch(() => ({}));
-      setResult(res.ok && j.success
-        ? { ok: true, text: `Order sent (${j.environment}): ${j.side} ${j.qty} ${j.symbol}, SL ${j.stopLoss}, TP ${j.takeProfit}.` }
-        : { ok: false, text: j.error ?? `Request failed (${res.status}).` });
-      if (res.ok && j.success) setConfirming(false);
-    } catch {
-      setResult({ ok: false, text: "Network error. Nothing was confirmed." });
-    } finally { setSending(false); }
+    const text = [
+      `${signal.side} ${alpha.symbol} (${alpha.timeframe})`,
+      `Entry: ${fmt(signal.entry)}`, `Stop loss: ${fmt(signal.stop)}`,
+      `TP1: ${fmt(signal.tp1)}`, `TP2: ${fmt(signal.tp2)}`,
+      `Berlaku ±10 menit setelah dibuat. Hidden Alpha, bukan saran keuangan.`,
+    ].join("\n");
+    try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* clipboard blocked */ }
   }
 
   return <section aria-labelledby="signal-heading" className="ha-panel p-4">
     <div className="flex items-center justify-between gap-2">
       <h2 id="signal-heading" className="text-[13px] font-bold tracking-wide text-[var(--ha-ink)]">Trade signal</h2>
-      {status && <span className={"rounded-full px-2 py-0.5 text-[10px] font-semibold " +
-        (status.environment === "mainnet" ? "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]" : "bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]")}>
-        {status.environment === "mainnet" ? "LIVE" : "TESTNET"}</span>}
     </div>
 
     {!alpha && <div className="mt-4 rounded-lg border border-dashed border-[var(--ha-line-strong)] p-4 text-center">
@@ -124,31 +102,17 @@ export default function SignalCard({ alpha, stale, crypto, loading = false, onAn
       </div>
       {signal.warnings.map(w => <p key={w} className="mt-2 flex items-start gap-1.5 text-[11px] text-[var(--ha-warn)]"><ShieldAlert size={13} className="mt-0.5 shrink-0"/>{w}</p>)}
 
-      {!confirming ? <button type="button" disabled={!canExecute} onClick={() => { setConfirming(true); setResult(null); }}
-        className="ha-btn-primary mt-4 w-full justify-center disabled:cursor-not-allowed disabled:opacity-40">
-        <Zap size={15}/> Execute {signal.side} on {status?.environment ?? "testnet"}
-      </button> : <div className="mt-4 space-y-3 rounded-lg border border-[var(--ha-line-strong)] p-3">
-        <label className="flex items-center justify-between gap-3 text-[12px]">
-          <span className="text-[var(--ha-muted)]">Risk if stopped (USD)</span>
-          <input inputMode="decimal" value={riskUsd} onChange={e => setRiskUsd(e.target.value)}
-            className="w-24 rounded-md border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-2 py-1.5 text-right text-[var(--ha-ink)] outline-none focus:border-[var(--ha-cyan)]"/>
-        </label>
-        <p className="text-[11px] leading-5 text-[var(--ha-muted)]">
-          Market {long ? "buy" : "sell"} ≈ {qty > 0 ? qty.toPrecision(4) : "—"} {alpha?.symbol.replace("USDT", "")} with stop {fmt(signal.stop)} and take-profit {fmt(signal.tp1)}.
-          Final size is recalculated on the server from the live mark price and rounded down. Server cap: ${status?.maxRiskUsd ?? "—"} risk.
-        </p>
-        <div className="flex gap-2">
-          <button type="button" onClick={() => setConfirming(false)} className="ha-btn-ghost flex-1 justify-center">Cancel</button>
-          <button type="button" onClick={execute} disabled={sending || !(risk > 0)} className="ha-btn-primary flex-1 justify-center disabled:opacity-40">
-            {sending ? <Loader2 size={15} className="animate-spin"/> : <Zap size={15}/>} Confirm order
-          </button>
-        </div>
-      </div>}
-
-      {!crypto && <p className="mt-2 text-[11px] text-[var(--ha-muted)]">Execution is available for Bybit crypto perpetuals only.</p>}
-      {crypto && status && !status.configured && <p className="mt-2 text-[11px] text-[var(--ha-muted)]">Execution is locked: add <code>BYBIT_API_KEY</code> and <code>BYBIT_API_SECRET</code> (testnet, no withdrawal permission) on the server.</p>}
-      {result && <p role="status" className={"mt-2 text-[11px] " + (result.ok ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{result.text}</p>}
+      <p className="mt-3 rounded-lg border border-[var(--ha-warn)]/30 bg-[var(--ha-warn)]/5 px-3 py-2 text-[11px] leading-5 text-[var(--ha-warn)]">
+        Berlaku sekitar 10 menit. Setelah itu harga bisa sudah bergerak terlalu jauh dari entry; tekan Generate lagi untuk rencana baru.
+      </p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <button type="button" onClick={copyPlan} className="ha-btn-primary justify-center">
+          {copied ? <Check size={15}/> : <Copy size={15}/>} {copied ? "Tersalin" : "Salin rencana"}
+        </button>
+        <Link href="/risk" className="ha-btn-ghost justify-center"><Calculator size={15}/> Hitung ukuran</Link>
+      </div>
+      {!crypto && <p className="mt-2 text-[11px] text-[var(--ha-muted)]">Analisis forex dan emas bersifat informasi; sinyal otomatis hanya untuk crypto perpetual.</p>}
     </>}
-    <p className="mt-3 border-t border-[var(--ha-line)] pt-2 text-[10px] leading-4 text-[var(--ha-faint)]">Rule-based plan from closed candles. Not financial advice; you decide and confirm every order.</p>
+    <p className="mt-3 border-t border-[var(--ha-line)] pt-2 text-[10px] leading-4 text-[var(--ha-faint)]">Rencana berbasis aturan dari candle tertutup. Hidden Alpha tidak menaruh order; kamu yang memutuskan dan mengeksekusi di exchange sendiri. Bukan saran keuangan.</p>
   </section>;
 }

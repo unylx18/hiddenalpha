@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeft, CircleDot, RefreshCw } from "lucide-react";
-import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { minutesLeft, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { Mark } from "./brand";
 import { TerminalSidebar } from "./terminal-navigation";
 import SignalBell from "./signal-bell";
@@ -21,13 +21,19 @@ function tzLabel() {
   return `UTC${sign}${Math.floor(Math.abs(m) / 60)}${Math.abs(m) % 60 ? ":" + String(Math.abs(m) % 60).padStart(2, "0") : ""}`;
 }
 
-function Status({ s }: { s: FeedSignal }) {
+function Status({ s, now }: { s: FeedSignal; now: number }) {
   const pct = s.resultPct ?? 0;
   const roe = pct * s.leverage;
   const sign = (v: number) => (v > 0 ? "+" : "") + v.toFixed(2);
-  if (s.status === "PENDING") return <span className="inline-flex items-center gap-1.5 text-[var(--ha-warn)]"><CircleDot size={12}/>Waiting entry</span>;
+  if (s.status === "PENDING") {
+    const left = minutesLeft(s.validUntil, now);
+    return <span className="inline-flex flex-col text-[var(--ha-warn)]">
+      <span className="inline-flex items-center gap-1.5"><CircleDot size={12}/>Menunggu entry</span>
+      {s.validUntil && <span className="text-[11px] tabular-nums opacity-90">Berlaku s/d {wibTime(s.validUntil)} WIB{left !== null ? ` · ${left} mnt lagi` : ""}</span>}
+    </span>;
+  }
   if (s.status === "OPEN") return <span className="inline-flex items-center gap-1.5 text-[var(--ha-cyan)]"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>Running</span>;
-  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Expired · not filled</span>;
+  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Kedaluwarsa · entry tidak tercapai</span>;
   const win = (s.resultR ?? 0) > 0;
   const label = s.status === "WIN" ? "TP hit" : s.status === "LOSS" ? "SL hit" : "Time exit";
   return <span className={win ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>
@@ -102,7 +108,7 @@ export default function SignalFeedTable() {
                     <td className="px-4 py-3.5 tabular-nums text-[var(--ha-bear)]">{formatPrice(s.stop)}</td>
                     <td className="px-4 py-3.5 text-[var(--ha-muted)]">{s.leverage}x</td>
                     <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{fmtTime(s.filledAt)}{s.closedAt && s.filledAt && <span className="block text-[11px] text-[var(--ha-faint)]">closed {fmtTime(s.closedAt).split(" ").slice(-1)}</span>}</td>
-                    <td className="px-4 py-3.5"><Status s={s}/></td>
+                    <td className="px-4 py-3.5"><Status s={s} now={feed.updatedAt ?? 0}/></td>
                   </tr>)}
                 </tbody>
               </table>
