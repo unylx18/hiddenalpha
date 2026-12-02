@@ -22,7 +22,7 @@ function notify(fresh: FeedSignal[]) {
     try {
       new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
         body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · ${s.leverage}x`
-          + (s.validUntil ? `\nValid sampai ${wibTime(s.validUntil)} WIB. Eksekusi sendiri di exchange-mu.` : ""),
+          + (s.validUntil ? `\nValid sampai ${wibTime(s.validUntil)} WIB` : ""),
         icon: "/icon.svg", tag: s.id,
       });
     } catch { /* some browsers only allow notifications from a service worker */ }

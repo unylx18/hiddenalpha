@@ -11,6 +11,54 @@ import SignalBell from "./signal-bell";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 
 type Filter = "all" | "active" | "closed";
+const FILTER_LABEL: Record<Filter, string> = { all: "Semua", active: "Aktif", closed: "Track record" };
+const CLOSED = new Set(["WIN", "LOSS", "TIMEOUT"]);
+
+/** Track record of live signals: cumulative R curve plus a per-pair breakdown. */
+function TrackRecordPanel({ items }: { items: FeedSignal[] }) {
+  const closed = items.filter(s => CLOSED.has(s.status) && s.closedAt)
+    .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!));
+  if (!closed.length) return null;
+  let run = 0;
+  const curve = closed.map(s => (run += s.resultR ?? 0));
+  const lo = Math.min(0, ...curve), hi = Math.max(0, ...curve), span = hi - lo || 1;
+  const W = 600, Ht = 120;
+  const x = (i: number) => (closed.length === 1 ? W : (i / (closed.length - 1)) * W);
+  const y = (v: number) => Ht - ((v - lo) / span) * Ht;
+  const path = curve.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const pairs = new Map<string, { n: number; w: number; r: number }>();
+  for (const s of closed) {
+    const p = pairs.get(s.symbol) ?? { n: 0, w: 0, r: 0 };
+    p.n++; if ((s.resultR ?? 0) > 0) p.w++; p.r += s.resultR ?? 0;
+    pairs.set(s.symbol, p);
+  }
+  const rows = [...pairs.entries()].sort((a, b) => b[1].r - a[1].r);
+  const avg = run / closed.length;
+  return <div className="grid gap-4 border-b border-[var(--ha-line)] px-4 py-4 lg:grid-cols-[1.4fr_1fr]">
+    <div>
+      <div className="flex items-baseline justify-between">
+        <div className="text-[12px] font-semibold text-[var(--ha-muted)]">Kurva hasil (kumulatif R, {closed.length} trade)</div>
+        <div className={"text-[12px] font-semibold tabular-nums " + (avg >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{avg >= 0 ? "+" : ""}{avg.toFixed(2)}R / trade</div>
+      </div>
+      <svg viewBox={`0 0 ${W} ${Ht}`} preserveAspectRatio="none" className="mt-2 h-[120px] w-full" role="img" aria-label="Kurva hasil kumulatif dalam R">
+        <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
+        <path d={path} fill="none" stroke={run >= 0 ? "var(--ha-bull)" : "var(--ha-bear)"} strokeWidth="2" vectorEffect="non-scaling-stroke"/>
+      </svg>
+      <Link href="/track-record" className="mt-2 inline-block text-[12px] font-semibold text-[var(--ha-cyan)] hover:underline">Lihat halaman track record publik →</Link>
+    </div>
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-[12px]">
+        <thead className="text-[10px] uppercase tracking-[.12em] text-[var(--ha-faint)]"><tr><th className="py-1.5">Pair</th><th>Trade</th><th>Win</th><th className="text-right">Net R</th></tr></thead>
+        <tbody>{rows.map(([sym, p]) => <tr key={sym} className="border-t border-[var(--ha-line)]">
+          <td className="py-1.5 font-semibold">{sym.replace("USDT", "")}</td>
+          <td className="tabular-nums">{p.n}</td>
+          <td className="tabular-nums">{Math.round((p.w / p.n) * 100)}%</td>
+          <td className={"text-right tabular-nums " + (p.r >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{p.r >= 0 ? "+" : ""}{p.r.toFixed(2)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </div>;
+}
 
 const fmtTime = (iso: string | null) => iso
   ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
@@ -88,7 +136,7 @@ export default function SignalFeedTable() {
           <Link href="/terminal" className="flex items-center gap-2 text-[12px] text-[var(--ha-muted)] hover:text-[var(--ha-ink)] lg:hidden"><ArrowLeft size={15}/><Mark/></Link>
           <div>
             <h1 className="text-[18px] font-bold tracking-tight">Signals</h1>
-            <p className="text-[11px] text-[var(--ha-faint)]">Sinyal otomatis dari candle tertutup · kamu eksekusi sendiri di exchange · dilacak sampai TP, SL atau tidak valid</p>
+            <p className="text-[11px] text-[var(--ha-faint)]">Sinyal otomatis dari candle tertutup · dilacak sampai TP, SL atau tidak valid</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <button type="button" onClick={feed.reload} title="Refresh" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
@@ -99,13 +147,13 @@ export default function SignalFeedTable() {
         <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 lg:px-6">
           <section className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {[
-              ["Win rate", st?.winRate === null || !st ? "—" : `${st.winRate}%`, st && st.closed ? `${st.wins}W · ${st.losses}L` : "No closed trades yet"],
-              ["Closed trades", st ? String(st.closed) : "—", "TP, SL or time exit"],
-              ["Net result", st ? `${st.totalR > 0 ? "+" : ""}${st.totalR}R` : "—", "Sum of R across closed trades"],
-              ["Active now", st ? String(st.active) : "—", "Waiting entry or running"],
+              ["Win rate", st?.winRate === null || !st ? "—" : `${st.winRate}%`, st && st.closed ? `${st.wins} menang · ${st.losses} kalah` : "Belum ada trade selesai"],
+              ["Trade selesai", st ? String(st.closed) : "—", "TP, SL atau waktu habis"],
+              ["Hasil bersih", st ? `${st.totalR > 0 ? "+" : ""}${st.totalR}R` : "—", "Total R semua trade selesai"],
+              ["Aktif sekarang", st ? String(st.active) : "—", "Menunggu entry atau running"],
             ].map(([k, v, hint]) => <div key={k} className="ha-panel px-4 py-3">
               <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{k}</div>
-              <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Net result" && st ? (st.totalR >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]") : "")}>{v}</div>
+              <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Hasil bersih" && st ? (st.totalR >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]") : "")}>{v}</div>
               <div className="text-[11px] text-[var(--ha-faint)]">{hint}</div>
             </div>)}
           </section>
@@ -113,12 +161,14 @@ export default function SignalFeedTable() {
           <section className="ha-panel overflow-hidden">
             <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
               {(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
-                className={"rounded-md px-3 py-1.5 text-[12px] font-semibold capitalize " + (filter === f ? "bg-[var(--ha-raised)] text-[var(--ha-ink)] shadow-[inset_0_0_0_1px_var(--ha-line-strong)]" : "text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>{f}</button>)}
+                className={"rounded-md px-3 py-1.5 text-[12px] font-semibold " + (filter === f ? "bg-[var(--ha-raised)] text-[var(--ha-ink)] shadow-[inset_0_0_0_1px_var(--ha-line-strong)]" : "text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>{FILTER_LABEL[f]}</button>)}
               <span className="ml-auto text-[11px] text-[var(--ha-faint)]">Times in {tz}</span>
             </div>
 
+            {filter === "closed" && <TrackRecordPanel items={feed.items}/>}
+
             {feed.error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{feed.error}</p>}
-            {!feed.error && !rows.length && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{feed.loading ? "Loading signals…" : "No signals in this view yet. The scanner checks 12 markets every 5 minutes."}</p>}
+            {!feed.error && !rows.length && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{feed.loading ? "Memuat sinyal…" : "Belum ada sinyal di tampilan ini. Scanner memeriksa 12 pair setiap 5 menit."}</p>}
 
             {rows.length > 0 && <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] text-left text-[13px]">

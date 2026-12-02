@@ -21,7 +21,7 @@ async function fetchFeed() {
   if (inFlight) return inFlight;
   inFlight = (async () => {
     try {
-      const res = await fetch("/api/v2/signals?limit=100", { cache: "no-store" });
+      const res = await fetch("/api/v2/signals?limit=200", { cache: "no-store" });
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.success) throw new Error(j.error ?? "Signal feed unavailable");
       const items = j.items as FeedSignal[];

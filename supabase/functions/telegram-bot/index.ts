@@ -80,7 +80,7 @@ export function formatNew(s: Signal) {
     `Waktu: ${wib(s.signal_at)}`,
     s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
     "",
-    "<i>Eksekusi sendiri di exchange-mu. Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
+    "<i>Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
     `${APP_URL}/signals`,
   ];
   return lines.filter((line): line is string => line !== null).join("\n");

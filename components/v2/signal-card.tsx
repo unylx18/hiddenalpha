@@ -113,6 +113,6 @@ export default function SignalCard({ alpha, stale, crypto, loading = false, onAn
       </div>
       {!crypto && <p className="mt-2 text-[11px] text-[var(--ha-muted)]">Analisis forex dan emas bersifat informasi; sinyal otomatis hanya untuk crypto perpetual.</p>}
     </>}
-    <p className="mt-3 border-t border-[var(--ha-line)] pt-2 text-[10px] leading-4 text-[var(--ha-faint)]">Rencana berbasis aturan dari candle tertutup. Hidden Alpha tidak menaruh order; kamu yang memutuskan dan mengeksekusi di exchange sendiri. Bukan saran keuangan.</p>
+    <p className="mt-3 border-t border-[var(--ha-line)] pt-2 text-[10px] leading-4 text-[var(--ha-faint)]">Rencana berbasis aturan dari candle tertutup. Bukan saran keuangan.</p>
   </section>;
 }
