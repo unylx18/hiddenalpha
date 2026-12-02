@@ -177,3 +177,84 @@ extreme, so fees alone cost ~0.2R per trade.
 Running total: 45 rules over 4 rounds, none passed. The holdout is still unused.
 Next honest step: forward-test F1 and D2 in shadow mode (recorded, not shown to
 customers) until each has ≥ 50 live closed signals.
+
+## Round 5: trend following on 30 symbols × ~6 years (pre-registration, 3 Dec 2026)
+
+Written **before** looking at real-data results. Harness: `scripts/research-trend.ts`
+(self-contained, `node --experimental-strip-types`).
+
+Why: the literature's most robust crypto effect is time-series momentum, whose profit
+comes from a few large trends. Rounds 1-4 capped winners at 1.5-3R and had only
+12 symbols × 1 year, so they could neither capture nor detect it.
+
+- Universe: 30 large Bybit USDT perpetuals (survivorship-biased toward longs; noted).
+- Data: 1h candles and funding from June 2020.
+- Splits: train 2021-01-01 → 2024-01-01, validation → 2025-07-01, holdout → data end
+  (opened once, for at most two finalists).
+- 11 variants: T1–T6 (daily/4h breakouts with channel or chandelier trailing exits,
+  regime filter, half-off at 2R), V1–V2 (volatility breakout, entry after a 1h close
+  above open + 0.5 × yesterday's range, exit at day end), X1–X2 (weekly top-3 by 28-day
+  return, long-only and long/short), F1 (funding fade, re-tested on the wide sample).
+- Pass rule: train n ≥ 150, avg net R > 0.05, PF > 1.2; validation n ≥ 75, avg net
+  R > 0, PF > 1.1; train+validation t ≥ 2.5. Holdout: avg net R > 0 and PF > 1.1.
+- Costs: taker 0.055% + 0.02% slippage on entries and stop exits, maker 0.02% on limit
+  targets, all funding settlements while open. Entries at the next 1h open.
+
+**Null calibration.** Before touching real data, the simulator ran on 10 synthetic
+random-walk datasets (110 variant runs). Gross R was centred on zero, net R ≈ −costs,
+and **0 of 110 runs passed**. Two bugs were found this way and fixed first: a weak
+test RNG that produced patterned "trends", and a fill-bar rule for V that was biased
+by about +0.07R; V now enters only after a 1h close beyond the trigger.
+
+### Round 5 results (29 symbols; TON had no data on this endpoint)
+
+Data end 2026-11-22. Avg net R per trade after fees, slippage and funding.
+
+| Rule | Train n | Train avg net R | Train PF | Valid n | Valid avg net R | Valid PF | t (all) | Pass |
+|---|---|---|---|---|---|---|---|---|
+| T1 Turtle 20d / 10d channel | 206 | +0.179 | 1.35 | 152 | +0.060 | 1.12 | 1.14 | no |
+| T2 T1 long-only | 107 | +0.317 | 1.52 | 78 | +0.265 | 1.47 | 1.45 | no |
+| T3 20d breakout, chandelier 3 ATR | 232 | +0.111 | 1.35 | 179 | −0.071 | 0.79 | 0.66 | no |
+| T4 4h 55-bar, chandelier | 1138 | +0.013 | 1.04 | 666 | +0.033 | 1.10 | 0.84 | no |
+| T5 T3 + BTC regime + EMA200 | 170 | +0.183 | 1.66 | 139 | −0.109 | 0.69 | 0.88 | no |
+| T6 T5, half off at 2R | 170 | +0.172 | 1.62 | 139 | −0.102 | 0.71 | 0.94 | no |
+| V1 vol breakout long-only | 681 | +0.063 | 1.18 | 415 | +0.015 | 1.04 | 1.29 | no |
+| V2 vol breakout both sides | 1423 | −0.014 | 0.96 | 865 | +0.011 | 1.03 | −0.22 | no |
+| X1 weekly top-3 long | 281 | +0.059 | 1.20 | 198 | +0.045 | 1.16 | 1.23 | no |
+| X2 weekly top-3 / bottom-3 | 603 | +0.042 | 1.17 | 388 | +0.014 | 1.05 | 1.24 | no |
+| F1 funding fade (wide sample) | 1193 | −0.024 | 0.95 | 744 | +0.010 | 1.02 | −0.43 | no |
+
+**No rule passed.** The holdout stays closed.
+
+**Does the entry add anything? (random-entry benchmark).** For the five best rules the
+same stops and exits were run with entries on random days at the same frequency
+(40 runs each, train + validation):
+
+| Rule | Real avg net R | Random median | Real beats random | Without best 5 trades |
+|---|---|---|---|---|
+| T2 | +0.295 | +0.183 | 27/40 | −0.058 |
+| T1 | +0.128 | +0.050 | 31/40 | −0.054 |
+| X1 | +0.054 | +0.029 | 31/40 | +0.003 |
+| T5 | +0.052 | +0.007 | 31/40 | −0.032 |
+| T3 | +0.032 | +0.031 | 21/40 | −0.032 |
+
+Random long entries with a trailing exit already earn most of what the rules earn.
+The positive numbers come from being long large caps that survived 2021-2025 and
+letting winners run, i.e. market drift plus survivorship, not from the entry signal.
+Every rule turns negative without its 3-5 best trades.
+
+**F1 is dead.** On ~1,900 trades across 29 symbols and 5 years it is ≈ 0 R per trade;
+the round 4 lead (126 trades) was noise. The shadow forward test of F1 can be stopped.
+
+### Overall after 5 rounds (56 rules)
+
+No rule shows an edge over costs that survives validation and beats a random-entry
+benchmark. Price-pattern and positioning rules on Bybit perpetuals at retail costs
+are not a source of demonstrable alpha in this data. What remains defensible:
+- risk-controlled trend participation (long bias, trailing exits) behaves like
+  market exposure with smaller drawdowns, not like an edge, and must be presented
+  that way;
+- genuinely different information (order-flow / order-book imbalance, cross-venue
+  basis, liquidation feeds) would need tick-level data and a new pre-registered round.
+
+Data snapshot: `snap_qnXvaVjg0mOVh1z1ATtJ3YPzWCME` (7 days).
