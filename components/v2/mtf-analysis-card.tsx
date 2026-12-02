@@ -61,28 +61,28 @@ export default function MtfAnalysisCard({symbol, isCrypto}: {symbol: SymbolKey; 
       setState({symbol,loading:false,items});
     }
   }
-  return <section className={panel+" flex min-w-0 flex-col border-[#1b6178] px-3 py-3"}>
-    <h3 className="flex items-center gap-2 text-[11px] font-semibold text-[#c6e4f0]">
-      <Layers3 size={15} className="text-[#8dddf5]"/> Market Bias (MTF)
+  return <section className={panel+" flex min-w-0 flex-col border-[#14364d] px-3 py-3"}>
+    <h3 className="flex items-center gap-2 text-[11px] font-semibold text-[#8fe3fb]">
+      <Layers3 size={15} className="text-[#8fe3fb]"/> Market Bias (MTF)
     </h3>
     <div className="mt-2 space-y-1.5">
       {FRAMES.map(tf=>{
         const item=visible?.items.find(x=>x.tf===tf);
         const bias=item&&item.expiresAt>clock?item.bias:null;
-        const color=bias==="BULLISH"?"text-[#20dda9]":bias==="BEARISH"?"text-[#ff7989]":"text-[#9bb7c6]";
-        return <div key={tf} className="flex justify-between border-b border-[#1b4356] pb-1 text-[10px]">
-          <span className="font-semibold uppercase text-[#a6c7d6]">{tf}</span>
-          <span className={"rounded-full bg-[#123548] px-2 font-semibold "+color}>
+        const color=bias==="BULLISH"?"text-[#1fc47f]":bias==="BEARISH"?"text-[#f0505c]":"text-[#8eb2c5]";
+        return <div key={tf} className="flex justify-between border-b border-[#14364d] pb-1 text-[10px]">
+          <span className="font-semibold uppercase text-[#8eb2c5]">{tf}</span>
+          <span className={"rounded-full bg-[#0a2647] px-2 font-semibold "+color}>
             {visible?.loading?"···":bias??"—"}
           </span>
         </div>;
       })}
     </div>
     <button type="button" onClick={refresh} disabled={visible?.loading}
-      className="mt-auto flex items-center justify-center gap-1.5 pt-2 text-[10px] font-semibold text-[#22d0f8] disabled:opacity-50">
+      className="mt-auto flex items-center justify-center gap-1.5 pt-2 text-[10px] font-semibold text-[#22c8f5] disabled:opacity-50">
       <RefreshCw size={11} className={visible?.loading?"animate-spin":""}/>
       {visible?.loading?"Checking...":"Check 1H / 4H / 1D"}
     </button>
-    <div className="mt-1 text-center text-[9px] text-[#799bab]">On-demand · no polling</div>
+    <div className="mt-1 text-center text-[9px] text-[#8eb2c5]">On-demand · no polling</div>
   </section>;
 }

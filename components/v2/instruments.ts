@@ -26,7 +26,7 @@ export const instruments:Record<SymbolKey,Instrument> = {
 };
 export const order:SymbolKey[]=[...CRYPTO_SYMBOLS,"XAUUSD","EURUSD","GBPUSD"];
 export const timeframes=["1m","3m","5m","15m","1h","4h","1d"] as const;
-export const panel="rounded-xl border border-[#184458] bg-[linear-gradient(145deg,#092132,#061522)]";
+export const panel="rounded-xl border border-[var(--ha-line)] bg-[var(--ha-surface)]";
 export function number(value:number):string {
   return value.toLocaleString("en-US",{
     minimumFractionDigits:value<10?5:2,maximumFractionDigits:value<10?5:2,

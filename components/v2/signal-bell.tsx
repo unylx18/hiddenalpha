@@ -1,0 +1,106 @@
+"use client";
+
+import Link from "next/link";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { Bell, BellRing, Check } from "lucide-react";
+import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
+
+const SEEN_KEY = "hiddenalpha:v2:signals-last-seen";
+const SEEN_EVENT = "hiddenalpha:v2:signals-seen";
+
+function subscribe(cb: () => void) {
+  window.addEventListener(SEEN_EVENT, cb); window.addEventListener("storage", cb);
+  return () => { window.removeEventListener(SEEN_EVENT, cb); window.removeEventListener("storage", cb); };
+}
+const readSeen = () => { try { return window.localStorage.getItem(SEEN_KEY) ?? ""; } catch { return ""; } };
+const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+
+function notify(fresh: FeedSignal[]) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  for (const s of fresh.slice(0, 3)) {
+    try {
+      new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
+        body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · ${s.leverage}x`,
+        icon: "/icon.svg", tag: s.id,
+      });
+    } catch { /* some browsers only allow notifications from a service worker */ }
+  }
+}
+
+export default function SignalBell() {
+  const feed = useSignalFeed(30_000, notify);
+  const seen = useSyncExternalStore(subscribe, readSeen, () => "");
+  const permission = useSyncExternalStore(subscribe, permissionSnapshot, () => "unsupported");
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const live = feed.items.filter(s => s.source === "live");
+  const unread = live.filter(s => !seen || Date.parse(s.signalAt) > Date.parse(seen)).length;
+
+  const markRead = useCallback(() => {
+    try { window.localStorage.setItem(SEEN_KEY, new Date().toISOString()); } catch {}
+    window.dispatchEvent(new Event(SEEN_EVENT));
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", close); document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", esc); };
+  }, [open]);
+
+  async function enableAlerts() {
+    if (typeof Notification === "undefined") return;
+    await Notification.requestPermission();
+    window.dispatchEvent(new Event(SEEN_EVENT));
+  }
+
+  return <div ref={box} className="relative">
+    <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="dialog"
+      aria-label={unread ? `${unread} new signals` : "Signal notifications"}
+      className="relative rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
+      {unread ? <BellRing size={16} className="text-[var(--ha-cyan)]"/> : <Bell size={16}/>}
+      {unread > 0 && <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-[var(--ha-cyan)] px-1 text-center text-[10px] font-bold leading-[18px] text-[#03121c]">{unread > 99 ? "99+" : unread}</span>}
+    </button>
+
+    {open && <div role="dialog" aria-label="Signal notifications"
+      className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] shadow-[0_30px_80px_-20px_rgba(0,0,0,.85)]">
+      <div className="flex items-center justify-between border-b border-[var(--ha-line)] px-4 py-3">
+        <span className="text-[12px] font-bold tracking-[.14em] text-[var(--ha-ink)]">NOTIFICATIONS</span>
+        <button type="button" onClick={markRead} title="Mark all as read" className="rounded p-1 text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/></button>
+      </div>
+      {permission === "default" && <button type="button" onClick={enableAlerts}
+        className="flex w-full items-center gap-2 border-b border-[var(--ha-line)] bg-[var(--ha-cyan-soft)] px-4 py-2.5 text-left text-[12px] font-semibold text-[var(--ha-cyan)]">
+        <BellRing size={14}/> Enable desktop alerts for new signals
+      </button>}
+      <div className="max-h-[420px] overflow-y-auto">
+        {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.error}</p>}
+        {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? "Loading…" : "No signals yet. New ones appear here automatically."}</p>}
+        {live.slice(0, 20).map(s => {
+          const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
+          return <Link key={s.id} href="/v2/signals" onClick={() => setOpen(false)}
+            className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
+            <div className="flex items-center justify-between gap-2">
+              <span className={"rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " +
+                (isNew ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>NEW SIGNAL</span>
+              <span className="text-[11px] text-[var(--ha-faint)]">{timeAgo(s.signalAt)}</span>
+            </div>
+            <div className="mt-1.5 text-[13px]">
+              <b className={s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>{s.side}</b>
+              <b className="ml-1.5 text-[var(--ha-ink)]">{s.symbol}</b>
+              <span className="ml-1.5 text-[var(--ha-faint)]">{s.timeframe}</span>
+            </div>
+            <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
+              Entry {formatPrice(s.entry)} · TP {formatPrice(s.takeProfit)} · SL {formatPrice(s.stop)} · {s.leverage}x
+            </div>
+          </Link>;
+        })}
+      </div>
+      <Link href="/v2/signals" onClick={() => setOpen(false)}
+        className="block border-t border-[var(--ha-line)] px-4 py-3 text-center text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-raised)]">
+        View all signals
+      </Link>
+    </div>}
+  </div>;
+}

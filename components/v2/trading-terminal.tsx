@@ -2,18 +2,19 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, Check, CircleHelp, Menu, Search, Wrench, Maximize2, Minimize2 } from "lucide-react";
-import { instruments, order, timeframes, panel, type Market, type SymbolKey } from "./instruments";
+import { ArrowUpRight, CircleHelp, Menu, Search, Maximize2, Minimize2 } from "lucide-react";
+import { instruments, order, timeframes, type Market, type SymbolKey } from "./instruments";
 import { Mark, AssetBadge } from "./brand";
 import LiveMarketQuote from "./live-market-quote";
 import TradingViewChart from "./tradingview-chart";
 import DashboardLocalSummary from "./dashboard-local-summary";
 import AlphaDecisionBrief, {type VerifiedAlpha} from "./alpha-decision-brief";
 import AlphaInsightsGrid from "./alpha-insights-grid";
+import SignalCard from "./signal-card";
+import SignalBell from "./signal-bell";
 import TopMarketStrip from "./top-market-strip";
 import MarketWatchlist from "./market-watchlist";
 import {useMarketWatch,quoteIsFresh} from "./use-market-watch";
-import TerminalWelcome from "./terminal-welcome";
 import FirstRunGuide from "./first-run-guide";
 import {ONBOARDING_STORAGE_KEY,readOnboardingState,type OnboardingState} from "@/lib/trading/v2/onboarding";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
@@ -226,46 +227,27 @@ export default function TradingTerminal() {
     }
   }
 
+  const feedTone = feedState==="ready" ? "bg-[var(--ha-bull)]" : feedState==="loading" ? "bg-[var(--ha-warn)]" : "bg-[var(--ha-bear)]";
+  const feedText = feedState==="ready" ? "Live feed" : feedState==="loading" ? "Connecting" : "Feed offline";
+
   return (
-    <div className="min-h-screen bg-[#03121c] font-sans text-[#e7f7ff]">
+    <div className="min-h-screen bg-[var(--ha-bg)] font-sans text-[var(--ha-ink)] [background-image:radial-gradient(1200px_500px_at_70%_-10%,rgba(34,200,245,.07),transparent)]">
       <div className="flex min-h-screen">
         <TerminalSidebar/>
         <main className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#133e53] bg-[#041522]/95 px-4 py-3 backdrop-blur-xl lg:px-5">
-            <div className="flex items-center gap-2 lg:hidden">
-              <button type="button" aria-label="Open Hidden Alpha navigation"
-                aria-expanded={mobileMenuOpen} aria-controls="hiddenalpha-v2-mobile-drawer"
-                onClick={()=>setMobileMenuOpen(true)}
-                className="rounded-lg border border-[#226180] bg-[#08283b] p-2.5 text-[#b5edff] focus-visible:outline-2 focus-visible:outline-[#1cd1f2]">
-                <Menu size={19}/>
-              </button>
-              <Mark/><strong className="whitespace-nowrap text-[12px]">HIDDEN ALPHA <span className="text-[#19cef2]">V2</span></strong>
-            </div>
-            <TopMarketStrip selected={symbol} onSelect={selectSymbol} watch={watch}/>
-            <div className="flex shrink-0 items-center gap-2">
-              <button type="button" onClick={openTour} title="Open the Hidden Alpha quick tour"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#25647a] bg-[#082839] px-2.5 py-2 text-[10px] font-semibold text-[#b8e5ed] transition hover:bg-[#114258] focus-visible:outline-2 focus-visible:outline-[#58e3e0]">
-                <CircleHelp size={14}/> <span className="hidden sm:inline">Guide</span>
-              </button>
-              <div className="rounded-lg border border-[#145c70] bg-[#093044] px-2.5 py-2 text-[10px] text-[#b0d6e5]">
-                <span className="mr-1 text-[#19dbac]">●</span> V2 · Read-only
+          <header className="sticky top-0 z-30 border-b border-[var(--ha-line)] bg-[rgba(2,10,16,.82)] backdrop-blur-xl">
+            <div className="flex items-center gap-2 px-3 py-2.5 lg:gap-3 lg:px-5">
+              <div className="flex items-center gap-2 lg:hidden">
+                <button type="button" aria-label="Open Hidden Alpha navigation"
+                  aria-expanded={mobileMenuOpen} aria-controls="hiddenalpha-v2-mobile-drawer"
+                  onClick={()=>setMobileMenuOpen(true)}
+                  className="rounded-lg border border-[var(--ha-line-strong)] p-2 text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
+                  <Menu size={18}/>
+                </button>
+                <Mark/>
               </div>
-            </div>
-          </header>
-          <div className="mx-auto max-w-[1750px] space-y-3 px-3 py-4 lg:px-5">
-            <TerminalWelcome onOpenGuide={openTour} onFocusSearch={()=>searchRef.current?.focus()}
-              feed={feedState}/>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex rounded-lg border border-[#19546b] bg-[#061927] p-1">
-                {(["crypto","forex"] as Market[]).map(type =>
-                  <button type="button" key={type} aria-pressed={market===type} onClick={()=>selectMarket(type)}
-                    className={"rounded-md px-5 py-2 text-[12px] font-bold " +
-                      (market === type ? "bg-[#075f82] text-white shadow-[0_0_12px_#00bdfb40]" : "text-[#88abbc]")}>
-                    {type === "crypto" ? "₿ Crypto" : "◈ Forex / Gold"}
-                  </button>)}
-              </div>
-              <div className="relative flex items-center gap-2 rounded-lg border border-[#1a4f64] bg-[#071c2b] px-3 py-2">
-                <Search size={15} className="shrink-0 text-[#86aec1]"/>
+              <div className="relative flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[var(--ha-line)] bg-[var(--ha-surface)] px-3 py-2 transition focus-within:border-[var(--ha-cyan)] sm:max-w-[340px]">
+                <Search size={15} className="shrink-0 text-[var(--ha-faint)]"/>
                 <input ref={searchRef} value={query} onFocus={()=>setSearchOpen(true)}
                   onChange={event=>{setQuery(event.target.value);setSuggestionIndex(0);setSearchOpen(true);}}
                   onKeyDown={event=>{
@@ -277,87 +259,112 @@ export default function TradingTerminal() {
                   aria-label="Search symbols" aria-keyshortcuts="Meta+K Control+K /"
                   role="combobox" aria-autocomplete="list"
                   aria-expanded={searchOpen&&matches.length>0} aria-controls="v2-search-results"
-                  placeholder="Search symbol"
-                  className="w-32 bg-transparent text-[12px] outline-none placeholder:text-[#7195a7] sm:w-44"/>
-                <kbd className="hidden rounded border border-[#265971] px-1 text-[9px] text-[#88acbd] sm:inline">⌘K</kbd>
+                  placeholder="Search markets"
+                  className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ha-ink)] outline-none placeholder:text-[var(--ha-faint)]"/>
+                <kbd className="hidden rounded border border-[var(--ha-line-strong)] px-1.5 text-[10px] text-[var(--ha-faint)] sm:inline">⌘K</kbd>
                 {searchOpen&&query.trim()&&<div id="v2-search-results" role="listbox"
-                  className="absolute left-0 top-full z-50 mt-1 max-h-64 w-[min(88vw,310px)] overflow-y-auto rounded-lg border border-[#2784a4] bg-[#061c2c] p-1 shadow-2xl">
+                  className="absolute left-0 top-full z-50 mt-1.5 max-h-72 w-full min-w-[280px] overflow-y-auto rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,.8)]">
                   {matches.length?matches.map((id,i)=><button key={id} role="option"
                     aria-selected={i===suggestionIndex} type="button"
                     onMouseDown={event=>event.preventDefault()}
                     onClick={()=>selectSymbol(id)}
-                    className={"flex w-full items-center gap-2 rounded px-3 py-2 text-left text-[11px] "+(i===suggestionIndex?"bg-[#0e4f69]":"hover:bg-[#103d52]")}>
-                    <AssetBadge id={id} small/><span className="flex-1 font-bold">{id}</span>
-                    <span className="text-[9px] text-[#83aabd]">{instruments[id].market}</span>
-                  </button>):<p className="px-3 py-3 text-[11px] text-[#8daeba]">No matching markets</p>}
+                    className={"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12px] "+(i===suggestionIndex?"bg-[var(--ha-cyan-soft)]":"hover:bg-[var(--ha-raised)]")}>
+                    <AssetBadge id={id} small/><span className="flex-1 font-semibold">{id}</span>
+                    <span className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{instruments[id].market}</span>
+                  </button>):<p className="px-3 py-3 text-[12px] text-[var(--ha-muted)]">No matching markets</p>}
                 </div>}
               </div>
-              <div className="ml-auto flex flex-wrap gap-1 rounded-lg border border-[#195069] bg-[#061a28] p-1">
-                {timeframes.map(tf=><button type="button" key={tf} aria-pressed={timeframe===tf} onClick={()=>{controller.current?.abort();setTimeframe(tf);}}
-                  className={"rounded px-2 py-1 text-[11px] " +
-                    (timeframe === tf ? "bg-[#08658b] text-white ring-1 ring-[#16aee0]" : "text-[#8cabbc]")}>{tf.toUpperCase()}</button>)}
+              <div className="hidden rounded-lg border border-[var(--ha-line)] bg-[var(--ha-surface)] p-0.5 md:flex">
+                {(["crypto","forex"] as Market[]).map(type =>
+                  <button type="button" key={type} aria-pressed={market===type} onClick={()=>selectMarket(type)}
+                    className={"rounded-md px-3.5 py-1.5 text-[12px] font-semibold transition " +
+                      (market === type ? "bg-[var(--ha-raised)] text-[var(--ha-ink)] shadow-[inset_0_0_0_1px_var(--ha-line-strong)]" : "text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>
+                    {type === "crypto" ? "Crypto" : "Forex & Gold"}
+                  </button>)}
+              </div>
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <span className="hidden items-center gap-2 rounded-full border border-[var(--ha-line)] px-3 py-1.5 text-[11px] text-[var(--ha-muted)] sm:inline-flex">
+                  <span className={"h-1.5 w-1.5 rounded-full "+feedTone}/>{feedText}
+                </span>
+                <SignalBell/>
+                <button type="button" onClick={openTour} title="Open the Hidden Alpha quick tour"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ha-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
+                  <CircleHelp size={14}/> <span className="hidden sm:inline">Guide</span>
+                </button>
               </div>
             </div>
+            <div className="border-t border-[var(--ha-line)] px-3 py-1.5 lg:px-5">
+              <TopMarketStrip selected={symbol} onSelect={selectSymbol} watch={watch}/>
+            </div>
+          </header>
 
-            <div className={focusMode?"grid gap-3":"grid gap-3 xl:grid-cols-[minmax(0,1.85fr)_minmax(300px,.75fr)]"}>
-              <section className={panel + " overflow-hidden p-3"}>
-                <div className="flex flex-wrap items-center justify-between gap-2 px-1 pb-3">
+          <div className="mx-auto max-w-[1760px] px-3 py-3 lg:px-5 lg:py-4">
+            <div className={focusMode?"grid gap-3":"grid gap-3 xl:grid-cols-[minmax(0,1fr)_400px]"}>
+              <section className="ha-panel min-w-0 overflow-hidden">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 py-3">
                   <div className="flex items-center gap-3">
                     <AssetBadge id={symbol}/>
-                    <div><h1 className="text-[19px] font-extrabold">{symbol}</h1>
-                      <div className="text-[10px] text-[#83a8b9]">{selected.name} · {selected.venue}</div>
+                    <div>
+                      <h1 className="text-[20px] font-bold leading-none tracking-tight">{symbol}</h1>
+                      <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{selected.name} · {selected.venue}</div>
                     </div>
                   </div>
                   <LiveMarketQuote symbol={symbol}/>
-                  <button type="button" onClick={()=>setFocusMode(v=>!v)}
-                    aria-pressed={focusMode} aria-label={focusMode?"Exit chart focus mode":"Enter chart focus mode"}
-                    title="Focus chart (F)"
-                    className="rounded-md border border-[#23657f] p-2 text-[#91d4e9] hover:bg-[#0c3b52]">
-                    {focusMode?<Minimize2 size={16}/>:<Maximize2 size={16}/>}
-                  </button>
+                  <div className="ml-auto flex items-center gap-2">
+                    <div role="group" aria-label="Timeframe" className="flex rounded-lg border border-[var(--ha-line)] bg-[var(--ha-bg)] p-0.5">
+                      {timeframes.map(tf=><button type="button" key={tf} aria-pressed={timeframe===tf} onClick={()=>{controller.current?.abort();setTimeframe(tf);}}
+                        className={"rounded-md px-2.5 py-1 text-[11px] font-semibold tabular-nums transition " +
+                          (timeframe === tf ? "bg-[var(--ha-cyan)] text-[#03121c]" : "text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>{tf.toUpperCase()}</button>)}
+                    </div>
+                    <button type="button" onClick={()=>setFocusMode(v=>!v)}
+                      aria-pressed={focusMode} aria-label={focusMode?"Exit chart focus mode":"Enter chart focus mode"}
+                      title="Focus chart (F)"
+                      className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)]">
+                      {focusMode?<Minimize2 size={15}/>:<Maximize2 size={15}/>}
+                    </button>
+                  </div>
                 </div>
-                <TradingViewChart symbol={symbol} timeframe={timeframe} focus={focusMode}/>
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[10px] text-[#89adbe]">
-                  <Check size={13} className="text-[#14d7a4]"/> Chart is hosted by TradingView; Hidden Alpha does not download or store its candles.
-                  <span className="ml-auto text-[#6896ab]">No local candle sync</span>
+                <div className="border-t border-[var(--ha-line)]">
+                  <TradingViewChart symbol={symbol} timeframe={timeframe} focus={focusMode}/>
                 </div>
               </section>
 
-              {!focusMode&&<AlphaDecisionBrief
-                alpha={analysis}
-                stale={oldData}
-                loading={state?.loading===true}
-                error={state?.error??""}
-                symbol={symbol}
-                timeframe={timeframe}
-                crypto={crypto}
-                onAnalyze={analyze}
-              />}
+              {!focusMode&&<aside className="grid content-start gap-3">
+                <SignalCard alpha={analysis} stale={oldData} crypto={crypto}
+                  loading={state?.loading===true} onAnalyze={analyze}/>
+                <AlphaDecisionBrief
+                  alpha={analysis}
+                  stale={oldData}
+                  loading={state?.loading===true}
+                  error={state?.error??""}
+                  symbol={symbol}
+                  timeframe={timeframe}
+                  crypto={crypto}
+                  onAnalyze={analyze}
+                />
+              </aside>}
             </div>
 
-            {!focusMode&&<AlphaInsightsGrid
+            {!focusMode&&<div className="mt-3"><AlphaInsightsGrid
               alpha={analysis}
               stale={oldData}
               symbol={symbol}
               crypto={crypto}
-            />}
+            /></div>}
 
-            {!focusMode&&<div className="grid gap-3 xl:grid-cols-3">
-              <DashboardLocalSummary/>
+            {!focusMode&&<div className="mt-3 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               <MarketWatchlist
                 watch={watch}
                 selected={symbol}
                 onSelect={selectSymbol}
                 query={query}
               />
+              <DashboardLocalSummary/>
             </div>}
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#123c51] pt-3 text-[10px] text-[#759cae]">
-              <div>TradingView hosts the chart. Alpha Engine fetches Bybit/OANDA candles on demand. Neither flow writes candles to Supabase.</div>
-              <div className="flex flex-wrap gap-3">
-                <Link href="/tools" className="inline-flex items-center gap-1 text-[#1bcaf5]"><Wrench size={12}/> Existing tools</Link>
-                <Link href="/" className="inline-flex items-center gap-1 text-[#1bcaf5]"><ArrowUpRight size={12}/> Legacy dashboard</Link>
-              </div>
-            </div>
+            <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ha-line)] pt-3 text-[11px] text-[var(--ha-faint)]">
+              <span>Charts by TradingView. Signals are rule-based from closed Bybit/OANDA candles. Not financial advice.</span>
+              <Link href="/" className="inline-flex items-center gap-1 hover:text-[var(--ha-muted)]"><ArrowUpRight size={12}/> Legacy dashboard</Link>
+            </footer>
           </div>
         </main>
       </div>

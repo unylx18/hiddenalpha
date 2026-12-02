@@ -1,36 +1,46 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Hidden Alpha
 
-## Getting Started
+Hidden Alpha is the trading-analysis module of the **Hidden Co** ecosystem: a
+read-only market terminal that turns closed exchange candles into an explicit
+market context (trend, momentum, volatility, structure, Alpha Score) and says
+**NO TRADE** when data is missing, stale or ambiguous.
 
-First, run the development server:
+> Hidden Alpha does **not** place orders and holds no exchange trading keys.
+> Bybit data is read from public endpoints only.
+
+## Apps in this repository
+
+| Route | Status | Notes |
+|---|---|---|
+| `/v2`, `/v2/scanner`, `/v2/risk`, `/v2/journal`, `/v2/portfolio` | Current | Stateless analysis, TradingView chart, local-first journal and portfolio, Discipline Check |
+| `/`, `/signals`, `/markets`, `/scanner`, `/watchlist`, `/alerts`, `/performance`, `/tools` | Legacy | Database-backed signal pipeline; to be migrated into V2 |
+
+Architecture and decisions: [`docs/hidden-alpha-v2-rebuild.md`](docs/hidden-alpha-v2-rebuild.md).
+Security, cron and release gate: [`docs/operations.md`](docs/operations.md).
+
+## Local development
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+cp .env.example .env.local   # then fill in your own values; never commit them
+npm run dev                  # http://localhost:3000/v2
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Required server variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
+`SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`. Optional: `HIDDENALPHA_ADMIN_USER_IDS`,
+`OANDA_API_TOKEN`, `OANDA_ACCOUNT_ID`, `OANDA_ENV`.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Verification
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+node --test scripts/*.test.mjs tests/*.test.mjs   # unit tests (Node 22.18+)
+npx tsc --noEmit
+npm run lint
+npm run build
+```
 
-## Learn More
+## Write endpoints
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Every endpoint that writes shared market or signal data requires either
+`Authorization: Bearer $CRON_SECRET` or an administrator session listed in
+`HIDDENALPHA_ADMIN_USER_IDS`. See `docs/operations.md`.

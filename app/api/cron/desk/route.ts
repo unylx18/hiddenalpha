@@ -3,6 +3,7 @@ import {
   NextResponse,
 } from "next/server";
 
+import { hasValidBearer } from "@/lib/security/bearer";
 import {
   runDeskCycle,
 } from "@/lib/trading/pipeline/desk-cycle-service";
@@ -28,17 +29,11 @@ function isAuthorized(
     };
   }
 
-  const authorization =
-    request.headers.get(
-      "authorization"
-    );
-
-  const expected =
-    `Bearer ${cronSecret}`;
-
   if (
-    authorization !==
-    expected
+    !hasValidBearer(
+      request.headers.get("authorization"),
+      cronSecret
+    )
   ) {
     return {
       ok: false,

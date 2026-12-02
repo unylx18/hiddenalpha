@@ -209,3 +209,50 @@ button {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* ---- Hidden Alpha V2 brand theme (palette taken from the logo) ---- */
+:root {
+  --ha-bg: #020a10;
+  --ha-surface: #05111a;
+  --ha-panel-2: #071723;
+  --ha-raised: #0a1e2d;
+  --ha-line: rgba(64, 170, 230, 0.12);
+  --ha-line-strong: rgba(64, 190, 245, 0.26);
+  --ha-ink: #e9f7ff;
+  --ha-muted: #8eb2c5;
+  --ha-faint: #5d8094;
+  --ha-cyan: #22c8f5;
+  --ha-cyan-soft: rgba(34, 200, 245, 0.12);
+  --ha-blue: #0a84ff;
+  --ha-navy: #0a2647;
+  --ha-bull: #1fc47f;
+  --ha-bull-soft: rgba(31, 196, 127, 0.1);
+  --ha-bull-line: rgba(31, 196, 127, 0.35);
+  --ha-bear: #f0505c;
+  --ha-bear-soft: rgba(240, 80, 92, 0.1);
+  --ha-bear-line: rgba(240, 80, 92, 0.35);
+  --ha-warn: #f5b942;
+}
+.ha-panel {
+  background: var(--ha-surface);
+  border: 1px solid var(--ha-line);
+  border-radius: 12px;
+}
+.ha-btn-primary {
+  display: inline-flex; align-items: center; gap: 8px;
+  border-radius: 10px; padding: 10px 14px;
+  font-size: 12px; font-weight: 700; color: #03121c;
+  background: linear-gradient(180deg, #3fd2ff, #13a9ef);
+  box-shadow: 0 0 0 1px rgba(63, 210, 255, .35), 0 8px 24px -12px rgba(34, 200, 245, .6);
+  transition: filter .15s ease, transform .15s ease;
+}
+.ha-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.ha-btn-primary:active:not(:disabled) { transform: translateY(1px); }
+.ha-btn-primary:focus-visible, .ha-btn-ghost:focus-visible { outline: 2px solid var(--ha-cyan); outline-offset: 2px; }
+.ha-btn-ghost {
+  display: inline-flex; align-items: center; gap: 8px;
+  border-radius: 10px; padding: 10px 14px;
+  font-size: 12px; font-weight: 600; color: var(--ha-ink);
+  border: 1px solid var(--ha-line-strong); background: transparent;
+}
+.ha-btn-ghost:hover { background: var(--ha-cyan-soft); }

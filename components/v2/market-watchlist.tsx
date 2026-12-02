@@ -34,7 +34,7 @@ function Spark({values,id}:{values:number[];id:string}){
   return <svg viewBox="0 0 100 28" role="img" aria-label={id+" completed hourly close trend"}
     className="hidden h-7 w-[70px] shrink-0 sm:block" preserveAspectRatio="none">
     <polyline points={points} fill="none"
-      stroke={values.at(-1)!>=values[0]?"#18daa7":"#ff7a8c"}
+      stroke={values.at(-1)!>=values[0]?"#1fc47f":"#f0505c"}
       strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>;
 }
@@ -81,61 +81,61 @@ export default function MarketWatchlist({
       }),[favorites,onlyFavorites,sort,watch.quotes,watch.now,query]);
   return <section className={panel+" min-w-0 p-4"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-[13px] font-bold"><Activity size={16} className="text-[#20c6ee]"/>Market Watchlist</h2>
+      <h2 className="flex items-center gap-2 text-[13px] font-bold"><Activity size={16} className="text-[#22c8f5]"/>Market Watchlist</h2>
       <button type="button" onClick={watch.refresh} disabled={watch.loading}
         aria-label="Refresh public Bybit market snapshots"
-        className="rounded border border-[#1f516b] p-2 text-[#9ad4eb] disabled:opacity-40">
+        className="rounded border border-[#14364d] p-2 text-[#8fe3fb] disabled:opacity-40">
         <RefreshCw size={13} className={watch.loading?"animate-spin":""}/>
       </button>
     </div>
     <div className="my-2 flex gap-2 text-[10px]">
-      <label className="flex items-center gap-1 text-[#9fc1d1]">
+      <label className="flex items-center gap-1 text-[#8eb2c5]">
         <input type="checkbox" checked={onlyFavorites} onChange={e=>setOnlyFavorites(e.target.checked)}/>
         Favorites
       </label>
       <select aria-label="Watchlist sort" value={sort} onChange={e=>setSort(e.target.value as Sort)}
-        className="ml-auto rounded border border-[#24576e] bg-[#071d2e] px-2 py-1 text-[#aad3e4]">
+        className="ml-auto rounded border border-[#14364d] bg-[#0a1e2d] px-2 py-1 text-[#8fe3fb]">
         <option value="favorites">Pinned first</option>
         <option value="change">24h change</option>
         <option value="name">Symbol A–Z</option>
       </select>
     </div>
-    <div className="max-h-[460px] overflow-y-auto border-t border-[#1b4356]">
+    <div className="max-h-[460px] overflow-y-auto border-t border-[#14364d]">
       {shown.map(id=>{
         const crypto=instruments[id].market==="crypto";
         const q=crypto?watch.quotes[id as WatchSymbol]:undefined;
         const fresh=quoteIsFresh(q,watch.now),change=fresh&&q?q.change24hPercent:null;
         const marked=favorites.includes(id);
-        return <div key={id} className={"flex min-w-0 items-center gap-1 border-b border-[#17384b] py-2 "+
-          (selected===id?"bg-[#0d364b]":"hover:bg-[#0d2b3e]")}>
+        return <div key={id} className={"flex min-w-0 items-center gap-1 border-b border-[#0f2a3d] py-2 "+
+          (selected===id?"bg-[#0a2647]":"hover:bg-[#0a2647]")}>
           <button type="button" aria-label={(marked?"Unpin ":"Pin ")+id}
             aria-pressed={marked} onClick={()=>toggle(id)}
-            className="shrink-0 rounded p-1 text-[#9bc4d3] focus-visible:outline-[#18c8f3]">
-            <Star size={14} fill={marked?"#e7bd57":"none"} color={marked?"#e7bd57":"#8daec0"}/>
+            className="shrink-0 rounded p-1 text-[#8eb2c5] focus-visible:outline-[#22c8f5]">
+            <Star size={14} fill={marked?"#f5b942":"none"} color={marked?"#f5b942":"#8eb2c5"}/>
           </button>
           <button type="button" onClick={()=>onSelect(id)} aria-pressed={selected===id}
-            className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-[#18c8f3]">
+            className="flex min-w-0 flex-1 items-center gap-2 text-left focus-visible:outline-[#22c8f5]">
             <AssetBadge id={id} small/>
             <span className="min-w-0 flex-1">
               <strong className="block truncate text-[11px]">{id}</strong>
-              <span className="block truncate text-[9px] text-[#6f9bad]">{crypto?"Bybit linear":"Chart only"}</span>
+              <span className="block truncate text-[9px] text-[#8eb2c5]">{crypto?"Bybit linear":"Chart only"}</span>
             </span>
             <span className="min-w-[66px] text-right text-[10px] font-semibold">
               {fresh&&q?price(q.price):crypto?"—":"—"}
             </span>
             <span className={"min-w-[60px] text-right text-[10px] font-bold "+
-              (change==null?"text-[#7194a6]":change>=0?"text-[#20d7a5]":"text-[#f78496]")}>
+              (change==null?"text-[#8eb2c5]":change>=0?"text-[#1fc47f]":"text-[#f0505c]")}>
               {change==null?crypto&&q?"Stale":crypto?"—":"Chart":(change>=0?"+":"")+change.toFixed(2)+"%"}
             </span>
             {fresh&&q?.sparkline&&q.sparkline.length>=8
               ?<Spark values={q.sparkline} id={id}/>
-              :<span className="hidden w-[70px] text-center text-[10px] text-[#638a9e] sm:block">—</span>}
+              :<span className="hidden w-[70px] text-center text-[10px] text-[#8eb2c5] sm:block">—</span>}
           </button>
         </div>;
       })}
-      {!shown.length&&<p className="py-6 text-center text-[11px] text-[#93b7c8]">No matching markets.</p>}
+      {!shown.length&&<p className="py-6 text-center text-[11px] text-[#8eb2c5]">No matching markets.</p>}
     </div>
-    <div className="pt-2 text-[9px] leading-5 text-[#7e9fb0]">
+    <div className="pt-2 text-[9px] leading-5 text-[#8eb2c5]">
       {watch.unavailable?"Provider temporarily unavailable. No substitute quotes.":
         "12 Bybit crypto markets; sparkline for BTC, ETH, SOL. Forex/Gold chart only."}
       <div>Freshness expires after 3 minutes. Favorite/sort preferences remain local.</div>

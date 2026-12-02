@@ -1,3 +1,4 @@
+import { authorizeMutation } from "@/lib/security/authorize-mutation";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { ingestBybitCandles } from "@/lib/market-data/ingest-candles";
 
@@ -72,6 +73,10 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  // Writes shared market data with the service-role client: trusted callers only.
+  const unauthorized = await authorizeMutation(request);
+  if (unauthorized) return unauthorized;
+
   try {
     const { searchParams } = new URL(request.url);
 

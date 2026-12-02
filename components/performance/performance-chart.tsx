@@ -5,6 +5,7 @@ import {
   ColorType,
   createChart,
   LineSeries,
+  type UTCTimestamp,
 } from "lightweight-charts";
 
 type HistoryPoint = {
@@ -84,7 +85,7 @@ export default function PerformanceChart() {
       history.map((point) => ({
         time: Math.floor(
           new Date(point.closedAt).getTime() / 1000
-        ) as any,
+        ) as UTCTimestamp,
         value: point.cumulativeR,
       }))
     );

@@ -146,18 +146,18 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
 
   if (!crypto) {
     return <div className="text-right">
-      <div className="text-[12px] font-semibold text-[#a2bac9]">Forex chart only</div>
-      <div className="text-[10px] text-[#789dae]">Broker quote not connected</div>
+      <div className="text-[12px] font-semibold text-[#8eb2c5]">Forex chart only</div>
+      <div className="text-[10px] text-[#8eb2c5]">Broker quote not connected</div>
     </div>;
   }
 
   if (!state || state.symbol !== symbol) {
-    return <div className="text-right text-[11px] text-[#98b8c8]">Loading Bybit quote...</div>;
+    return <div className="text-right text-[11px] text-[#8eb2c5]">Loading Bybit quote...</div>;
   }
   if (!state.value) {
     return <div className="text-right">
-      <div className="text-[11px] font-semibold text-[#ff8090]">Quote unavailable</div>
-      <div className="text-[10px] text-[#829fb0]">{state.error}</div>
+      <div className="text-[11px] font-semibold text-[#ff9fa7]">Quote unavailable</div>
+      <div className="text-[10px] text-[#8eb2c5]">{state.error}</div>
     </div>;
   }
 
@@ -165,12 +165,12 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
   const fetched=Date.parse(q.fetchedAt);
   const fresh=Number.isFinite(fetched)&&now>0&&now-fetched<=75_000;
   return <div className="text-right">
-    <div className={"text-[20px] font-bold "+(fresh?"text-[#e7f7ff]":"text-[#98b5c3]")}>{number(q.price)}</div>
+    <div className={"text-[20px] font-bold "+(fresh?"text-[#8fe3fb]":"text-[#8eb2c5]")}>{number(q.price)}</div>
     <div className={"text-[12px] font-semibold " +
-      (q.change24h === null ? "text-[#87adbf]" : q.change24h >= 0 ? "text-[#19dba6]" : "text-[#ff657a]")}>
+      (q.change24h === null ? "text-[#8eb2c5]" : q.change24h >= 0 ? "text-[#1fc47f]" : "text-[#f0505c]")}>
       {!fresh ? "Last quote is stale" : q.change24h === null ? "24h change unavailable" :
         (q.change24h >= 0 ? "+" : "") + q.change24h.toFixed(2) + "% · Bybit 24h"}
     </div>
-    <div className="text-[9px] text-[#84aabc]">{!fresh?"Stale "+(q.source==="WEBSOCKET"?"socket":"REST")+" quote":q.source === "WEBSOCKET" ? "Live Bybit ticker" : "Bybit snapshot"} · {new Date(q.fetchedAt).toLocaleTimeString()}</div>
+    <div className="text-[9px] text-[#8eb2c5]">{!fresh?"Stale "+(q.source==="WEBSOCKET"?"socket":"REST")+" quote":q.source === "WEBSOCKET" ? "Live Bybit ticker" : "Bybit snapshot"} · {new Date(q.fetchedAt).toLocaleTimeString()}</div>
   </div>;
 }

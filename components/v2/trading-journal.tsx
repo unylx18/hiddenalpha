@@ -16,7 +16,7 @@ import {
 } from "@/lib/trading/v2/journal";
 
 const UPDATE_EVENT = "hiddenalpha:v2:journal-updated";
-const panel = "rounded-xl border border-[#1b455a] bg-[#081e2e] p-4";
+const panel = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
 
 function subscribe(callback: () => void) {
   window.addEventListener(UPDATE_EVENT, callback);
@@ -67,28 +67,28 @@ function Field({ name, value, update, kind = "text", hint, placeholder }: {
   kind?: "text" | "datetime-local"; hint?: string; placeholder?: string;
 }) {
   return <label className="flex min-w-0 flex-col gap-1.5">
-    <span className="text-[11px] font-semibold text-[#b6d2e0]">{name}</span>
+    <span className="text-[11px] font-semibold text-[#8eb2c5]">{name}</span>
     <input type={kind} inputMode={kind === "text" ? "decimal" : undefined}
       value={value} onChange={event => update(event.target.value)}
       placeholder={placeholder ?? ""}
-      className="min-w-0 w-full rounded-lg border border-[#285165] bg-[#061724] px-3 py-2 text-[12px] text-[#ecf9ff] outline-none focus:border-[#1fcbec]"/>
-    {hint && <span className="text-[10px] text-[#88a9b8]">{hint}</span>}
+      className="min-w-0 w-full rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2 text-[12px] text-[#8fe3fb] outline-none focus:border-[#22c8f5]"/>
+    {hint && <span className="text-[10px] text-[#8eb2c5]">{hint}</span>}
   </label>;
 }
 
-function SummaryCard({label, value, note, color = "text-[#e9f9ff]"}: {
+function SummaryCard({label, value, note, color = "text-[#8fe3fb]"}: {
   label: string; value: string; note?: string; color?: string;
 }) {
   return <div className={panel}>
-    <div className="text-[11px] text-[#91b3c3]">{label}</div>
+    <div className="text-[11px] text-[#8eb2c5]">{label}</div>
     <div className={"mt-2 text-[21px] font-extrabold " + color}>{value}</div>
-    {note && <div className="mt-1 text-[10px] text-[#789caf]">{note}</div>}
+    {note && <div className="mt-1 text-[10px] text-[#8eb2c5]">{note}</div>}
   </div>;
 }
 
 function RealizedPnlChart({trades}: {trades: ClosedTrade[]}) {
   const stats = useMemo(()=>calculateJournalStatistics(trades),[trades]);
-  if (stats.equityPoints.length < 2) return <div className="grid h-40 place-items-center text-[11px] text-[#739bae]">Add at least two closed trades to see the curve.</div>;
+  if (stats.equityPoints.length < 2) return <div className="grid h-40 place-items-center text-[11px] text-[#8eb2c5]">Add at least two closed trades to see the curve.</div>;
   const values = [0, ...stats.equityPoints.map(p=>p.cumulativePnl)];
   const min = Math.min(...values), max = Math.max(...values);
   const pad = Math.max(1, (max-min)*.12);
@@ -98,14 +98,14 @@ function RealizedPnlChart({trades}: {trades: ClosedTrade[]}) {
   const points = values.map((v,i)=>x(i).toFixed(2)+","+y(v).toFixed(2)).join(" ");
   return <div>
     <svg viewBox="0 0 720 204" role="img" aria-label="Realized cumulative net profit and loss by closed trade" className="w-full">
-      <rect x="0" y="0" width="720" height="204" fill="#061724"/>
-      {[0,.25,.5,.75,1].map(frac=><line key={frac} x1="26" x2="681" y1={24+frac*150} y2={24+frac*150} stroke="#214457" strokeDasharray="3 5"/>)}
-      {low <= 0 && high >= 0 && <line x1="26" x2="681" y1={y(0)} y2={y(0)} stroke="#85a2b7" strokeDasharray="5 4" opacity=".7"/>}
-      <polyline points={points} fill="none" stroke="#19d7c3" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>
-      <text x="690" y="28" fontSize="11" fill="#94b7c9" textAnchor="end">{usd(max)}</text>
-      <text x="690" y="190" fontSize="11" fill="#94b7c9" textAnchor="end">{usd(min)}</text>
+      <rect x="0" y="0" width="720" height="204" fill="#071723"/>
+      {[0,.25,.5,.75,1].map(frac=><line key={frac} x1="26" x2="681" y1={24+frac*150} y2={24+frac*150} stroke="#14364d" strokeDasharray="3 5"/>)}
+      {low <= 0 && high >= 0 && <line x1="26" x2="681" y1={y(0)} y2={y(0)} stroke="#8eb2c5" strokeDasharray="5 4" opacity=".7"/>}
+      <polyline points={points} fill="none" stroke="#1fc47f" strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round"/>
+      <text x="690" y="28" fontSize="11" fill="#8eb2c5" textAnchor="end">{usd(max)}</text>
+      <text x="690" y="190" fontSize="11" fill="#8eb2c5" textAnchor="end">{usd(min)}</text>
     </svg>
-    <p className="mt-2 text-[10px] text-[#8daebd]">Cumulative realized net P&L from a zero baseline. Not a live account equity curve; deposits and open positions are excluded.</p>
+    <p className="mt-2 text-[10px] text-[#8eb2c5]">Cumulative realized net P&L from a zero baseline. Not a live account equity curve; deposits and open positions are excluded.</p>
   </div>;
 }
 
@@ -216,57 +216,57 @@ export default function V2TradingJournal() {
   const displayed=showAll?visible:visible.slice(0,25);
   const inputNotes = "Enter completed trades only. Crypto quantity = base units, Forex = currency units, Gold = ounces. Values are USD/USDT-equivalent, not a multi-currency conversion.";
 
-  return <main className="min-h-screen bg-[#03131d] px-4 py-6 font-sans text-[#e5f7ff] md:px-8">
+  return <main className="min-h-screen bg-[#05111a] px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
     <div className="mx-auto max-w-[1420px] space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#174357] pb-4">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14364d] pb-4">
         <div className="flex items-center gap-3"><Mark/><div>
-          <div className="text-[10px] font-bold tracking-[.2em] text-[#1bc7ee]">HIDDEN ALPHA V2</div>
+          <div className="text-[10px] font-bold tracking-[.2em] text-[#22c8f5]">HIDDEN ALPHA V2</div>
           <h1 className="text-[23px] font-extrabold">Trading Journal</h1>
-          <p className="text-[11px] text-[#86a9ba]">Closed trades · Manual entry · CSV backup · No broker sync</p>
+          <p className="text-[11px] text-[#8eb2c5]">Closed trades · Manual entry · CSV backup · No broker sync</p>
         </div></div>
-        <Link href="/v2" className="inline-flex items-center gap-2 rounded-lg border border-[#176987] bg-[#083349] px-4 py-2 text-[12px] font-semibold"><ArrowLeft size={14}/> Trading Terminal</Link>
+        <Link href="/v2" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-4 py-2 text-[12px] font-semibold"><ArrowLeft size={14}/> Trading Terminal</Link>
       </header>
 
-      <div className="flex items-start gap-3 rounded-lg border border-[#205f71] bg-[#0b2e40] px-4 py-3 text-[11px] leading-5 text-[#b3d2df]">
-        <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#20d3ef]"/>
+      <div className="flex items-start gap-3 rounded-lg border border-[#14364d] bg-[#0a2647] px-4 py-3 text-[11px] leading-5 text-[#8eb2c5]">
+        <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#22c8f5]"/>
         <div><strong>Local browser storage only — not encrypted or cloud-backed.</strong> Entries stay on this browser profile, may be lost if site data is cleared, and are accessible to scripts with access to this origin. Avoid shared devices and export CSV backups regularly. No Supabase, OANDA, Bybit account connection or orders.</div>
       </div>
 
-      {decoded.storageError && <div role="alert" className="rounded border border-[#8a4054] bg-[#351825] p-3 text-[12px] text-[#ffc3d2]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}
-      {error && <div role="alert" className="rounded border border-[#8a4054] bg-[#351825] p-3 text-[12px] text-[#ffc3d2]">{error}</div>}
-      {alert && <div role="status" className="rounded border border-[#226a64] bg-[#093933] p-3 text-[12px] text-[#a5f2d8]">{alert}</div>}
+      {decoded.storageError && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}
+      {error && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">{error}</div>}
+      {alert && <div role="status" className="rounded border border-[#14364d] bg-[#0a1e2d] p-3 text-[12px] text-[#8fe6bd]">{alert}</div>}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <SummaryCard label="Total closed trades" value={String(stats.totalTrades)} note={stats.wins+" wins / "+stats.losses+" losses / "+stats.breakeven+" breakeven"}/>
         <SummaryCard label="Net realized P&L" value={usd(stats.netPnlUsdEquivalent)} note="USD/USDT equivalent · net of reported fees"
-          color={stats.netPnlUsdEquivalent>=0?"text-[#1ce0b0]":"text-[#ff7e96]"}/>
+          color={stats.netPnlUsdEquivalent>=0?"text-[#1fc47f]":"text-[#f0505c]"}/>
         <SummaryCard label="Win rate" value={stats.winRatePercent===null?"—":stats.winRatePercent.toFixed(1)+"%"} note="Winning closed trades / all closed trades"/>
         <SummaryCard label="Profit factor" value={stats.profitFactor===null?"—":stats.profitFactor===Infinity?"∞":stats.profitFactor.toFixed(2)} note="Gross wins / absolute gross losses"/>
       </div>
       <div className="grid gap-3 sm:grid-cols-3">
-        <SummaryCard label="Max realized drawdown" value={usd(stats.maxRealizedDrawdownUsd)} note="From cumulative closed-trade P&L; not account equity" color="text-[#ffac98]"/>
+        <SummaryCard label="Max realized drawdown" value={usd(stats.maxRealizedDrawdownUsd)} note="From cumulative closed-trade P&L; not account equity" color="text-[#ff9fa7]"/>
         <SummaryCard label="Total fees recorded" value={usd(stats.totalFeesUsd)} note="No unreported funding or swaps included"/>
         <SummaryCard label="Average R" value={stats.averageR===null?"—":stats.averageR.toFixed(2)+"R"} note={stats.rSamples+" trades with an initial risk USD value"}/>
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(300px,.9fr)_minmax(0,1.25fr)]">
         <section className={panel}>
-          <div className="mb-4 flex items-center justify-between border-b border-[#21485b] pb-3">
-            <h2 className="flex items-center gap-2 text-[14px] font-bold"><Plus size={16} className="text-[#24c8ee]"/>{editingId?"Edit closed trade":"Add closed trade"}</h2>
-            {editingId && <button type="button" onClick={()=>{setEditingId(null);setForm(blankForm());setAlert("");}} className="inline-flex items-center gap-1 text-[11px] text-[#b6d5e2]"><X size={13}/> Cancel edit</button>}
+          <div className="mb-4 flex items-center justify-between border-b border-[#14364d] pb-3">
+            <h2 className="flex items-center gap-2 text-[14px] font-bold"><Plus size={16} className="text-[#22c8f5]"/>{editingId?"Edit closed trade":"Add closed trade"}</h2>
+            {editingId && <button type="button" onClick={()=>{setEditingId(null);setForm(blankForm());setAlert("");}} className="inline-flex items-center gap-1 text-[11px] text-[#8eb2c5]"><X size={13}/> Cancel edit</button>}
           </div>
-          <p className="mb-3 text-[10px] leading-5 text-[#88a9b9]">{inputNotes}</p>
+          <p className="mb-3 text-[10px] leading-5 text-[#8eb2c5]">{inputNotes}</p>
           <form onSubmit={saveTrade} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#b6d2e0]">Instrument</span>
+              <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#8eb2c5]">Instrument</span>
                 <select value={form.symbol} onChange={e=>update("symbol",e.target.value as JournalSymbol)}
-                  className="rounded-lg border border-[#285165] bg-[#061724] px-3 py-2 text-[12px]">
+                  className="rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2 text-[12px]">
                   {order.map(id=><option key={id} value={id}>{id} · {instruments[id].name}</option>)}
                 </select>
               </label>
-              <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#b6d2e0]">Trade direction</span>
+              <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#8eb2c5]">Trade direction</span>
                 <select value={form.direction} onChange={e=>update("direction",e.target.value as JournalDirection)}
-                  className="rounded-lg border border-[#285165] bg-[#061724] px-3 py-2 text-[12px]">
+                  className="rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2 text-[12px]">
                   <option value="LONG">LONG / Buy</option><option value="SHORT">SHORT / Sell</option>
                 </select>
               </label>
@@ -278,14 +278,14 @@ export default function V2TradingJournal() {
               <Field name="Opened at" kind="datetime-local" value={form.openedAt} update={v=>update("openedAt",v)}/>
               <Field name="Closed at" kind="datetime-local" value={form.closedAt} update={v=>update("closedAt",v)}/>
               <button type="button" onClick={()=>update("closedAt", dateInputValue())}
-                className="self-end rounded border border-[#225468] px-3 py-2 text-[11px] text-[#afcedd] hover:bg-[#12384c]">Set close time to now</button>
+                className="self-end rounded border border-[#14364d] px-3 py-2 text-[11px] text-[#8eb2c5] hover:bg-[#0a2647]">Set close time to now</button>
             </div>
-            <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#b6d2e0]">Trade notes (optional, up to 500 characters)</span>
+            <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#8eb2c5]">Trade notes (optional, up to 500 characters)</span>
               <textarea rows={3} maxLength={500} value={form.notes} onChange={e=>update("notes",e.target.value)}
                 placeholder="Setup, mistakes, observation..."
-                className="rounded-lg border border-[#285165] bg-[#061724] p-3 text-[12px] outline-none focus:border-[#1fc8e9]"/>
+                className="rounded-lg border border-[#14364d] bg-[#071723] p-3 text-[12px] outline-none focus:border-[#22c8f5]"/>
             </label>
-            <button disabled={Boolean(decoded.storageError)} type="submit" className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#0cb2d8] bg-[#076587] px-4 py-3 text-[12px] font-bold text-white hover:bg-[#087ba1] disabled:opacity-40">
+            <button disabled={Boolean(decoded.storageError)} type="submit" className="inline-flex w-full items-center justify-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0d2638] px-4 py-3 text-[12px] font-bold text-white hover:bg-[#22c8f5] disabled:opacity-40">
               <BookOpen size={15}/>{editingId?"Update closed trade":"Save closed trade"}
             </button>
           </form>
@@ -293,54 +293,54 @@ export default function V2TradingJournal() {
 
         <div className="space-y-4">
           <section className={panel}>
-            <h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold"><TrendingUp size={17} className="text-[#20d9b9]"/> Realized performance</h2>
+            <h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold"><TrendingUp size={17} className="text-[#1fc47f]"/> Realized performance</h2>
             <RealizedPnlChart trades={trades}/>
           </section>
           <section className={panel}>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#21485b] pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#14364d] pb-3">
               <h2 className="text-[14px] font-bold">Trade history</h2>
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={()=>download(exportJournalCsv(trades),"hiddenalpha-v2-journal.csv")}
-                  className="inline-flex items-center gap-1 rounded border border-[#1c6681] px-3 py-1.5 text-[11px] text-[#c4e9f8]"><Download size={13}/> Export CSV</button>
+                  className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb]"><Download size={13}/> Export CSV</button>
                 <button type="button" onClick={()=>fileRef.current?.click()} disabled={Boolean(decoded.storageError)}
-                  className="inline-flex items-center gap-1 rounded border border-[#1c6681] px-3 py-1.5 text-[11px] text-[#c4e9f8] disabled:opacity-40"><FileUp size={13}/> Import CSV</button>
+                  className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb] disabled:opacity-40"><FileUp size={13}/> Import CSV</button>
                 <input type="file" hidden ref={fileRef} accept=".csv,text/csv" onChange={importFile}/>
               </div>
             </div>
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[10px] text-[#89aab9]">Strict Hidden Alpha CSV format. Export an empty template first to see the columns.</p>
+              <p className="text-[10px] text-[#8eb2c5]">Strict Hidden Alpha CSV format. Export an empty template first to see the columns.</p>
               <select aria-label="Filter trades by symbol" value={symbolFilter} onChange={e=>{setSymbolFilter(e.target.value);setShowAll(false);}}
-                className="rounded border border-[#255065] bg-[#061724] px-2 py-1.5 text-[11px]">
+                className="rounded border border-[#14364d] bg-[#071723] px-2 py-1.5 text-[11px]">
                 <option value="ALL">All instruments</option>
                 {order.map(id=><option key={id} value={id}>{id}</option>)}
               </select>
             </div>
             <div className="mt-3 overflow-x-auto">
               <table className="min-w-full whitespace-nowrap text-[11px]">
-                <thead className="border-b border-[#24465a] text-left text-[#8badbc]">
+                <thead className="border-b border-[#14364d] text-left text-[#8eb2c5]">
                   <tr><th className="px-2 py-3">Closed</th><th className="px-2 py-3">Market</th><th className="px-2 py-3">Side</th><th className="px-2 py-3">Qty</th><th className="px-2 py-3">Net P&L</th><th className="px-2 py-3 text-right">Actions</th></tr>
                 </thead>
                 <tbody>
                   {displayed.map(t=>{
                     const pnl=tradeNetPnl(t);
-                    return <tr key={t.id} className="border-b border-[#193949]">
-                      <td className="px-2 py-3 text-[#a9bdc9]">{new Date(t.closedAt).toLocaleDateString()}</td>
+                    return <tr key={t.id} className="border-b border-[#0f2a3d]">
+                      <td className="px-2 py-3 text-[#8eb2c5]">{new Date(t.closedAt).toLocaleDateString()}</td>
                       <td className="px-2 py-3"><span className="inline-flex items-center gap-1"><AssetBadge id={t.symbol as SymbolKey} small/>{t.symbol}</span></td>
                       <td className="px-2 py-3">{t.direction}</td>
                       <td className="px-2 py-3">{number(t.quantity)}</td>
-                      <td className={"px-2 py-3 font-semibold "+(pnl>=0?"text-[#2ce0b1]":"text-[#ff7f94]")}>{usd(pnl)}</td>
+                      <td className={"px-2 py-3 font-semibold "+(pnl>=0?"text-[#1fc47f]":"text-[#f0505c]")}>{usd(pnl)}</td>
                       <td className="px-2 py-3"><div className="flex justify-end gap-2">
-                        <button type="button" aria-label={"Edit "+t.symbol+" trade"} onClick={()=>edit(t)} className="rounded p-2 text-[#85cdec] hover:bg-[#154256]"><Pencil size={13}/></button>
-                        <button type="button" aria-label={"Delete "+t.symbol+" trade"} onClick={()=>remove(t)} className="rounded p-2 text-[#ff9ca9] hover:bg-[#56232f]"><Trash2 size={13}/></button>
+                        <button type="button" aria-label={"Edit "+t.symbol+" trade"} onClick={()=>edit(t)} className="rounded p-2 text-[#22c8f5] hover:bg-[#0d2638]"><Pencil size={13}/></button>
+                        <button type="button" aria-label={"Delete "+t.symbol+" trade"} onClick={()=>remove(t)} className="rounded p-2 text-[#ff9fa7] hover:bg-[#0d2638]"><Trash2 size={13}/></button>
                       </div></td>
                     </tr>;
                   })}
-                  {!displayed.length && <tr><td colSpan={6} className="py-9 text-center text-[#88a9ba]">No closed trades saved for this filter.</td></tr>}
+                  {!displayed.length && <tr><td colSpan={6} className="py-9 text-center text-[#8eb2c5]">No closed trades saved for this filter.</td></tr>}
                 </tbody>
               </table>
             </div>
-            {visible.length>25 && <button type="button" onClick={()=>setShowAll(value=>!value)} className="mt-3 text-[11px] text-[#1ccafa]">{showAll?"Show first 25":"Show all "+visible.length+" trades"}</button>}
-            <p className="mt-3 flex items-start gap-2 text-[10px] leading-5 text-[#7a9dad]">
+            {visible.length>25 && <button type="button" onClick={()=>setShowAll(value=>!value)} className="mt-3 text-[11px] text-[#22c8f5]">{showAll?"Show first 25":"Show all "+visible.length+" trades"}</button>}
+            <p className="mt-3 flex items-start gap-2 text-[10px] leading-5 text-[#8eb2c5]">
               <Info size={14} className="mt-0.5 shrink-0"/>Closed, linear trades only. No partial fills, deposits, transfers, funding, FX conversion or live broker verification. CSV import does not overwrite existing trade IDs. Reported win rate and drawdown describe recorded closed trades, not your entire account.
             </p>
           </section>

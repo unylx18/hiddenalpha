@@ -1,6 +1,11 @@
 import { getBybitKlines } from "@/lib/market-data/bybit";
 
 export async function GET() {
+  // Debug endpoint: never exposed on production deployments.
+  if (process.env.VERCEL_ENV === "production" || process.env.NODE_ENV === "production") {
+    return Response.json({ success: false, error: "Not found" }, { status: 404 });
+  }
+
   try {
     const candles = await getBybitKlines("BTCUSDT", "1", 5);
 

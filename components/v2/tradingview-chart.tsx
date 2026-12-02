@@ -78,7 +78,7 @@ export default function TradingViewChart({
     link.target = "_blank";
     link.rel = "noopener nofollow";
     link.textContent = "Chart by TradingView";
-    link.style.color = "#73cdef";
+    link.style.color = "#22c8f5";
     attribution.appendChild(link);
     container.appendChild(attribution);
 
@@ -108,7 +108,7 @@ export default function TradingViewChart({
       calendar: false,
       hotlist: false,
       support_host: "https://www.tradingview.com",
-      backgroundColor: "#061724",
+      backgroundColor: "#071723",
       gridColor: "rgba(41,95,124,0.12)",
       withdateranges: true,
       studies: [],

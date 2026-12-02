@@ -44,7 +44,7 @@ function usd(value: number): string {
   });
 }
 function SignedAmount({ value }: { value: number }) {
-  return <span className={value >= 0 ? "text-[#29d7ae]" : "text-[#ff8195]"}>{usd(value)}</span>;
+  return <span className={value >= 0 ? "text-[#1fc47f]" : "text-[#ff9fa7]"}>{usd(value)}</span>;
 }
 
 function PortfolioCard({ snapshot }: { snapshot: string }) {
@@ -63,38 +63,38 @@ function PortfolioCard({ snapshot }: { snapshot: string }) {
   return <section className={panel + " flex min-w-0 flex-col p-4"}>
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 text-[13px] font-bold">
-        <Wallet size={16} className="text-[#20c6ee]"/> Portfolio Overview
+        <Wallet size={16} className="text-[#22c8f5]"/> Portfolio Overview
       </div>
-      <span className="rounded border border-[#1d5369] px-2 py-1 text-[9px] text-[#92bccc]">LOCAL</span>
+      <span className="rounded border border-[#14364d] px-2 py-1 text-[9px] text-[#8eb2c5]">LOCAL</span>
     </div>
     {state.error ?
-      <div role="alert" className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-[#ffadbf]">
+      <div role="alert" className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-[#ff9fa7]">
         <CircleAlert size={15} className="mt-0.5 shrink-0"/>
         Saved portfolio could not be read. Open Portfolio to export raw data for recovery.
       </div>
     : hasData && data ?
       <>
         <div className="mt-4 text-[23px] font-extrabold tracking-tight">{usd(data.markedPortfolioValueUsd)}</div>
-        <div className="mt-1 text-[10px] text-[#88adbd]">User-marked holdings + tracked cash</div>
+        <div className="mt-1 text-[10px] text-[#8eb2c5]">User-marked holdings + tracked cash</div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-[10px]">
-          <div><div className="text-[#799cad]">Unrealized P&L</div>
+          <div><div className="text-[#8eb2c5]">Unrealized P&L</div>
             <div className="mt-1 text-[12px] font-bold"><SignedAmount value={data.unrealizedPnlUsd}/></div>
           </div>
-          <div><div className="text-[#799cad]">Tracked cash</div>
+          <div><div className="text-[#8eb2c5]">Tracked cash</div>
             <div className="mt-1 text-[12px] font-bold">{usd(data.cashUsd)}</div>
           </div>
         </div>
-        <div className="mt-3 text-[10px] text-[#7f9fb0]">{data.holdingCount} long-only holdings · Manual prices, not live quotes</div>
+        <div className="mt-3 text-[10px] text-[#8eb2c5]">{data.holdingCount} long-only holdings · Manual prices, not live quotes</div>
       </>
     : <>
-        <div className="mt-4 text-[18px] font-semibold text-[#a7c3d1]">No holdings recorded</div>
-        <p className="mt-2 text-[11px] leading-5 text-[#87a9ba]">
+        <div className="mt-4 text-[18px] font-semibold text-[#8eb2c5]">No holdings recorded</div>
+        <p className="mt-2 text-[11px] leading-5 text-[#8eb2c5]">
           Enter cash and manually marked long holdings to view your allocation and unrealized P&L.
         </p>
       </>
     }
     <div className="mt-auto pt-4">
-      <Link href="/v2/portfolio" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#23c9f1]">
+      <Link href="/v2/portfolio" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
         Open Portfolio <ArrowUpRight size={12}/>
       </Link>
     </div>
@@ -113,40 +113,40 @@ function JournalCard({ snapshot }: { snapshot: string }) {
   return <section className={panel + " flex min-w-0 flex-col p-4"}>
     <div className="flex items-center justify-between gap-2">
       <div className="flex items-center gap-2 text-[13px] font-bold">
-        <BookOpen size={16} className="text-[#20c6ee]"/> Trading Journal
+        <BookOpen size={16} className="text-[#22c8f5]"/> Trading Journal
       </div>
-      <span className="rounded border border-[#1d5369] px-2 py-1 text-[9px] text-[#92bccc]">LOCAL</span>
+      <span className="rounded border border-[#14364d] px-2 py-1 text-[9px] text-[#8eb2c5]">LOCAL</span>
     </div>
     {state.error ?
-      <div role="alert" className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-[#ffadbf]">
+      <div role="alert" className="mt-4 flex items-start gap-2 text-[11px] leading-5 text-[#ff9fa7]">
         <CircleAlert size={15} className="mt-0.5 shrink-0"/>
         Saved Journal entries are invalid. Review them before making changes.
       </div>
     : stats && stats.totalTrades > 0 ?
       <>
         <div className="mt-4 text-[23px] font-extrabold tracking-tight"><SignedAmount value={stats.netPnlUsdEquivalent}/></div>
-        <div className="mt-1 text-[10px] text-[#88adbd]">Realized net P&L · Reported fees included</div>
+        <div className="mt-1 text-[10px] text-[#8eb2c5]">Realized net P&L · Reported fees included</div>
         <div className="mt-4 grid grid-cols-2 gap-2 text-[10px]">
-          <div><div className="text-[#799cad]">Closed trades</div>
+          <div><div className="text-[#8eb2c5]">Closed trades</div>
             <div className="mt-1 text-[12px] font-bold">{stats.totalTrades}</div>
           </div>
-          <div><div className="text-[#799cad]">Win rate</div>
+          <div><div className="text-[#8eb2c5]">Win rate</div>
             <div className="mt-1 text-[12px] font-bold">{stats.winRatePercent?.toFixed(1) ?? "—"}%</div>
           </div>
         </div>
-        <div className="mt-3 text-[10px] text-[#7f9fb0]">
+        <div className="mt-3 text-[10px] text-[#8eb2c5]">
           Separate closed-trade results; not added to Portfolio value
         </div>
       </>
     : <>
-        <div className="mt-4 text-[18px] font-semibold text-[#a7c3d1]">No closed trades yet</div>
-        <p className="mt-2 text-[11px] leading-5 text-[#87a9ba]">
+        <div className="mt-4 text-[18px] font-semibold text-[#8eb2c5]">No closed trades yet</div>
+        <p className="mt-2 text-[11px] leading-5 text-[#8eb2c5]">
           Add closed trades or import a Journal CSV to view actual realized performance here.
         </p>
       </>
     }
     <div className="mt-auto pt-4">
-      <Link href="/v2/journal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#23c9f1]">
+      <Link href="/v2/journal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
         Open Trading Journal <ArrowUpRight size={12}/>
       </Link>
     </div>

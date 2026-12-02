@@ -1,5 +1,5 @@
-import { timingSafeEqual } from "node:crypto";
 import { createClient } from "@/lib/supabase/server";
+import { hasValidBearer } from "@/lib/security/bearer";
 
 /**
  * Server-only authorization for endpoints that mutate shared market/signal data.
@@ -8,17 +8,8 @@ import { createClient } from "@/lib/supabase/server";
  * write privileges. Missing configuration fails closed.
  */
 export async function authorizeMutation(request: Request): Promise<Response | null> {
-  const secret = process.env.CRON_SECRET;
-  const header = request.headers.get("authorization");
-
-  if (secret && header?.startsWith("Bearer ")) {
-    const received = Buffer.from(header.slice("Bearer ".length), "utf8");
-    const expected = Buffer.from(secret, "utf8");
-
-    if (received.length === expected.length &&
-        timingSafeEqual(received, expected)) {
-      return null;
-    }
+  if (hasValidBearer(request.headers.get("authorization"), process.env.CRON_SECRET)) {
+    return null;
   }
 
   const adminIds = new Set(

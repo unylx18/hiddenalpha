@@ -24,15 +24,15 @@ export default function TopMarketStrip({selected,onSelect,watch}:{
       return <button key={symbol} type="button" onClick={()=>onSelect(symbol)}
         title={quote?"Bybit linear · "+quote.price.toLocaleString("en-US")+" · "+new Date(quote.fetchedAt).toLocaleTimeString():symbol+" · Select chart"}
         aria-pressed={active}
-        className={"flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-[#1ed4f7] "+
-          (active?"border-[#14c8eb] bg-[#0a344b] shadow-[0_0_15px_rgba(0,194,240,.15)]":
-            "border-[#20475d] bg-[#071b29] hover:border-[#138bab]")}>
+        className={"flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-left transition focus-visible:outline-2 focus-visible:outline-[#22c8f5] "+
+          (active?"border-[#1d4a66] bg-[#0a2647] shadow-[0_0_15px_rgba(0,194,240,.15)]":
+            "border-[#14364d] bg-[#071723] hover:border-[#1d4a66]")}>
         <AssetBadge id={symbol} small/>
         <div className="flex flex-col gap-1">
-          <strong className="text-[11px] leading-none text-[#e4f7ff]">{symbol}</strong>
+          <strong className="text-[11px] leading-none text-[#8fe3fb]">{symbol}</strong>
           <span className={"text-[10px] leading-none "+(fresh&&quote
-            ?quote.change24hPercent>=0?"text-[#1de4ad]":"text-[#ff728a]"
-            :"text-[#83a9bb]")}>{text}</span>
+            ?quote.change24hPercent>=0?"text-[#1fc47f]":"text-[#f0505c]"
+            :"text-[#8eb2c5]")}>{text}</span>
         </div>
       </button>;
     })}

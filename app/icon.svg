@@ -1,22 +1,23 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" fill="none">
   <defs>
-    <linearGradient id="base" x1="0" x2="1" y1="0" y2="1">
-      <stop stop-color="#0d4755"/>
-      <stop offset="1" stop-color="#041824"/>
-    </linearGradient>
-    <linearGradient id="shine" x1="0" x2="1">
-      <stop stop-color="#59e1e2"/>
-      <stop offset="1" stop-color="#37d9ba"/>
-    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fd2ff"/><stop offset="1" stop-color="#0a7cff"/></linearGradient>
+    <linearGradient id="door" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b4f94"/><stop offset="1" stop-color="#061f3d"/></linearGradient>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7b3b7"/><stop offset="1" stop-color="#e5303c"/></linearGradient>
+    <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0aa2ec"/><stop offset="1" stop-color="#041b33"/></linearGradient>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0e9a5c"/><stop offset="1" stop-color="#a3ddc1"/></linearGradient>
   </defs>
-  <rect width="128" height="128" rx="23" fill="url(#base)"/>
-  <rect x="2" y="2" width="124" height="124" rx="21" fill="none" stroke="#238595" stroke-width="3"/>
-  <g transform="translate(16 16)">
-    <path d="M5 7 39 26v44L5 89ZM91 7 57 26v44l34 19Z"
-      fill="none" stroke="url(#shine)" stroke-width="4.5" stroke-linejoin="round"/>
-    <path d="M12 18 32 30v36L12 77ZM84 18 64 30v36l20 11Z" fill="#0a3041"/>
-    <path d="M44 40v41m-4-29h8v18h-8z" fill="#fb7c87" stroke="#56dce3" stroke-width="2"/>
-    <path d="M54 20v52m-4-42h8v24h-8z" fill="#0a95be" stroke="#56dce3" stroke-width="2"/>
-    <path d="M64 25v40m-4-30h8v20h-8z" fill="#25d4af" stroke="#56dce3" stroke-width="2"/>
+  <rect x="10" y="10" width="1004" height="1004" rx="190" fill="#020c13" stroke="url(#rim)" stroke-width="18"/>
+  <rect x="30" y="30" width="964" height="964" rx="172" stroke="#0b2c48" stroke-width="4"/>
+  <g stroke-linejoin="round">
+    <path d="M212 215 412 330v367L212 812Z" fill="#0a2647" stroke="#22c8f5" stroke-width="24"/>
+    <path d="M245 280 380 352v320L245 752Z" fill="url(#door)"/>
+    <path d="M812 215 612 330v367l200 115Z" fill="#0a2647" stroke="#22c8f5" stroke-width="24"/>
+    <path d="M780 280 645 352v320l135 80Z" fill="url(#door)"/>
+  </g>
+  <g stroke="#1fd8ff" stroke-width="8" stroke-linecap="round">
+    <path d="M456 412v286M513 328v370M569 328v296"/>
+    <rect x="435" y="552" width="42" height="118" rx="3" fill="url(#red)"/>
+    <rect x="492" y="407" width="42" height="210" rx="3" fill="url(#blue)"/>
+    <rect x="548" y="354" width="42" height="118" rx="3" fill="url(#green)"/>
   </g>
 </svg>

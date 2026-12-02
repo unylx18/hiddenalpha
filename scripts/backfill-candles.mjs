@@ -1,4 +1,12 @@
-const BASE_URL = "http://localhost:3000";
+const BASE_URL = process.env.HIDDENALPHA_BASE_URL ?? "http://localhost:3000";
+
+// POST /api/market/candles requires the server CRON_SECRET (never commit it).
+// Usage: CRON_SECRET=... node scripts/backfill-candles.mjs
+const CRON_SECRET = process.env.CRON_SECRET;
+if (!CRON_SECRET) {
+  console.error("Set CRON_SECRET in the environment to run the backfill.");
+  process.exit(1);
+}
 
 const SYMBOLS = [
   "BTCUSDT",
@@ -35,6 +43,7 @@ async function backfill(symbol, timeframe) {
 
   const response = await fetch(url, {
     method: "POST",
+    headers: { Authorization: `Bearer ${CRON_SECRET}` },
   });
 
   const result = await response.json();

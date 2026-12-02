@@ -356,11 +356,11 @@ export function resolveLifecycle(
     string | null =
     null;
 
-  let tp2CandleTimestamp:
+  const tp2CandleTimestamp:
     string | null =
     null;
 
-  let stopCandleTimestamp:
+  const stopCandleTimestamp:
     string | null =
     null;
 
@@ -368,7 +368,7 @@ export function resolveLifecycle(
     string | null =
     null;
 
-  let ambiguousCandle =
+  const ambiguousCandle =
     false;
 
   let processedCandles =
