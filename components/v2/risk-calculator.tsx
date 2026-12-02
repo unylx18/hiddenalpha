@@ -4,8 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeft, Calculator, CircleAlert, Info, LockKeyhole, ShieldCheck } from "lucide-react";
 import { calculateV2PositionSize, type V2SizingDirection, type V2SizingInput, type V2SizingSymbol } from "@/lib/trading/v2/position-sizing";
-import { instruments, order } from "./instruments";
-import { Mark } from "./brand";
+import { getInstrument, order } from "./instruments";
 import DisciplinePanel from "./discipline-panel";
 
 function usd(value: number) {
@@ -43,7 +42,7 @@ export default function V2RiskCalculator() {
   const [cryptoStep, setCryptoStep] = useState("0.000001");
   const [contractUnits, setContractUnits] = useState("");
   const [lotStep, setLotStep] = useState("0.01");
-  const forex = instruments[symbol].market === "forex";
+  const forex = getInstrument(symbol).market === "forex";
 
   const calculated = useMemo(() => {
     if (!entry.trim() || !stop.trim()) return { result: null, error: "Enter an entry and stop-loss price to calculate." };
@@ -66,13 +65,11 @@ export default function V2RiskCalculator() {
 
   const result = calculated.result;
   const fieldCard = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
-  return <main className="min-h-screen bg-[#05111a] px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
+  return <main className="min-w-0 px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
     <div className="mx-auto max-w-[1160px] space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#14364d] pb-5">
         <div className="flex items-center gap-3">
-          <Mark/>
           <div>
-            <div className="text-[10px] font-semibold tracking-[.2em] text-[#22c8f5]">HIDDEN ALPHA V2</div>
             <h1 className="text-[24px] font-extrabold tracking-tight">Risk Manager</h1>
             <p className="mt-1 text-[11px] text-[#8eb2c5]">Offline position sizing · Manual inputs · No broker connection</p>
           </div>
@@ -95,7 +92,7 @@ export default function V2RiskCalculator() {
               <span className="text-[11px] font-semibold text-[#8eb2c5]">Instrument</span>
               <select value={symbol} onChange={e=>setSymbol(e.target.value as V2SizingSymbol)}
                 className="rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2.5 text-[13px] outline-none focus:border-[#22c8f5]">
-                {order.map(id=><option key={id} value={id}>{id} · {instruments[id].name}</option>)}
+                {order.map(id=><option key={id} value={id}>{id} · {getInstrument(id).name}</option>)}
               </select>
             </label>
             <label className="flex flex-col gap-1.5">

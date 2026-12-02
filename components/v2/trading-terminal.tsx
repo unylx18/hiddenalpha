@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUpRight, CircleHelp, Menu, Search, Maximize2, Minimize2 } from "lucide-react";
-import { instruments, order, timeframes, type Market, type SymbolKey } from "./instruments";
-import { Mark, AssetBadge } from "./brand";
+import { CircleHelp, Search, Maximize2, Minimize2 } from "lucide-react";
+import { getInstrument, order, timeframes, type Market, type SymbolKey } from "./instruments";
+import { AssetBadge } from "./brand";
 import LiveMarketQuote from "./live-market-quote";
 import TradingViewChart from "./tradingview-chart";
 import DashboardLocalSummary from "./dashboard-local-summary";
@@ -17,9 +17,10 @@ import MarketWatchlist from "./market-watchlist";
 import {useMarketWatch,quoteIsFresh} from "./use-market-watch";
 import FirstRunGuide from "./first-run-guide";
 import {ONBOARDING_STORAGE_KEY,readOnboardingState,type OnboardingState} from "@/lib/trading/v2/onboarding";
-import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
-import {TERMINAL_PREFS_KEY,parseTerminalPrefs} from "@/lib/trading/v2/terminal-preferences";
+import {TERMINAL_PREFS_KEY,parseTerminalPrefs,decodeTerminalLink} from "@/lib/trading/v2/terminal-preferences";
 import {decodeScannerChartLink} from "@/lib/trading/v2/market-scanner-model";
+import {useUniverse} from "./use-universe";
+import {formatPrice as fmtPrice} from "@/lib/trading/v2/market-pulse";
 
 type AnalysisState = {
   key: string;
@@ -80,17 +81,16 @@ export default function TradingTerminal() {
   const [timeframe, setTimeframe] = useState("15m");
   const [query, setQuery] = useState("");
   const [analysisState, setAnalysisState] = useState<AnalysisState | null>(null);
-  const [mobileMenuOpen,setMobileMenuOpen]=useState(false);
   const [focusMode,setFocusMode]=useState(false);
   const [suggestionIndex,setSuggestionIndex]=useState(0);
   const [searchOpen,setSearchOpen]=useState(false);
   const [prefsReady,setPrefsReady]=useState(false);
   const [tourOpen,setTourOpen]=useState(false);
-  const closeMobileMenu=useCallback(()=>setMobileMenuOpen(false),[]);
   const watch=useMarketWatch();
   const controller = useRef<AbortController | null>(null);
   const searchRef=useRef<HTMLInputElement>(null);
-  const selected = instruments[symbol];
+  const selected = getInstrument(symbol);
+  const universe = useUniverse(searchOpen);
   const analysisKey = symbol + ":" + timeframe;
   const state = analysisState?.key === analysisKey ? analysisState : null;
   const analysis = state?.data ?? null;
@@ -105,8 +105,13 @@ export default function TradingTerminal() {
   },[]);
   const dismissTour=useCallback(()=>finishTour("dismissed"),[finishTour]);
   const completeTour=useCallback(()=>finishTour("completed"),[finishTour]);
-  const matches=query.trim()?order.filter(id=>id.toLowerCase().includes(query.trim().toLowerCase())||
-    instruments[id].name.toLowerCase().includes(query.trim().toLowerCase())).slice(0,9):[];
+  const q=query.trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
+  const forexHits=q?order.filter(id=>getInstrument(id).market==="forex"&&(id.includes(q)||getInstrument(id).name.toUpperCase().includes(q))):[];
+  const cryptoHits=q?(universe.rows.length
+    ? universe.rows.filter(r=>r.base.startsWith(q)||r.symbol.startsWith(q)).concat(universe.rows.filter(r=>!r.base.startsWith(q)&&r.base.includes(q))).map(r=>r.symbol)
+    : order.filter(id=>id.includes(q)&&getInstrument(id).market==="crypto")):[];
+  const matches=[...cryptoHits,...forexHits].slice(0,10);
+  const quoteOf=(id:string)=>universe.rows.find(r=>r.symbol===id);
 
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(()=>{
@@ -121,12 +126,12 @@ export default function TradingTerminal() {
     const timer=window.setTimeout(()=>{
       let saved=null;
       try{saved=parseTerminalPrefs(window.localStorage.getItem(TERMINAL_PREFS_KEY));}catch{}
-      const deep=decodeScannerChartLink(window.location.search);
+      const deep=decodeTerminalLink(window.location.search)??decodeScannerChartLink(window.location.search);
       const next=deep??saved;
       if(next){
         setSymbol(next.symbol);
         setTimeframe(next.timeframe);
-        setMarket(instruments[next.symbol].market);
+        setMarket(getInstrument(next.symbol).market);
       }
       setPrefsReady(true);
     },0);
@@ -175,7 +180,7 @@ export default function TradingTerminal() {
   function selectSymbol(id: SymbolKey) {
     controller.current?.abort();
     setSymbol(id);
-    setMarket(instruments[id].market);
+    setMarket(getInstrument(id).market);
     setQuery("");
     setSearchOpen(false);
     setSuggestionIndex(0);
@@ -228,24 +233,13 @@ export default function TradingTerminal() {
   }
 
   const feedTone = feedState==="ready" ? "bg-[var(--ha-bull)]" : feedState==="loading" ? "bg-[var(--ha-warn)]" : "bg-[var(--ha-bear)]";
-  const feedText = feedState==="ready" ? "Live feed" : feedState==="loading" ? "Connecting" : "Feed offline";
+  const feedText = feedState==="ready" ? "Live" : feedState==="loading" ? "Menghubungkan" : "Feed offline";
 
   return (
-    <div className="min-h-screen bg-[var(--ha-bg)] font-sans text-[var(--ha-ink)] [background-image:radial-gradient(1200px_500px_at_70%_-10%,rgba(34,200,245,.07),transparent)]">
-      <div className="flex min-h-screen">
-        <TerminalSidebar/>
-        <main className="min-w-0 flex-1">
-          <header className="sticky top-0 z-30 border-b border-[var(--ha-line)] bg-[rgba(2,10,16,.82)] backdrop-blur-xl">
+    <div className="font-sans text-[var(--ha-ink)]">
+        <main className="min-w-0">
+          <header className="sticky top-14 z-30 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] backdrop-blur-xl lg:top-0">
             <div className="flex items-center gap-2 px-3 py-2.5 lg:gap-3 lg:px-5">
-              <div className="flex items-center gap-2 lg:hidden">
-                <button type="button" aria-label="Open Hidden Alpha navigation"
-                  aria-expanded={mobileMenuOpen} aria-controls="hiddenalpha-v2-mobile-drawer"
-                  onClick={()=>setMobileMenuOpen(true)}
-                  className="rounded-lg border border-[var(--ha-line-strong)] p-2 text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
-                  <Menu size={18}/>
-                </button>
-                <Mark/>
-              </div>
               <div className="relative flex min-w-0 flex-1 items-center gap-2 rounded-lg border border-[var(--ha-line)] bg-[var(--ha-surface)] px-3 py-2 transition focus-within:border-[var(--ha-cyan)] sm:max-w-[340px]">
                 <Search size={15} className="shrink-0 text-[var(--ha-faint)]"/>
                 <input ref={searchRef} value={query} onFocus={()=>setSearchOpen(true)}
@@ -256,10 +250,10 @@ export default function TradingTerminal() {
                     else if(event.key==="ArrowUp"){event.preventDefault();setSuggestionIndex(i=>Math.max(0,i-1));}
                     else if(event.key==="Enter"&&matches.length){event.preventDefault();selectSymbol(matches[suggestionIndex]??matches[0]);}
                   }}
-                  aria-label="Search symbols" aria-keyshortcuts="Meta+K Control+K /"
+                  aria-label="Cari pasar" aria-keyshortcuts="Meta+K Control+K /"
                   role="combobox" aria-autocomplete="list"
                   aria-expanded={searchOpen&&matches.length>0} aria-controls="v2-search-results"
-                  placeholder="Search markets"
+                  placeholder={universe.rows.length?`Cari ${universe.rows.length} pasar…`:"Cari pasar…"}
                   className="min-w-0 flex-1 bg-transparent text-[13px] text-[var(--ha-ink)] outline-none placeholder:text-[var(--ha-faint)]"/>
                 <kbd className="hidden rounded border border-[var(--ha-line-strong)] px-1.5 text-[10px] text-[var(--ha-faint)] sm:inline">⌘K</kbd>
                 {searchOpen&&query.trim()&&<div id="v2-search-results" role="listbox"
@@ -269,9 +263,11 @@ export default function TradingTerminal() {
                     onMouseDown={event=>event.preventDefault()}
                     onClick={()=>selectSymbol(id)}
                     className={"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[12px] "+(i===suggestionIndex?"bg-[var(--ha-cyan-soft)]":"hover:bg-[var(--ha-raised)]")}>
-                    <AssetBadge id={id} small/><span className="flex-1 font-semibold">{id}</span>
-                    <span className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{instruments[id].market}</span>
-                  </button>):<p className="px-3 py-3 text-[12px] text-[var(--ha-muted)]">No matching markets</p>}
+                    <AssetBadge id={id} small/><span className="flex-1 font-semibold">{id.replace(/USDT$/,"")}<span className="font-normal text-[var(--ha-faint)]">{id.endsWith("USDT")?"/USDT":""}</span></span>
+                    {quoteOf(id)?<span className="text-right tabular-nums"><span className="block text-[12px]">{fmtPrice(quoteOf(id)!.price)}</span>
+                      <span className={"block text-[10px] "+(quoteOf(id)!.change24h>=0?"text-[var(--ha-bull)]":"text-[var(--ha-bear)]")}>{quoteOf(id)!.change24h>=0?"+":""}{quoteOf(id)!.change24h.toFixed(2)}%</span></span>
+                      :<span className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{getInstrument(id).market==="forex"?"Forex":"Crypto"}</span>}
+                  </button>):<p className="px-3 py-3 text-[12px] text-[var(--ha-muted)]">{universe.loading?"Memuat daftar pasar…":"Tidak ada pasar yang cocok"}</p>}
                 </div>}
               </div>
               <div className="hidden rounded-lg border border-[var(--ha-line)] bg-[var(--ha-surface)] p-0.5 md:flex">
@@ -279,17 +275,17 @@ export default function TradingTerminal() {
                   <button type="button" key={type} aria-pressed={market===type} onClick={()=>selectMarket(type)}
                     className={"rounded-md px-3.5 py-1.5 text-[12px] font-semibold transition " +
                       (market === type ? "bg-[var(--ha-raised)] text-[var(--ha-ink)] shadow-[inset_0_0_0_1px_var(--ha-line-strong)]" : "text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>
-                    {type === "crypto" ? "Crypto" : "Forex & Gold"}
+                    {type === "crypto" ? "Crypto" : "Forex & Emas"}
                   </button>)}
               </div>
               <div className="ml-auto flex shrink-0 items-center gap-2">
                 <span className="hidden items-center gap-2 rounded-full border border-[var(--ha-line)] px-3 py-1.5 text-[11px] text-[var(--ha-muted)] sm:inline-flex">
                   <span className={"h-1.5 w-1.5 rounded-full "+feedTone}/>{feedText}
                 </span>
-                <SignalBell/>
-                <button type="button" onClick={openTour} title="Open the Hidden Alpha quick tour"
+                <span className="hidden lg:block"><SignalBell/></span>
+                <button type="button" onClick={openTour} title="Buka panduan singkat"
                   className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--ha-line)] px-2.5 py-1.5 text-[11px] font-semibold text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
-                  <CircleHelp size={14}/> <span className="hidden sm:inline">Guide</span>
+                  <CircleHelp size={14}/> <span className="hidden sm:inline">Panduan</span>
                 </button>
               </div>
             </div>
@@ -305,7 +301,7 @@ export default function TradingTerminal() {
                   <div className="flex items-center gap-3">
                     <AssetBadge id={symbol}/>
                     <div>
-                      <h1 className="text-[20px] font-bold leading-none tracking-tight">{symbol}</h1>
+                      <h1 className="text-[20px] font-semibold leading-none tracking-tight">{symbol.endsWith("USDT")?<>{symbol.slice(0,-4)}<span className="text-[var(--ha-faint)]">/USDT</span></>:symbol}</h1>
                       <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{selected.name} · {selected.venue}</div>
                     </div>
                   </div>
@@ -362,13 +358,11 @@ export default function TradingTerminal() {
               <DashboardLocalSummary/>
             </div>}
             <footer className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--ha-line)] pt-3 text-[11px] text-[var(--ha-faint)]">
-              <span>Charts by TradingView. Signals are rule-based from closed Bybit/OANDA candles. Not financial advice.</span>
-              <Link href="/" className="inline-flex items-center gap-1 hover:text-[var(--ha-muted)]"><ArrowUpRight size={12}/> Legacy dashboard</Link>
+              <span>Chart oleh TradingView. Data pasar dari Bybit. Analisis berbasis aturan dari candle tertutup, bukan saran keuangan.</span>
+              <Link href="/radar" className="hover:text-[var(--ha-muted)]">Buka Radar Pasar →</Link>
             </footer>
           </div>
         </main>
-      </div>
-      <MobileTerminalNav open={mobileMenuOpen} onClose={closeMobileMenu}/>
       {tourOpen&&<FirstRunGuide open={true} onDismiss={dismissTour} onComplete={completeTour}/>}
     </div>
   );

@@ -1,7 +1,7 @@
 /** Route rules shared by the proxy and server helpers (pure, unit tested). */
 
 /** App pages that need a signed-in user with an active trial or plan. */
-export const APP_PATHS = ["/terminal", "/scanner", "/signals", "/risk", "/journal", "/portfolio"] as const;
+export const APP_PATHS = ["/radar", "/terminal", "/scanner", "/signals", "/risk", "/journal", "/portfolio"] as const;
 /** Pages that need a signed-in user but stay reachable without a plan. */
 export const ACCOUNT_PATHS = ["/onboarding", "/billing", "/account", "/reset-password", "/admin"] as const;
 /** Pages a signed-in user should skip. */
@@ -23,7 +23,7 @@ export function isPaidApi(path: string) {
 }
 
 /** Only allow same-site relative redirects such as "/signals?x=1". */
-export function safeNext(value: string | null | undefined, fallback = "/terminal"): string {
+export function safeNext(value: string | null | undefined, fallback = "/radar"): string {
   if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback;
   return value;
 }

@@ -2,11 +2,9 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, Check, CircleDot, Loader2, RefreshCw, UserPlus, Users } from "lucide-react";
+import { Check, CircleDot, Loader2, RefreshCw, UserPlus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { minutesLeft, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
-import { Mark } from "./brand";
-import { TerminalSidebar } from "./terminal-navigation";
 import SignalBell from "./signal-bell";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 
@@ -128,19 +126,15 @@ export default function SignalFeedTable() {
     : !(s.status === "PENDING" || s.status === "OPEN"));
   const st = feed.stats;
 
-  return <div className="min-h-screen bg-[var(--ha-bg)] font-sans text-[var(--ha-ink)]">
-    <div className="flex min-h-screen">
-      <TerminalSidebar/>
-      <main className="min-w-0 flex-1">
-        <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(2,10,16,.82)] px-4 py-3 backdrop-blur-xl lg:px-6">
-          <Link href="/terminal" className="flex items-center gap-2 text-[12px] text-[var(--ha-muted)] hover:text-[var(--ha-ink)] lg:hidden"><ArrowLeft size={15}/><Mark/></Link>
+  return <main className="min-w-0">
+        <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
           <div>
-            <h1 className="text-[18px] font-bold tracking-tight">Signals</h1>
+            <h1 className="text-[18px] font-semibold tracking-tight">Sinyal</h1>
             <p className="text-[11px] text-[var(--ha-faint)]">Sinyal otomatis dari candle tertutup · dilacak sampai TP, SL atau tidak valid</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <button type="button" onClick={feed.reload} title="Refresh" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
-            <SignalBell/>
+            <span className="hidden lg:block"><SignalBell/></span>
           </div>
         </header>
 
@@ -199,7 +193,5 @@ export default function SignalFeedTable() {
             Suggested leverage keeps a stop-out near 10% of margin. ROE = price move × leverage, before fees and funding. Not financial advice.
           </p>
         </div>
-      </main>
-    </div>
-  </div>;
+      </main>;
 }

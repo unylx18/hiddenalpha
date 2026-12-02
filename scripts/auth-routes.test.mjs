@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isAccountPath, isAppPath, isGuestOnlyPath, isPaidApi, isProtectedApi, safeNext } from "../lib/auth/routes.ts";
 
 test("app pages need a plan; account pages only a login", () => {
-  for (const p of ["/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/signals/x"]) assert.equal(isAppPath(p), true, p);
+  for (const p of ["/radar", "/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/signals/x"]) assert.equal(isAppPath(p), true, p);
   for (const p of ["/", "/login", "/terms", "/billing", "/terminally", "/signalsx"]) assert.equal(isAppPath(p), false, p);
   for (const p of ["/onboarding", "/billing", "/reset-password", "/account", "/admin"]) assert.equal(isAccountPath(p), true, p);
   assert.equal(isGuestOnlyPath("/"), true);
@@ -22,9 +22,9 @@ test("product APIs are gated; webhook and cron are not", () => {
 
 test("post-login redirect stays on this site", () => {
   assert.equal(safeNext("/signals?tab=open"), "/signals?tab=open");
-  assert.equal(safeNext(undefined), "/terminal");
-  assert.equal(safeNext("https://evil.example"), "/terminal");
-  assert.equal(safeNext("//evil.example"), "/terminal");
-  assert.equal(safeNext("/\\evil.example"), "/terminal");
-  assert.equal(safeNext("javascript:alert(1)"), "/terminal");
+  assert.equal(safeNext(undefined), "/radar");
+  assert.equal(safeNext("https://evil.example"), "/radar");
+  assert.equal(safeNext("//evil.example"), "/radar");
+  assert.equal(safeNext("/\\evil.example"), "/radar");
+  assert.equal(safeNext("javascript:alert(1)"), "/radar");
 });

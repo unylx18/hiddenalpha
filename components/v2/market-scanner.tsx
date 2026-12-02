@@ -2,16 +2,15 @@
 
 import Link from "next/link";
 import {useEffect,useMemo,useRef,useState} from "react";
-import {ArrowUpRight,Menu,Radar,RefreshCcw,ShieldCheck} from "lucide-react";
+import {ArrowUpRight,Radar,RefreshCcw,ShieldCheck} from "lucide-react";
 import {CRYPTO_SYMBOLS,type CryptoSymbol} from "@/lib/trading/v2/symbol-registry";
 import {
   SCAN_FRAMES,deriveMtfVerdict,filterSortScans,mapWithConcurrency,
   parseScannerResponse,isScannerResultFresh,matchesScanCondition,
   type ScanFilter,type ScanFrame,type ScanSort,type ScanCondition,type VerifiedScan,
 } from "@/lib/trading/v2/market-scanner-model";
-import {AssetBadge,Mark} from "./brand";
-import {instruments,panel} from "./instruments";
-import {MobileTerminalNav,TerminalSidebar} from "./terminal-navigation";
+import {AssetBadge} from "./brand";
+import { getInstrument, panel } from "./instruments";
 
 type Result={kind:"ready";data:VerifiedScan}|{kind:"unavailable"};
 type Results=Partial<Record<CryptoSymbol,Result>>;
@@ -104,7 +103,6 @@ export default function MarketScanner(){
   const [phase,setPhase]=useState<ScanPhase>("idle");
   const [progress,setProgress]=useState(0);
   const [message,setMessage]=useState("");
-  const [menuOpen,setMenuOpen]=useState(false);
   const [selected,setSelected]=useState<CryptoSymbol|null>(null);
   const ctrl=useRef<AbortController|null>(null);
   const lastStart=useRef(0);
@@ -180,17 +178,12 @@ export default function MarketScanner(){
       if(ctrl.current===controller)ctrl.current=null;
     }
   }
-  return <div className="min-h-screen bg-[#05111a] text-[#8fe3fb]">
-    <div className="flex min-h-screen">
-      <TerminalSidebar/>
-      <main className="min-w-0 flex-1">
-        <header className="sticky top-0 z-20 flex items-center justify-between gap-3 border-b border-[#14364d] bg-[#071723]/95 px-4 py-3 backdrop-blur lg:px-5">
-          <div className="flex items-center gap-2">
-            <button type="button" onClick={()=>setMenuOpen(true)} aria-label="Open navigation"
-              className="rounded-lg border border-[#1d4a66] p-2 text-[#8fe3fb] lg:hidden"><Menu size={18}/></button>
-            <Mark/><strong className="text-[14px]">HIDDEN ALPHA <span className="text-[#22c8f5]">V2</span></strong>
+  return <main className="min-w-0 text-[#8fe3fb]">
+        <header className="sticky top-14 z-20 flex items-center justify-between gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-5">
+          <div>
+            <h1 className="text-[18px] font-semibold tracking-tight text-[var(--ha-ink)]">Scanner multi-timeframe</h1>
+            <p className="text-[12px] text-[var(--ha-faint)]">Untuk semua pasar dan data live, pakai <a href="/radar" className="text-[var(--ha-cyan)] hover:underline">Radar Pasar</a>.</p>
           </div>
-          <span className="rounded border border-[#14364d] px-2 py-1 text-[10px] text-[#8eb2c5]">Read only · On demand</span>
         </header>
         <div className="mx-auto max-w-[1550px] space-y-3 px-3 py-4 lg:px-5">
           <section className={panel+" p-4"}>
@@ -261,7 +254,7 @@ export default function MarketScanner(){
               {displayed.map(row=><div key={row.symbol} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#14364d] bg-[#0a1e2d] p-3">
                 <div className="flex min-w-[120px] flex-1 items-center gap-2">
                   <AssetBadge id={row.symbol} small/>
-                  <div><strong className="text-[11px]">{row.symbol}</strong><div className="text-[9px] text-[#8eb2c5]">{instruments[row.symbol].name}</div></div>
+                  <div><strong className="text-[11px]">{row.symbol}</strong><div className="text-[9px] text-[#8eb2c5]">{getInstrument(row.symbol).name}</div></div>
                 </div>
                 <span className={"w-[86px] text-[11px] font-bold "+tone(row.bias)}>{row.bias}</span>
                 <div className="w-[78px] text-[12px] font-bold">{signed(row.score)}<span className="text-[9px] text-[#8eb2c5]"> /100</span></div>
@@ -291,8 +284,5 @@ export default function MarketScanner(){
           </section>
           <Link href="/terminal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">Back to Trading Terminal <ArrowUpRight size={12}/></Link>
         </div>
-      </main>
-    </div>
-    <MobileTerminalNav open={menuOpen} onClose={()=>setMenuOpen(false)}/>
-  </div>;
+      </main>;
 }

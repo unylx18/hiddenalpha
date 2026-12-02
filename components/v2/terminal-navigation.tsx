@@ -6,45 +6,45 @@ import {useEffect,useRef} from "react";
 import {
   BellRing,BookOpen,CreditCard,LayoutDashboard,LogOut,Radar,ShieldCheck,Wallet,X,
 } from "lucide-react";
-import {Mark} from "./brand";
+import {Logo as BrandLogo} from "./logo-mark";
 import {useAccount} from "@/components/account/account-context";
 import {tierLabel} from "@/lib/billing/plans";
 
 const workspaceLinks=[
+  {name:"Radar Pasar",href:"/radar",icon:Radar},
   {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
-  {name:"Signals",href:"/signals",icon:BellRing},
-  {name:"Market Scanner",href:"/scanner",icon:Radar},
-  {name:"Trading Journal",href:"/journal",icon:BookOpen},
-  {name:"Portfolio",href:"/portfolio",icon:Wallet},
-  {name:"Risk Manager",href:"/risk",icon:ShieldCheck},
+  {name:"Sinyal",href:"/signals",icon:BellRing},
+] as const;
+const toolLinks=[
+  {name:"Jurnal Trading",href:"/journal",icon:BookOpen},
+  {name:"Portofolio",href:"/portfolio",icon:Wallet},
+  {name:"Kalkulator Risiko",href:"/risk",icon:ShieldCheck},
 ] as const;
 function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
   const route=usePathname();
   function makeLink({name,href,icon:Icon}:{name:string;href:string;icon:typeof LayoutDashboard}){
-    const selected=route===href;
+    const selected=route===href||route.startsWith(href+"/");
     return <Link key={name} href={href} onClick={onNavigate} aria-current={selected?"page":undefined}
-      className={"group flex items-center gap-3 rounded-[10px] border px-3 py-2.5 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#22c8f5] "+
-      (selected?"border-[#1d4a66] bg-[#0d2638] text-[#8fe3fb] shadow-[inset_3px_0_0_#1fc47f,0_0_18px_rgba(30,194,222,.075)]":
-        "border-transparent text-[#8eb2c5] hover:border-[#14364d] hover:bg-[#0d2638] hover:text-[#8fe3fb]")}>
-      <Icon size={17} strokeWidth={1.8} className={"shrink-0 "+(selected?"text-[#1fc47f]":"text-[#8eb2c5] group-hover:text-[#8fe3fb]")}/>
+      className={"group relative flex items-center gap-3 rounded-lg px-3 py-2 text-[13px] font-medium transition focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)] "+
+      (selected?"bg-[var(--ha-cyan-soft)] text-[var(--ha-ink)] before:absolute before:inset-y-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-[var(--ha-cyan)]":
+        "text-[var(--ha-muted)] hover:bg-[var(--ha-raised)] hover:text-[var(--ha-ink)]")}>
+      <Icon size={17} strokeWidth={1.8} className={"shrink-0 "+(selected?"text-[var(--ha-cyan)]":"text-[var(--ha-faint)] group-hover:text-[var(--ha-ink)]")}/>
       <span className="min-w-0 flex-1 truncate">{name}</span>
     </Link>;
   }
-  return <nav aria-label="Hidden Alpha navigation" className="space-y-5">
+  return <nav aria-label="Navigasi Hidden Alpha" className="space-y-6">
     <div>
-      <div className="px-3 pb-2 text-[9px] font-black uppercase tracking-[.19em] text-[#8eb2c5]">Workspace</div>
-      <div className="space-y-1">{workspaceLinks.map(item=>makeLink(item))}</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Pasar</div>
+      <div className="space-y-0.5">{workspaceLinks.map(item=>makeLink(item))}</div>
+    </div>
+    <div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Alat</div>
+      <div className="space-y-0.5">{toolLinks.map(item=>makeLink(item))}</div>
     </div>
   </nav>;
 }
 function Logo(){
-  return <div className="flex items-center gap-3 border-b border-[#14364d] px-4 py-5">
-    <Mark/>
-    <div className="min-w-0">
-      <strong className="block whitespace-nowrap text-[13px] font-black tracking-tight text-[#8fe3fb]">HIDDEN <span className="text-[#22c8f5]">ALPHA</span></strong>
-      <div className="mt-1.5 text-[9px] font-semibold tracking-[.16em] text-[#8eb2c5]">TRADING TERMINAL</div>
-    </div>
-  </div>;
+  return <Link href="/radar" className="flex items-center px-4 py-5"><BrandLogo size={32}/></Link>;
 }
 function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   const account=useAccount();
@@ -66,7 +66,7 @@ function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   </div>;
 }
 export function TerminalSidebar(){
-  return <aside className="sticky top-0 hidden h-screen w-[225px] shrink-0 flex-col overflow-y-auto border-r border-[#14364d] bg-[linear-gradient(180deg,#071723,#071723)] lg:flex">
+  return <aside className="sticky top-0 hidden h-screen w-[232px] shrink-0 flex-col overflow-y-auto border-r border-[var(--ha-line)] bg-[var(--ha-panel-2)] lg:flex">
     <Logo/>
     <div className="flex-1 px-3 py-5"><MenuLinks/></div>
     <AccountCard/>

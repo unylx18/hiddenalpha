@@ -57,7 +57,7 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
       onboarded_at: new Date().toISOString(),
     }).eq("id", userId);
     if (error) { setSaving(false); setError("Pengaturan gagal disimpan. Coba lagi."); return; }
-    window.location.assign("/terminal");
+    window.location.assign("/radar");
   }
 
   const steps = ["Market", "Risiko", "Alert"];

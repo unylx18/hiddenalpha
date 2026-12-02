@@ -8,23 +8,9 @@ import type { SymbolKey } from "./instruments";
  * It is deliberately NEVER used as a market-data API for Hidden Alpha's engine.
  * TradingView's iframe, logo and attribution must not be removed or obscured.
  */
-const chartSymbols: Record<SymbolKey, string> = {
-  BTCUSDT: "BYBIT:BTCUSDT.P",
-  ETHUSDT: "BYBIT:ETHUSDT.P",
-  SOLUSDT: "BYBIT:SOLUSDT.P",
-  XRPUSDT: "BYBIT:XRPUSDT.P",
-  BNBUSDT: "BYBIT:BNBUSDT.P",
-  DOGEUSDT: "BYBIT:DOGEUSDT.P",
-  ADAUSDT: "BYBIT:ADAUSDT.P",
-  AVAXUSDT: "BYBIT:AVAXUSDT.P",
-  LINKUSDT: "BYBIT:LINKUSDT.P",
-  SUIUSDT: "BYBIT:SUIUSDT.P",
-  LTCUSDT: "BYBIT:LTCUSDT.P",
-  DOTUSDT: "BYBIT:DOTUSDT.P",
-  XAUUSD: "OANDA:XAUUSD",
-  EURUSD: "OANDA:EURUSD",
-  GBPUSD: "OANDA:GBPUSD",
-};
+const FOREX_CHART: Record<string, string> = { XAUUSD: "OANDA:XAUUSD", EURUSD: "OANDA:EURUSD", GBPUSD: "OANDA:GBPUSD" };
+/** TradingView symbol for any Bybit USDT perpetual or chart-only forex pair. */
+const chartSymbol = (symbol: SymbolKey) => FOREX_CHART[symbol] ?? `BYBIT:${symbol}.P`;
 
 const tvIntervals: Record<string, string> = {
   "1m": "1",
@@ -46,7 +32,7 @@ export default function TradingViewChart({
   focus?: boolean;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const widgetSymbol = chartSymbols[symbol];
+  const widgetSymbol = chartSymbol(symbol);
   const interval = tvIntervals[timeframe.toLowerCase()] ?? "15";
 
   useEffect(() => {

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/v2/logo-mark";
+import { Logo } from "@/components/v2/logo-mark";
 
 export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@hiddenalpha.app";
 
@@ -9,8 +9,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
     <header className="border-b border-[var(--ha-line)]">
       <div className="mx-auto flex max-w-3xl items-center justify-between px-5 py-4">
         <Link href="/" className="flex items-center gap-2.5">
-          <LogoMark framed className="h-8 w-8"/>
-          <span className="text-[13px] font-black tracking-tight">HIDDEN <span className="text-[var(--ha-cyan)]">ALPHA</span></span>
+          <Logo size={30}/>
         </Link>
         <nav className="flex gap-4 text-[12px] text-[var(--ha-muted)]">
           <Link href="/terms" className="hover:text-[var(--ha-ink)]">Syarat</Link>

@@ -6,8 +6,8 @@ import {
   ArrowLeft, BookOpen, Download, FileUp, Pencil, Plus, ShieldAlert,
   Trash2, TrendingUp, X, Info,
 } from "lucide-react";
-import { Mark, AssetBadge } from "./brand";
-import { instruments, order, type SymbolKey } from "./instruments";
+import { AssetBadge } from "./brand";
+import { getInstrument, order, type SymbolKey } from "./instruments";
 import {
   JOURNAL_STORAGE_KEY, JOURNAL_MAX_TRADES, calculateJournalStatistics,
   decodeJournalStorage, exportJournalCsv, importJournalCsv,
@@ -216,11 +216,10 @@ export default function V2TradingJournal() {
   const displayed=showAll?visible:visible.slice(0,25);
   const inputNotes = "Enter completed trades only. Crypto quantity = base units, Forex = currency units, Gold = ounces. Values are USD/USDT-equivalent, not a multi-currency conversion.";
 
-  return <main className="min-h-screen bg-[#05111a] px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
+  return <main className="min-w-0 px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
     <div className="mx-auto max-w-[1420px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14364d] pb-4">
-        <div className="flex items-center gap-3"><Mark/><div>
-          <div className="text-[10px] font-bold tracking-[.2em] text-[#22c8f5]">HIDDEN ALPHA V2</div>
+        <div className="flex items-center gap-3"><div>
           <h1 className="text-[23px] font-extrabold">Trading Journal</h1>
           <p className="text-[11px] text-[#8eb2c5]">Closed trades · Manual entry · CSV backup · No broker sync</p>
         </div></div>
@@ -261,7 +260,7 @@ export default function V2TradingJournal() {
               <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#8eb2c5]">Instrument</span>
                 <select value={form.symbol} onChange={e=>update("symbol",e.target.value as JournalSymbol)}
                   className="rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2 text-[12px]">
-                  {order.map(id=><option key={id} value={id}>{id} · {instruments[id].name}</option>)}
+                  {order.map(id=><option key={id} value={id}>{id} · {getInstrument(id).name}</option>)}
                 </select>
               </label>
               <label className="flex flex-col gap-1.5"><span className="text-[11px] font-semibold text-[#8eb2c5]">Trade direction</span>
@@ -270,7 +269,7 @@ export default function V2TradingJournal() {
                   <option value="LONG">LONG / Buy</option><option value="SHORT">SHORT / Sell</option>
                 </select>
               </label>
-              <Field name="Quantity / Units" value={form.quantity} update={v=>update("quantity",v)} hint={form.symbol==="XAUUSD"?"Troy ounces":instruments[form.symbol].market==="forex"?"Base currency units":"Coin/base asset units"}/>
+              <Field name="Quantity / Units" value={form.quantity} update={v=>update("quantity",v)} hint={form.symbol==="XAUUSD"?"Troy ounces":getInstrument(form.symbol).market==="forex"?"Base currency units":"Coin/base asset units"}/>
               <Field name="Entry price" value={form.entry} update={v=>update("entry",v)}/>
               <Field name="Exit price" value={form.exit} update={v=>update("exit",v)}/>
               <Field name="Total fees in USD equivalent" value={form.feesUsd} update={v=>update("feesUsd",v)}/>

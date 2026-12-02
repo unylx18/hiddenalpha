@@ -1,0 +1,16 @@
+import { getUniverse } from "@/lib/market-data/bybit-universe";
+import { marketPulse } from "@/lib/trading/v2/market-pulse";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+/** Market Radar: every trading Bybit USDT perpetual plus a breadth summary. */
+export async function GET() {
+  try {
+    const { rows, fetchedAt, stale } = await getUniverse();
+    return Response.json({ success: true, rows, pulse: marketPulse(rows), fetchedAt: new Date(fetchedAt).toISOString(), stale },
+      { headers: { "Cache-Control": "no-store" } });
+  } catch {
+    return Response.json({ success: false, error: "Data pasar Bybit sedang tidak tersedia." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  }
+}

@@ -44,7 +44,7 @@ export async function proxy(request: NextRequest) {
     }
     return redirectTo(`/login?next=${encodeURIComponent(path + request.nextUrl.search)}`);
   }
-  if (user && isGuestOnlyPath(path)) return redirectTo("/terminal");
+  if (user && isGuestOnlyPath(path)) return redirectTo("/radar");
 
   if (user && isPaidApi(path)) {
     const { data: allowed } = await supabase.rpc("ha_has_access");

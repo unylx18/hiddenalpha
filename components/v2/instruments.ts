@@ -1,13 +1,15 @@
-import {CRYPTO_SYMBOLS,type CryptoSymbol,type ForexSymbol} from "@/lib/trading/v2/symbol-registry";
+import {CRYPTO_SYMBOLS,FOREX_SYMBOLS} from "@/lib/trading/v2/symbol-registry";
+import {symbolHue} from "@/lib/trading/v2/market-pulse";
 
 export type Market = "crypto" | "forex";
-export type SymbolKey = CryptoSymbol | ForexSymbol;
+/** Any Bybit USDT perpetual (e.g. "PEPEUSDT") or one of the chart-only forex pairs. */
+export type SymbolKey = string;
 
 /** Metadata only; no speculative market price, return or trade signal. */
 export type Instrument = {
   name:string;market:Market;icon:string;color:string;venue:string;
 };
-export const instruments:Record<SymbolKey,Instrument> = {
+export const instruments:Record<string,Instrument> = {
   BTCUSDT:{name:"Bitcoin Perpetual",market:"crypto",icon:"₿",color:"#f59e0b",venue:"Bybit"},
   ETHUSDT:{name:"Ethereum Perpetual",market:"crypto",icon:"◆",color:"#818cf8",venue:"Bybit"},
   SOLUSDT:{name:"Solana Perpetual",market:"crypto",icon:"≋",color:"#34d399",venue:"Bybit"},
@@ -25,6 +27,16 @@ export const instruments:Record<SymbolKey,Instrument> = {
   GBPUSD:{name:"Pound / US Dollar",market:"forex",icon:"£",color:"#a78bfa",venue:"OANDA (chart)"},
 };
 export const order:SymbolKey[]=[...CRYPTO_SYMBOLS,"XAUUSD","EURUSD","GBPUSD"];
+
+export function isForex(id:string):boolean { return (FOREX_SYMBOLS as readonly string[]).includes(id); }
+/** Metadata for any symbol: curated entry when we have one, otherwise derived from the ticker. */
+export function getInstrument(id:SymbolKey):Instrument {
+  const known=instruments[id];
+  if(known)return known;
+  const base=id.endsWith("USDT")?id.slice(0,-4):id;
+  return {name:`${base} Perpetual`,market:isForex(id)?"forex":"crypto",icon:base.replace(/^1000+/,"").slice(0,1),
+    color:`hsl(${symbolHue(base)} 70% 64%)`,venue:"Bybit"};
+}
 export const timeframes=["1m","3m","5m","15m","1h","4h","1d"] as const;
 export const panel="rounded-xl border border-[var(--ha-line)] bg-[var(--ha-surface)]";
 export function number(value:number):string {

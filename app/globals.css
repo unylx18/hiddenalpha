@@ -1,258 +1,181 @@
 @import "tailwindcss";
 
+/*
+ * Hidden Alpha design system.
+ * One palette, derived from the logo: cyan rim (#22c8f5), electric blue (#0a84ff),
+ * deep navy panels (#0a2647), candle red / green. Everything else is a neutral
+ * navy-tinted ramp so data, not chrome, carries the colour.
+ */
 :root {
   color-scheme: dark;
 
-  --ha-bg: #05070b;
-  --ha-bg-soft: #07090d;
+  /* surfaces: each step is a visible lift */
+  --ha-bg: #03090f;
+  --ha-surface: #060f17;
+  --ha-panel-2: #08131d;
+  --ha-raised: #0c1b28;
+  --ha-hover: #102233;
 
-  --ha-sidebar: #07090d;
-  --ha-topbar: #080a0f;
+  /* lines */
+  --ha-line: rgba(120, 180, 220, 0.10);
+  --ha-line-strong: rgba(120, 190, 235, 0.20);
 
-  --ha-panel: #090c12;
-  --ha-panel-soft: #0b0e15;
-  --ha-panel-hover: #0e1119;
+  /* text */
+  --ha-ink: #eaf4fb;
+  --ha-muted: #93acbd;
+  --ha-faint: #5f7a8c;
 
-  --ha-border: rgba(255, 255, 255, 0.065);
-  --ha-border-strong: rgba(255, 255, 255, 0.1);
+  /* brand */
+  --ha-cyan: #22c8f5;
+  --ha-cyan-soft: rgba(34, 200, 245, 0.10);
+  --ha-blue: #0a84ff;
+  --ha-navy: #0a2647;
 
-  --ha-text: #f4f4f5;
-  --ha-text-secondary: #a1a1aa;
-  --ha-text-muted: #52525b;
-
-  --ha-purple: #7c3aed;
-  --ha-purple-bright: #8b5cf6;
-  --ha-purple-soft: rgba(124, 58, 237, 0.12);
-
-  --ha-green: #34d399;
-  --ha-red: #fb7185;
-  --ha-amber: #fbbf24;
-  --ha-cyan: #22d3ee;
+  /* market semantics */
+  --ha-bull: #22d38a;
+  --ha-bull-soft: rgba(34, 211, 138, 0.10);
+  --ha-bull-line: rgba(34, 211, 138, 0.32);
+  --ha-bear: #ff5a66;
+  --ha-bear-soft: rgba(255, 90, 102, 0.10);
+  --ha-bear-line: rgba(255, 90, 102, 0.32);
+  --ha-warn: #f5b942;
 
   --ha-radius-sm: 8px;
   --ha-radius-md: 12px;
   --ha-radius-lg: 16px;
+
+  /* legacy aliases (older components) — all map onto the brand palette */
+  --ha-bg-soft: var(--ha-surface);
+  --ha-sidebar: var(--ha-panel-2);
+  --ha-topbar: var(--ha-panel-2);
+  --ha-panel: var(--ha-surface);
+  --ha-panel-soft: var(--ha-panel-2);
+  --ha-panel-hover: var(--ha-hover);
+  --ha-border: var(--ha-line);
+  --ha-border-strong: var(--ha-line-strong);
+  --ha-text: var(--ha-ink);
+  --ha-text-secondary: var(--ha-muted);
+  --ha-text-muted: var(--ha-faint);
+  --ha-purple: var(--ha-cyan);
+  --ha-purple-bright: var(--ha-cyan);
+  --ha-purple-soft: var(--ha-cyan-soft);
+  --ha-green: var(--ha-bull);
+  --ha-red: var(--ha-bear);
+  --ha-amber: var(--ha-warn);
 }
 
 @theme inline {
   --color-background: var(--ha-bg);
-  --color-foreground: var(--ha-text);
-
+  --color-foreground: var(--ha-ink);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
-html {
-  min-height: 100%;
-  background: var(--ha-bg);
-}
+html { min-height: 100%; background: var(--ha-bg); }
 
 body {
   min-height: 100vh;
   margin: 0;
-
-  background:
-    radial-gradient(
-      circle at 48% -15%,
-      rgba(124, 58, 237, 0.07),
-      transparent 30%
-    ),
-    radial-gradient(
-      circle at 100% 0%,
-      rgba(34, 211, 238, 0.025),
-      transparent 25%
-    ),
-    var(--ha-bg);
-
-  color: var(--ha-text);
-  font-family:
-    var(--font-geist-sans),
-    Arial,
-    Helvetica,
-    sans-serif;
+  background: var(--ha-bg);
+  color: var(--ha-ink);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-feature-settings: "cv11", "ss01";
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
-}
+button, input, select, textarea { font: inherit; }
+button { cursor: pointer; }
+::selection { background: rgba(34, 200, 245, 0.3); color: white; }
 
-button {
-  cursor: pointer;
-}
+* { scrollbar-width: thin; scrollbar-color: rgba(120, 180, 220, 0.25) transparent; }
+*::-webkit-scrollbar { width: 8px; height: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { border-radius: 999px; background: rgba(120, 180, 220, 0.22); border: 2px solid transparent; background-clip: padding-box; }
+*::-webkit-scrollbar-thumb:hover { background-color: rgba(34, 200, 245, 0.45); }
 
-::selection {
-  background: rgba(124, 58, 237, 0.35);
-  color: white;
-}
-
-/* HiddenAlpha scrollbar */
-
-* {
-  scrollbar-width: thin;
-  scrollbar-color:
-    rgba(113, 113, 122, 0.45)
-    transparent;
-}
-
-*::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-*::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-*::-webkit-scrollbar-thumb {
-  border-radius: 999px;
-  background: rgba(113, 113, 122, 0.4);
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.5);
-}
-
-/* Reusable HiddenAlpha primitives */
-
-.ha-panel {
-  border: 1px solid var(--ha-border);
-  border-radius: var(--ha-radius-lg);
-  background:
-    linear-gradient(
-      180deg,
-      rgba(255, 255, 255, 0.012),
-      transparent 60%
-    ),
-    var(--ha-panel);
-}
-
-.ha-panel-hover {
-  transition:
-    border-color 160ms ease,
-    background-color 160ms ease,
-    transform 160ms ease;
-}
-
-.ha-panel-hover:hover {
-  border-color: var(--ha-border-strong);
-  background-color: var(--ha-panel-hover);
-}
-
-.ha-label {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--ha-text-muted);
-}
-
-.ha-live-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: var(--ha-green);
-  box-shadow:
-    0 0 0 3px rgba(52, 211, 153, 0.07),
-    0 0 12px rgba(52, 211, 153, 0.4);
-}
-
-.ha-grid-bg {
-  background-image:
-    linear-gradient(
-      rgba(255, 255, 255, 0.018) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.018) 1px,
-      transparent 1px
-    );
-
-  background-size: 32px 32px;
-}
-
-.ha-purple-glow {
-  box-shadow:
-    0 0 0 1px rgba(124, 58, 237, 0.12),
-    0 12px 40px rgba(76, 29, 149, 0.08);
-}
-
-.ha-number {
-  font-variant-numeric: tabular-nums;
-  letter-spacing: -0.025em;
-}
-
-/* V2-only surface effects. No decorative claims about live market data. */
-.ha-v2-hero-grid {
-  background-image:
-    linear-gradient(rgba(111, 215, 222, .065) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(111, 215, 222, .065) 1px, transparent 1px);
-  background-size: 26px 26px;
-  mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 100%);
-}
-.ha-v2-hero {
-  box-shadow: inset 0 1px 0 rgba(137, 243, 239, .065), 0 15px 50px rgba(0, 0, 0, .12);
-}
-.ha-v2-dialog {
-  box-shadow: 0 30px 120px rgba(0, 0, 0, .84), 0 0 0 1px rgba(30, 192, 205, .045);
-}
-@media (prefers-reduced-motion: reduce) {
-  .ha-v2-hero *, .ha-v2-dialog * {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
-  }
-}
-
-/* ---- Hidden Alpha V2 brand theme (palette taken from the logo) ---- */
-:root {
-  --ha-bg: #020a10;
-  --ha-surface: #05111a;
-  --ha-panel-2: #071723;
-  --ha-raised: #0a1e2d;
-  --ha-line: rgba(64, 170, 230, 0.12);
-  --ha-line-strong: rgba(64, 190, 245, 0.26);
-  --ha-ink: #e9f7ff;
-  --ha-muted: #8eb2c5;
-  --ha-faint: #5d8094;
-  --ha-cyan: #22c8f5;
-  --ha-cyan-soft: rgba(34, 200, 245, 0.12);
-  --ha-blue: #0a84ff;
-  --ha-navy: #0a2647;
-  --ha-bull: #1fc47f;
-  --ha-bull-soft: rgba(31, 196, 127, 0.1);
-  --ha-bull-line: rgba(31, 196, 127, 0.35);
-  --ha-bear: #f0505c;
-  --ha-bear-soft: rgba(240, 80, 92, 0.1);
-  --ha-bear-line: rgba(240, 80, 92, 0.35);
-  --ha-warn: #f5b942;
-}
+/* ---------- primitives ---------- */
 .ha-panel {
   background: var(--ha-surface);
   border: 1px solid var(--ha-line);
-  border-radius: 12px;
+  border-radius: 14px;
 }
+.ha-panel-hover { transition: border-color .16s ease, background-color .16s ease; }
+.ha-panel-hover:hover { border-color: var(--ha-line-strong); background-color: var(--ha-hover); }
+
+.ha-label {
+  font-size: 10px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase;
+  color: var(--ha-faint);
+}
+.ha-number { font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+
+.ha-live-dot {
+  width: 6px; height: 6px; border-radius: 999px; background: var(--ha-bull);
+  box-shadow: 0 0 0 3px rgba(34, 211, 138, .1), 0 0 10px rgba(34, 211, 138, .45);
+}
+@keyframes ha-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+.ha-live-dot { animation: ha-pulse 2.4s ease-in-out infinite; }
+
+.ha-grid-bg {
+  background-image:
+    linear-gradient(rgba(120, 180, 220, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 180, 220, .05) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.ha-purple-glow { box-shadow: 0 0 0 1px rgba(34, 200, 245, .12), 0 12px 40px rgba(10, 132, 255, .08); }
+
 .ha-btn-primary {
-  display: inline-flex; align-items: center; gap: 8px;
-  border-radius: 10px; padding: 10px 14px;
-  font-size: 12px; font-weight: 700; color: #03121c;
-  background: linear-gradient(180deg, #3fd2ff, #13a9ef);
-  box-shadow: 0 0 0 1px rgba(63, 210, 255, .35), 0 8px 24px -12px rgba(34, 200, 245, .6);
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 10px; padding: 10px 16px;
+  font-size: 13px; font-weight: 650; color: #02111b;
+  background: linear-gradient(180deg, #4bd6ff, #18aeee);
+  box-shadow: 0 0 0 1px rgba(75, 214, 255, .4), 0 10px 28px -14px rgba(34, 200, 245, .8), inset 0 1px 0 rgba(255, 255, 255, .35);
   transition: filter .15s ease, transform .15s ease;
 }
-.ha-btn-primary:hover:not(:disabled) { filter: brightness(1.08); }
+.ha-btn-primary:hover:not(:disabled) { filter: brightness(1.07); }
 .ha-btn-primary:active:not(:disabled) { transform: translateY(1px); }
-.ha-btn-primary:focus-visible, .ha-btn-ghost:focus-visible { outline: 2px solid var(--ha-cyan); outline-offset: 2px; }
+.ha-btn-primary:disabled { opacity: .55; cursor: not-allowed; }
 .ha-btn-ghost {
-  display: inline-flex; align-items: center; gap: 8px;
-  border-radius: 10px; padding: 10px 14px;
-  font-size: 12px; font-weight: 600; color: var(--ha-ink);
-  border: 1px solid var(--ha-line-strong); background: transparent;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  border-radius: 10px; padding: 10px 16px;
+  font-size: 13px; font-weight: 600; color: var(--ha-ink);
+  border: 1px solid var(--ha-line-strong); background: rgba(255, 255, 255, .01);
+  transition: background-color .15s ease, border-color .15s ease;
 }
-.ha-btn-ghost:hover { background: var(--ha-cyan-soft); }
+.ha-btn-ghost:hover { background: var(--ha-cyan-soft); border-color: rgba(34, 200, 245, .35); }
+.ha-btn-primary:focus-visible, .ha-btn-ghost:focus-visible { outline: 2px solid var(--ha-cyan); outline-offset: 2px; }
+
+/* segmented control */
+.ha-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--ha-line); background: var(--ha-bg); }
+.ha-seg > button { border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 600; color: var(--ha-muted); transition: color .12s, background-color .12s; white-space: nowrap; }
+.ha-seg > button:hover { color: var(--ha-ink); }
+.ha-seg > button[aria-pressed="true"] { background: var(--ha-raised); color: var(--ha-ink); box-shadow: inset 0 0 0 1px var(--ha-line-strong); }
+
+/* skeleton shimmer for loading states (never fake numbers) */
+@keyframes ha-shimmer { from { background-position: -200px 0 } to { background-position: calc(200px + 100%) 0 } }
+.ha-skeleton {
+  border-radius: 6px;
+  background: linear-gradient(90deg, rgba(120,180,220,.06), rgba(120,180,220,.13), rgba(120,180,220,.06));
+  background-size: 200px 100%; background-repeat: no-repeat; background-color: rgba(120,180,220,.06);
+  animation: ha-shimmer 1.3s linear infinite;
+}
+
+/* page backdrop: one soft brand glow at the top */
+.ha-backdrop { background-image: radial-gradient(1100px 420px at 60% -12%, rgba(34, 200, 245, .07), transparent 70%); }
+
+/* legacy V2 effects kept for existing components */
+.ha-v2-hero-grid {
+  background-image:
+    linear-gradient(rgba(120, 200, 230, .06) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 200, 230, .06) 1px, transparent 1px);
+  background-size: 26px 26px;
+  mask-image: linear-gradient(90deg, transparent 0%, #000 34%, #000 100%);
+}
+.ha-v2-hero { box-shadow: inset 0 1px 0 rgba(137, 243, 239, .065), 0 15px 50px rgba(0, 0, 0, .12); }
+.ha-v2-dialog { box-shadow: 0 30px 120px rgba(0, 0, 0, .84), 0 0 0 1px rgba(34, 200, 245, .06); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+}

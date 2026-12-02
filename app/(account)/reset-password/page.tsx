@@ -16,7 +16,7 @@ export default function ResetPasswordPage() {
     const { error } = await createClient().auth.updateUser({ password });
     if (error) { setState("error"); setMessage(error.message); return; }
     setState("done");
-    window.setTimeout(() => window.location.assign("/terminal"), 900);
+    window.setTimeout(() => window.location.assign("/radar"), 900);
   }
 
   return <AuthShell title="Buat password baru">

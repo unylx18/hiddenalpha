@@ -6,8 +6,8 @@ import {
   ArrowLeft, ArrowUpRight, BookOpen, Download, FileUp, Info, Pencil,
   Plus, ShieldAlert, Trash2, Wallet, X,
 } from "lucide-react";
-import { Mark, AssetBadge } from "./brand";
-import { instruments, order, type SymbolKey } from "./instruments";
+import { AssetBadge } from "./brand";
+import { getInstrument, order, type SymbolKey } from "./instruments";
 import {
   EMPTY_PORTFOLIO, PORTFOLIO_STORAGE_KEY, PORTFOLIO_UPDATE_EVENT,
   PORTFOLIO_MAX_HOLDINGS, calculatePortfolioAnalytics, decodeManualPortfolio,
@@ -201,11 +201,10 @@ export default function V2Portfolio() {
   }
 
   const empty=analytics.holdingCount===0&&parsed.portfolio.cashUsd===0;
-  return <main className="min-h-screen bg-[#05111a] px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
+  return <main className="min-w-0 px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
     <div className="mx-auto max-w-[1400px] space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-4 border-b border-[#14364d] pb-5">
-        <div className="flex items-center gap-3"><Mark/><div>
-          <div className="text-[10px] font-bold tracking-[.2em] text-[#22c8f5]">HIDDEN ALPHA V2</div>
+        <div className="flex items-center gap-3"><div>
           <h1 className="text-[24px] font-extrabold">Portfolio Analytics</h1>
           <p className="mt-1 text-[11px] text-[#8eb2c5]">Manual marked holdings · Cash · Separate realized journal</p>
         </div></div>
@@ -251,7 +250,7 @@ export default function V2Portfolio() {
                 <span className="text-[11px] font-semibold text-[#8eb2c5]">Asset</span>
                 <select value={form.symbol} onChange={e=>update("symbol",e.target.value as PortfolioSymbol)}
                   className="rounded-lg border border-[#14364d] bg-[#071723] px-3 py-2.5 text-[12px]">
-                  {order.map(id=><option key={id} value={id}>{id} · {instruments[id].name}</option>)}
+                  {order.map(id=><option key={id} value={id}>{id} · {getInstrument(id).name}</option>)}
                 </select>
               </label>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -297,7 +296,7 @@ export default function V2Portfolio() {
                   <div className="text-right text-[#e9f7ff]">{usd(asset.markedValueUsd)} <span className="ml-2 text-[#8eb2c5]">{asset.percent.toFixed(1)}%</span></div>
                 </div>
                 <div className="mt-2 h-2 rounded-full bg-[#0d2638]">
-                  <div className="h-2 rounded-full" style={{width:asset.percent.toFixed(3)+"%",background:instruments[asset.symbol].color}}/>
+                  <div className="h-2 rounded-full" style={{width:asset.percent.toFixed(3)+"%",background:getInstrument(asset.symbol).color}}/>
                 </div>
               </div>)}
               {parsed.portfolio.cashUsd>0&&<div>

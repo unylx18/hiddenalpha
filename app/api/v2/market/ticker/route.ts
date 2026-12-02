@@ -1,13 +1,14 @@
 import { getBybitTicker } from "@/lib/market-data/bybit-ticker";
-import { WATCH_SYMBOLS } from "@/lib/trading/v2/market-watch";
+import { isListedPerp } from "@/lib/market-data/bybit-universe";
+import { isPerpSymbol } from "@/lib/trading/v2/market-pulse";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
-/** Single-symbol Bybit ticker for the live quote card (allowlisted symbols only). */
+/** Single-symbol Bybit ticker for the live quote card (any trading USDT perpetual). */
 export async function GET(request: Request) {
-  const symbol = new URL(request.url).searchParams.get("symbol") ?? "BTCUSDT";
-  if (!(WATCH_SYMBOLS as readonly string[]).includes(symbol)) {
+  const symbol = (new URL(request.url).searchParams.get("symbol") ?? "BTCUSDT").toUpperCase();
+  if (!isPerpSymbol(symbol) || !(await isListedPerp(symbol))) {
     return Response.json({ success: false, error: "Unknown symbol" }, { status: 400 });
   }
   try {

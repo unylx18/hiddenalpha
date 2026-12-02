@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/v2/logo-mark";
+import { Logo } from "@/components/v2/logo-mark";
 
 export function SiteFooter() {
   return <footer className="border-t border-[var(--ha-line)]">
@@ -22,8 +22,7 @@ export function SiteHeader() {
   return <header className="sticky top-0 z-30 border-b border-[var(--ha-line)] bg-[var(--ha-bg)]/85 backdrop-blur">
     <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
       <Link href="/" className="flex items-center gap-2.5">
-        <LogoMark framed className="h-9 w-9"/>
-        <span className="text-[14px] font-black tracking-tight">HIDDEN <span className="text-[var(--ha-cyan)]">ALPHA</span></span>
+        <Logo size={32}/>
       </Link>
       <nav className="flex items-center gap-1 text-[13px]">
         <Link href="/track-record" className="hidden px-3 py-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)] sm:inline">Track record</Link>

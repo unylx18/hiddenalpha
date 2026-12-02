@@ -60,7 +60,7 @@ try {
     console.log("PASS public page", path);
   }
 
-  for (const path of ["/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/billing", "/onboarding", "/account"]) {
+  for (const path of ["/radar", "/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/billing", "/onboarding", "/account"]) {
     const response = await get(path);
     assert.ok([302, 303, 307].includes(response.status), path + " returned HTTP " + response.status);
     assert.equal(response.headers.get("location"), "/login?next=" + encodeURIComponent(path), path + " redirect target");

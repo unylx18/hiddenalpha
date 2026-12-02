@@ -8,6 +8,6 @@ export const metadata: Metadata = { title: "Siapkan terminal" };
 export default async function OnboardingPage() {
   const account = await getAccount();
   if (!account) redirect("/login?next=/onboarding");
-  if (account.onboarded) redirect("/terminal");
+  if (account.onboarded) redirect("/radar");
   return <OnboardingFlow userId={account.userId} name={account.displayName} trialDaysLeft={account.access.daysLeft}/>;
 }

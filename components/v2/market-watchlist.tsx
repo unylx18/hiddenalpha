@@ -2,7 +2,7 @@
 import {useEffect,useMemo,useState} from "react";
 import {Activity,RefreshCw,Star} from "lucide-react";
 import {AssetBadge} from "./brand";
-import {instruments,order,panel,type SymbolKey} from "./instruments";
+import { getInstrument, order, panel, type SymbolKey } from "./instruments";
 import {quoteIsFresh,type MarketWatchState} from "./use-market-watch";
 import type {WatchSymbol} from "@/lib/trading/v2/market-watch";
 
@@ -64,11 +64,11 @@ export default function MarketWatchlist({
   const shown=useMemo(()=>order.filter(id=>
     (!onlyFavorites||favorites.includes(id))&&
     (!query||id.toLowerCase().includes(query.toLowerCase())||
-      instruments[id].name.toLowerCase().includes(query.toLowerCase())))
+      getInstrument(id).name.toLowerCase().includes(query.toLowerCase())))
       .sort((a,b)=>{
         if(sort==="name")return a.localeCompare(b);
         if(sort==="change"){
-          const quote=(id:SymbolKey)=>instruments[id].market==="crypto"?
+          const quote=(id:SymbolKey)=>getInstrument(id).market==="crypto"?
             watch.quotes[id as WatchSymbol]:undefined;
           const qa=quote(a),qb=quote(b);
           const fa=quoteIsFresh(qa,watch.now),fb=quoteIsFresh(qb,watch.now);
@@ -102,7 +102,7 @@ export default function MarketWatchlist({
     </div>
     <div className="max-h-[460px] overflow-y-auto border-t border-[#14364d]">
       {shown.map(id=>{
-        const crypto=instruments[id].market==="crypto";
+        const crypto=getInstrument(id).market==="crypto";
         const q=crypto?watch.quotes[id as WatchSymbol]:undefined;
         const fresh=quoteIsFresh(q,watch.now),change=fresh&&q?q.change24hPercent:null;
         const marked=favorites.includes(id);

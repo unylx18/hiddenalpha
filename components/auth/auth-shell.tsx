@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { LogoMark } from "@/components/v2/logo-mark";
+import { Logo } from "@/components/v2/logo-mark";
 
 /** Centered card used by login, signup, onboarding and billing pages. */
 export function AuthShell({ title, subtitle, children, wide = false }: {
@@ -9,8 +9,7 @@ export function AuthShell({ title, subtitle, children, wide = false }: {
     <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(900px_420px_at_50%_-10%,rgba(34,200,245,.12),transparent),radial-gradient(600px_300px_at_90%_110%,rgba(10,132,255,.08),transparent)]"/>
     <header className="relative mx-auto flex max-w-6xl items-center justify-between px-5 py-5">
       <Link href="/" className="flex items-center gap-2.5">
-        <LogoMark framed className="h-9 w-9"/>
-        <span className="text-[14px] font-black tracking-tight">HIDDEN <span className="text-[var(--ha-cyan)]">ALPHA</span></span>
+        <Logo size={32}/>
       </Link>
     </header>
     <main className={"relative mx-auto px-5 pb-16 pt-6 " + (wide ? "max-w-4xl" : "max-w-md")}>

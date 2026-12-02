@@ -3,7 +3,8 @@
  * Vector redraw of the approved logo artwork, colors taken from it.
  * `framed` adds the app-icon tile (dark square with the blue gradient rim).
  */
-export function LogoMark({ className = "h-10 w-10", framed = false }: { className?: string; framed?: boolean }) {
+export function LogoMark({ className = "h-10 w-10", framed = false, compact = false }: { className?: string; framed?: boolean; compact?: boolean }) {
+  if (compact) return <CompactMark className={className} framed={framed}/>;
   const id = framed ? "hf" : "hm";
   return <svg viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
     <defs>
@@ -30,4 +31,41 @@ export function LogoMark({ className = "h-10 w-10", framed = false }: { classNam
       <rect x="548" y="354" width="42" height="118" rx="3" fill={`url(#${id}-green)`}/>
     </g>
   </svg>;
+}
+
+/**
+ * Same artwork tuned for 16-40 px: identical silhouette, flat brand colours and
+ * heavier strokes so the panels and candles stay crisp instead of blurring.
+ */
+function CompactMark({ className, framed }: { className: string; framed: boolean }) {
+  return <svg viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
+    {framed && <rect x="16" y="16" width="992" height="992" rx="220" fill="#03111b" stroke="#22c8f5" strokeOpacity=".55" strokeWidth="28"/>}
+    <g strokeLinejoin="round" stroke="#22c8f5" strokeWidth="44" fill="#0a2a4d">
+      <path d="M212 215 412 330v367L212 812Z"/>
+      <path d="M812 215 612 330v367l200 115Z"/>
+    </g>
+    <g strokeLinecap="round" strokeWidth="18">
+      <path d="M456 470v230" stroke="#ff5a66"/>
+      <path d="M513 330v360" stroke="#22c8f5"/>
+      <path d="M569 330v210" stroke="#22d38a"/>
+    </g>
+    <rect x="426" y="545" width="60" height="125" rx="8" fill="#ff5a66"/>
+    <rect x="483" y="405" width="60" height="215" rx="8" fill="#22c8f5"/>
+    <rect x="539" y="355" width="60" height="120" rx="8" fill="#22d38a"/>
+  </svg>;
+}
+
+/** Brand lockup: mark + wordmark. Use everywhere instead of ad-hoc text. */
+export function Logo({ size = 32, tagline, className = "" }: { size?: number; tagline?: string; className?: string }) {
+  return <span className={"inline-flex items-center gap-2.5 " + className}>
+    <span style={{ width: size, height: size }} className="inline-flex shrink-0">
+      <LogoMark compact={size <= 40} framed className="h-full w-full"/>
+    </span>
+    <span className="leading-none">
+      <span className="block font-semibold tracking-[-0.02em] text-[var(--ha-ink)]" style={{ fontSize: Math.round(size * 0.5) }}>
+        Hidden<span className="text-[var(--ha-cyan)]"> Alpha</span>
+      </span>
+      {tagline && <span className="mt-1 block text-[10px] font-medium uppercase tracking-[0.18em] text-[var(--ha-faint)]">{tagline}</span>}
+    </span>
+  </span>;
 }
