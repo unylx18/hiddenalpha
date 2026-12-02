@@ -426,7 +426,7 @@ function stats(trades: Trade[]) {
 }
 
 function load() {
-  const data = new Map<string, { m15: C[]; h1: Series; h4: Series; d1: Series }>();
+  const data: DataMap = new Map();
   let end = Infinity;
   for (const sym of SCAN_SYMBOLS) {
     const m15 = JSON.parse(readFileSync(`${DIR}/${sym}.json`, "utf8")) as C[];
