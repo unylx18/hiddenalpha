@@ -219,7 +219,8 @@ function simulate(v: Variant, data: Map<string, { m15: C[]; h1: Series; h4: Seri
   const life = { candleMs: M15, barMs: H, entryWindowBars: 3, maxHoldBars: 48 };
   const settle = (a: Open, now: number) => {
     const d = data.get(a.sym)!;
-    const lo = d.m15.findIndex(k => k.t >= a.signalAt);
+    let lo = 0, hi = d.m15.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (d.m15[m].t < a.signalAt) lo = m + 1; else hi = m; }
     const slice = d.m15.slice(lo, lo + (life.entryWindowBars + life.maxHoldBars + 2) * 4).map(k => ({ openTime: k.t, high: k.h, low: k.l, close: k.c }));
     return resolveSignal({ side: a.side, entry: a.entry, stop: a.stop, takeProfit: a.tp, signalAt: a.signalAt }, slice, now, life);
   };
