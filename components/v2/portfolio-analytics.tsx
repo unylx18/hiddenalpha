@@ -210,8 +210,8 @@ export default function V2Portfolio() {
           <p className="mt-1 text-[11px] text-[#8eb2c5]">Manual marked holdings · Cash · Separate realized journal</p>
         </div></div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/v2/journal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-3 py-2 text-[12px]"><BookOpen size={15}/> Journal</Link>
-          <Link href="/v2" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0d2638] px-3 py-2 text-[12px]"><ArrowLeft size={15}/> Terminal</Link>
+          <Link href="/journal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-3 py-2 text-[12px]"><BookOpen size={15}/> Journal</Link>
+          <Link href="/terminal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0d2638] px-3 py-2 text-[12px]"><ArrowLeft size={15}/> Terminal</Link>
         </div>
       </header>
       <div className="flex items-start gap-3 rounded-lg border border-[#14364d] bg-[#0a2647] p-3 text-[11px] leading-5 text-[#8eb2c5]">
@@ -346,7 +346,7 @@ export default function V2Portfolio() {
               <div><div className="text-[10px] text-[#8eb2c5]">Win rate</div><div className="mt-2 text-[19px] font-bold">{journal.stats?.winRatePercent==null?"—":journal.stats.winRatePercent.toFixed(1)+"%"}</div></div>
             </div>}
             <p className="mt-4 flex items-start gap-2 text-[10px] leading-5 text-[#8eb2c5]"><Info size={14} className="mt-0.5 shrink-0"/>Realized Journal P&L is shown separately; it is NOT added to marked portfolio value or unrealized P&L. Open holdings are not inferred from closed trades, preventing double counting.</p>
-            <Link href="/v2/journal" className="mt-3 inline-flex items-center gap-1 text-[11px] text-[#22c8f5]">Open Trading Journal <ArrowUpRight size={12}/></Link>
+            <Link href="/journal" className="mt-3 inline-flex items-center gap-1 text-[11px] text-[#22c8f5]">Open Trading Journal <ArrowUpRight size={12}/></Link>
           </section>
         </div>
       </div>

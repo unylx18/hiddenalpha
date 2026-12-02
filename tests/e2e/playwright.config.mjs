@@ -20,13 +20,16 @@ export default defineConfig({
     browserName:"chromium",
     channel:"chrome",
     viewport:{width:1440,height:900},
+    // App pages need a signed-in trial account: export one with
+    // `npx playwright codegen --save-storage=e2e-auth.json` and set HA_E2E_STORAGE_STATE.
+    storageState:process.env.HA_E2E_STORAGE_STATE||undefined,
     trace:"retain-on-failure",
     screenshot:"only-on-failure",
   },
   webServer:{
     cwd:fileURLToPath(new URL("../../",import.meta.url)),
     command:"node node_modules/next/dist/bin/next start -p "+port+" -H 127.0.0.1",
-    url:baseURL+"/v2",
+    url:baseURL+"/",
     reuseExistingServer:!process.env.CI,
     timeout:60_000,
     env:{NEXT_TELEMETRY_DISABLED:"1"},

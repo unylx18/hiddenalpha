@@ -270,7 +270,7 @@ export default function MarketScanner(){
                 <button type="button" onClick={()=>setSelected(selected===row.symbol?null:row.symbol)}
                   aria-expanded={selected===row.symbol}
                   className="rounded border border-[#1d4a66] px-2.5 py-1.5 text-[10px] font-semibold text-[#8fe3fb]">MTF</button>
-                <Link href={"/v2?"+new URLSearchParams({symbol:row.symbol,timeframe:row.timeframe}).toString()}
+                <Link href={"/terminal?"+new URLSearchParams({symbol:row.symbol,timeframe:row.timeframe}).toString()}
                   className="rounded border border-[#1d4a66] px-2.5 py-1.5 text-[10px] font-semibold text-[#8fe3fb]">
                   Chart <ArrowUpRight size={11} className="inline"/>
                 </Link>
@@ -289,7 +289,7 @@ export default function MarketScanner(){
               Results expire automatically. Manual scanner uses up to 3 concurrent Bybit requests, at most once per minute per tab.
             </p>
           </section>
-          <Link href="/v2" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">Back to Trading Terminal <ArrowUpRight size={12}/></Link>
+          <Link href="/terminal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">Back to Trading Terminal <ArrowUpRight size={12}/></Link>
         </div>
       </main>
     </div>

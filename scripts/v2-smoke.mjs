@@ -7,6 +7,10 @@
  *   node scripts/v2-smoke.mjs --forex
  *   node scripts/v2-smoke.mjs --watch (real public Bybit watchlist request)
  *
+ * App pages and /api/v2 need a signed-in account with an active trial or plan.
+ * Copy the Cookie header from your browser's dev tools after signing in and run:
+ *   HA_SMOKE_COOKIE="sb-...=..." node scripts/v2-smoke.mjs
+ *
  * The default checks do NOT contact Bybit or modify any data.
  * --live makes a read-only, real provider request; it may fail if Bybit is unavailable.
  */
@@ -14,6 +18,8 @@ import assert from "node:assert/strict";
 
 const live = process.argv.includes("--live");
 const base = (process.env.V2_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+const authHeaders = process.env.HA_SMOKE_COOKIE ? { Cookie: process.env.HA_SMOKE_COOKIE } : {};
+if (!process.env.HA_SMOKE_COOKIE) console.warn("HA_SMOKE_COOKIE is not set: app pages will redirect to /login and APIs will return 401.");
 let failures = 0;
 
 async function check(name, task) {
@@ -28,7 +34,7 @@ async function check(name, task) {
 
 async function call(path) {
   const response = await fetch(base + path, {
-    headers: { Accept: "application/json" },
+    headers: { Accept: "application/json", ...authHeaders },
     signal: AbortSignal.timeout(14_000),
     cache: "no-store",
   });
@@ -37,26 +43,26 @@ async function call(path) {
 }
 
 await check("V2 portfolio analytics route exists", async () => {
-  const res = await fetch(base + "/v2/portfolio", { signal: AbortSignal.timeout(8_000) });
-  assert.equal(res.status, 200, "GET /v2/portfolio returned " + res.status);
+  const res = await fetch(base + "/portfolio", { headers: authHeaders, signal: AbortSignal.timeout(8_000) });
+  assert.equal(res.status, 200, "GET /portfolio returned " + res.status);
   assert.match(await res.text(), /Portfolio Analytics/i);
 });
 
 await check("V2 trading journal route exists", async () => {
-  const res = await fetch(base + "/v2/journal", { signal: AbortSignal.timeout(8_000) });
-  assert.equal(res.status, 200, "GET /v2/journal returned " + res.status);
+  const res = await fetch(base + "/journal", { headers: authHeaders, signal: AbortSignal.timeout(8_000) });
+  assert.equal(res.status, 200, "GET /journal returned " + res.status);
   assert.match(await res.text(), /Trading Journal/i);
 });
 
 await check("V2 risk manager route exists", async () => {
-  const res = await fetch(base + "/v2/risk", { signal: AbortSignal.timeout(8_000) });
-  assert.equal(res.status, 200, "GET /v2/risk returned " + res.status);
+  const res = await fetch(base + "/risk", { headers: authHeaders, signal: AbortSignal.timeout(8_000) });
+  assert.equal(res.status, 200, "GET /risk returned " + res.status);
   assert.match(await res.text(), /Risk Manager/i);
 });
 
 await check("V2 dashboard route exists", async () => {
-  const res = await fetch(base + "/v2", { signal: AbortSignal.timeout(8_000) });
-  assert.equal(res.status, 200, "GET /v2 returned " + res.status);
+  const res = await fetch(base + "/terminal", { headers: authHeaders, signal: AbortSignal.timeout(8_000) });
+  assert.equal(res.status, 200, "GET /terminal returned " + res.status);
   assert.match(await res.text(), /HIDDEN ALPHA|Hidden Alpha/i);
 });
 

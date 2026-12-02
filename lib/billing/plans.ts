@@ -1,0 +1,60 @@
+/**
+ * Subscription plans. Prices are in whole Rupiah (IDR has no minor unit) and are
+ * the single source of truth for checkout, the webhook amount check and the UI.
+ */
+export type PlanId = "monthly" | "yearly";
+
+export type Plan = {
+  id: PlanId;
+  name: string;
+  priceIdr: number;
+  months: number;
+  /** Short line under the price. */
+  note: string;
+};
+
+export const TRIAL_DAYS = 7;
+
+export const PLANS: Record<PlanId, Plan> = {
+  monthly: { id: "monthly", name: "Pro Monthly", priceIdr: 149_000, months: 1, note: "Billed every month" },
+  yearly: { id: "yearly", name: "Pro Yearly", priceIdr: 1_490_000, months: 12, note: "2 months free vs monthly" },
+};
+
+export function isPlanId(value: unknown): value is PlanId {
+  return value === "monthly" || value === "yearly";
+}
+
+export function formatIdr(amount: number): string {
+  return "Rp" + amount.toLocaleString("id-ID");
+}
+
+export type SubscriptionRow = {
+  plan: "trial" | PlanId;
+  status: "trialing" | "active" | "expired" | "canceled";
+  trial_ends_at: string | null;
+  current_period_end: string | null;
+};
+
+export type AccessState = {
+  hasAccess: boolean;
+  /** "trial" while trialing, the paid plan while active, "none" otherwise. */
+  tier: "trial" | PlanId | "none";
+  /** When access ends (trial end or paid period end), ISO string. */
+  endsAt: string | null;
+  daysLeft: number | null;
+};
+
+/** Mirrors public.ha_has_access() so the UI and the database agree. */
+export function accessFromSubscription(sub: SubscriptionRow | null, now = Date.now()): AccessState {
+  if (!sub) return { hasAccess: false, tier: "none", endsAt: null, daysLeft: null };
+  const trialEnd = sub.trial_ends_at ? Date.parse(sub.trial_ends_at) : NaN;
+  const paidEnd = sub.current_period_end ? Date.parse(sub.current_period_end) : NaN;
+  const days = (end: number) => Math.max(0, Math.ceil((end - now) / 86_400_000));
+  if (sub.status === "active" && paidEnd > now && sub.plan !== "trial") {
+    return { hasAccess: true, tier: sub.plan, endsAt: sub.current_period_end, daysLeft: days(paidEnd) };
+  }
+  if (sub.status === "trialing" && trialEnd > now) {
+    return { hasAccess: true, tier: "trial", endsAt: sub.trial_ends_at, daysLeft: days(trialEnd) };
+  }
+  return { hasAccess: false, tier: "none", endsAt: sub.current_period_end ?? sub.trial_ends_at, daysLeft: 0 };
+}

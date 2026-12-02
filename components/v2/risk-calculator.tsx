@@ -77,7 +77,7 @@ export default function V2RiskCalculator() {
             <p className="mt-1 text-[11px] text-[#8eb2c5]">Offline position sizing · Manual inputs · No broker connection</p>
           </div>
         </div>
-        <Link href="/v2" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0d2638] px-4 py-2 text-[12px] font-semibold text-[#8fe3fb] hover:bg-[#0d2638]">
+        <Link href="/terminal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0d2638] px-4 py-2 text-[12px] font-semibold text-[#8fe3fb] hover:bg-[#0d2638]">
           <ArrowLeft size={15}/> Back to Trading Terminal
         </Link>
       </header>

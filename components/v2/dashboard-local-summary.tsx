@@ -94,7 +94,7 @@ function PortfolioCard({ snapshot }: { snapshot: string }) {
       </>
     }
     <div className="mt-auto pt-4">
-      <Link href="/v2/portfolio" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
+      <Link href="/portfolio" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
         Open Portfolio <ArrowUpRight size={12}/>
       </Link>
     </div>
@@ -146,7 +146,7 @@ function JournalCard({ snapshot }: { snapshot: string }) {
       </>
     }
     <div className="mt-auto pt-4">
-      <Link href="/v2/journal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
+      <Link href="/journal" className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#22c8f5]">
         Open Trading Journal <ArrowUpRight size={12}/>
       </Link>
     </div>

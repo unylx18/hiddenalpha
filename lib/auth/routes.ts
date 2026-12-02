@@ -1,0 +1,29 @@
+/** Route rules shared by the proxy and server helpers (pure, unit tested). */
+
+/** App pages that need a signed-in user with an active trial or plan. */
+export const APP_PATHS = ["/terminal", "/scanner", "/signals", "/risk", "/journal", "/portfolio"] as const;
+/** Pages that need a signed-in user but stay reachable without a plan. */
+export const ACCOUNT_PATHS = ["/onboarding", "/billing", "/account", "/reset-password"] as const;
+/** Pages a signed-in user should skip. */
+export const GUEST_ONLY_PATHS = ["/", "/login", "/signup"] as const;
+
+const under = (path: string, base: string) => path === base || path.startsWith(base + "/");
+
+export function isAppPath(path: string) { return APP_PATHS.some(p => under(path, p)); }
+export function isAccountPath(path: string) { return ACCOUNT_PATHS.some(p => under(path, p)); }
+export function isGuestOnlyPath(path: string) { return (GUEST_ONLY_PATHS as readonly string[]).includes(path); }
+
+/** Product APIs that consume market data or paid content. */
+export function isProtectedApi(path: string) {
+  return under(path, "/api/v2") || path === "/api/billing/checkout";
+}
+/** APIs that are protected by a paid plan, not just a login. */
+export function isPaidApi(path: string) {
+  return under(path, "/api/v2");
+}
+
+/** Only allow same-site relative redirects such as "/signals?x=1". */
+export function safeNext(value: string | null | undefined, fallback = "/terminal"): string {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return fallback;
+  return value;
+}

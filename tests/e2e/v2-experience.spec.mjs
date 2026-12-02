@@ -1,5 +1,7 @@
 import {test,expect} from "@playwright/test";
 
+test.skip(!process.env.HA_E2E_STORAGE_STATE,"App pages require a signed-in account; set HA_E2E_STORAGE_STATE to run.");
+
 const BASE="http://127.0.0.1:39322";
 const TOUR_KEY="hiddenalpha:v2:tour:v1";
 const PREF_KEY="hiddenalpha:v2:terminal-preferences";
@@ -14,7 +16,7 @@ async function isolate(page) {
   await page.route(/^https:\/\//,route=>route.abort());
 }
 async function enterWorkspace(page) {
-  await page.goto("/v2");
+  await page.goto("/terminal");
   const dialog=page.getByRole("dialog",{name:"A clearer way to read the market."});
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button",{name:"Skip for now"}).click();
@@ -65,7 +67,7 @@ test.beforeEach(async({page})=>{
 test("new user completes 3-step tour once, and replay starts at step one",async({page})=>{
   const pageErrors=[];
   page.on("pageerror",error=>pageErrors.push(error.message));
-  await page.goto("/v2");
+  await page.goto("/terminal");
   const guide=page.getByRole("dialog",{name:"A clearer way to read the market."});
   await expect(guide).toBeVisible();
   await expect(page.getByRole("heading",{name:"Market Command Center."})).toBeVisible();
@@ -127,7 +129,7 @@ test("chart focus can be entered and exited without losing analysis panel",async
 
 test("scanner uses mocked completed-candle data, context filter and verified MTF",async({page})=>{
   const seen=await mockAnalysis(page);
-  await page.goto("/v2/scanner");
+  await page.goto("/scanner");
   await expect(page.getByRole("heading",{name:"Crypto Market Scanner"})).toBeVisible();
   await expect(page.getByText("Choose timeframe and click Scan. Scans never start automatically.")).toBeVisible();
   expect(seen).toHaveLength(0);

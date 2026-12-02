@@ -1,0 +1,68 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PLANS, TRIAL_DAYS, accessFromSubscription, formatIdr, isPlanId } from "../lib/billing/plans.ts";
+import { buildExternalId, buildInvoiceBody, isPaidStatus, isValidCallbackToken, parseInvoice, xenditAuthHeader } from "../lib/billing/xendit.ts";
+
+const NOW = Date.parse("2026-12-02T00:00:00Z");
+const iso = (days) => new Date(NOW + days * 86_400_000).toISOString();
+
+test("plans are whole-rupiah and yearly is cheaper per month", () => {
+  assert.equal(TRIAL_DAYS, 7);
+  for (const p of Object.values(PLANS)) assert.ok(Number.isInteger(p.priceIdr) && p.priceIdr > 0);
+  assert.ok(PLANS.yearly.priceIdr / 12 < PLANS.monthly.priceIdr);
+  assert.equal(isPlanId("monthly"), true);
+  assert.equal(isPlanId("trial"), false);
+  assert.equal(isPlanId(undefined), false);
+  assert.match(formatIdr(149000), /^Rp149\.000$/);
+});
+
+test("access mirrors ha_has_access: trial, active, expired", () => {
+  assert.deepEqual(accessFromSubscription(null, NOW), { hasAccess: false, tier: "none", endsAt: null, daysLeft: null });
+  const trial = accessFromSubscription({ plan: "trial", status: "trialing", trial_ends_at: iso(3.5), current_period_end: null }, NOW);
+  assert.equal(trial.hasAccess, true); assert.equal(trial.tier, "trial"); assert.equal(trial.daysLeft, 4);
+  const ended = accessFromSubscription({ plan: "trial", status: "trialing", trial_ends_at: iso(-1), current_period_end: null }, NOW);
+  assert.equal(ended.hasAccess, false); assert.equal(ended.tier, "none");
+  const paid = accessFromSubscription({ plan: "yearly", status: "active", trial_ends_at: iso(-30), current_period_end: iso(200) }, NOW);
+  assert.equal(paid.hasAccess, true); assert.equal(paid.tier, "yearly");
+  const lapsed = accessFromSubscription({ plan: "monthly", status: "active", trial_ends_at: null, current_period_end: iso(-0.01) }, NOW);
+  assert.equal(lapsed.hasAccess, false);
+  const canceled = accessFromSubscription({ plan: "monthly", status: "canceled", trial_ends_at: null, current_period_end: iso(10) }, NOW);
+  assert.equal(canceled.hasAccess, false);
+});
+
+test("external id is unique per time and does not leak the full user id", () => {
+  const uid = "0d6f2c1e-9a7b-4c3d-8e2f-1a2b3c4d5e6f";
+  const a = buildExternalId(uid, "monthly", NOW), b = buildExternalId(uid, "monthly", NOW + 1);
+  assert.notEqual(a, b);
+  assert.match(a, /^ha-monthly-0d6f2c1e9a7b-[0-9a-z]+$/);
+  assert.ok(!a.includes(uid));
+});
+
+test("invoice body charges exactly the plan price in IDR and returns to /billing", () => {
+  const body = buildInvoiceBody({ externalId: "ha-x", plan: PLANS.yearly, email: "a@b.co", origin: "https://app.test" });
+  assert.equal(body.amount, PLANS.yearly.priceIdr);
+  assert.equal(body.currency, "IDR");
+  assert.equal(body.items[0].price, body.amount);
+  assert.equal(body.success_redirect_url, "https://app.test/billing?status=success");
+  assert.equal(xenditAuthHeader("sk"), "Basic " + Buffer.from("sk:").toString("base64"));
+});
+
+test("callback token check fails closed", () => {
+  assert.equal(isValidCallbackToken("abc", "abc"), true);
+  assert.equal(isValidCallbackToken("abd", "abc"), false);
+  assert.equal(isValidCallbackToken("abc", undefined), false);
+  assert.equal(isValidCallbackToken(undefined, "abc"), false);
+  assert.equal(isValidCallbackToken("", ""), false);
+  assert.equal(isValidCallbackToken("abcd", "abc"), false);
+});
+
+test("invoice parsing keeps only what the webhook needs", () => {
+  assert.equal(parseInvoice(null), null);
+  assert.equal(parseInvoice({ id: "i", status: "PAID", amount: 1 }), null);
+  const e = parseInvoice({ id: "inv_1", external_id: "ha-x", status: "PAID", amount: 149000, paid_amount: 151500,
+    paid_at: "2026-12-02T01:00:00Z", payment_method: "QR_CODE", payment_channel: "QRIS" });
+  assert.deepEqual(e, { id: "inv_1", externalId: "ha-x", status: "PAID", amount: 149000, paidAt: "2026-12-02T01:00:00Z", method: "QR_CODE / QRIS" });
+  assert.equal(isPaidStatus("PAID"), true);
+  assert.equal(isPaidStatus("SETTLED"), true);
+  assert.equal(isPaidStatus("EXPIRED"), false);
+});

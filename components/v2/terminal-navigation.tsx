@@ -4,30 +4,23 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {useEffect,useRef} from "react";
 import {
-  ArrowUpRight,BarChart3,BookOpen,BrainCircuit,ChevronDown,FlaskConical,
-  BellRing,LayoutDashboard,Radar,ShieldCheck,Wallet,X,
+  BellRing,BookOpen,CreditCard,LayoutDashboard,LogOut,Radar,ShieldCheck,Wallet,X,
 } from "lucide-react";
 import {Mark} from "./brand";
+import {useAccount} from "@/components/account/account-context";
+import {PLANS} from "@/lib/billing/plans";
 
 const workspaceLinks=[
-  {name:"Dashboard",href:"/v2",icon:LayoutDashboard},
-  {name:"Signals",href:"/v2/signals",icon:BellRing},
-  {name:"Market Scanner",href:"/v2/scanner",icon:Radar},
-  {name:"Trading Journal",href:"/v2/journal",icon:BookOpen},
-  {name:"Portfolio",href:"/v2/portfolio",icon:Wallet},
-  {name:"Risk Manager",href:"/v2/risk",icon:ShieldCheck},
+  {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
+  {name:"Signals",href:"/signals",icon:BellRing},
+  {name:"Market Scanner",href:"/scanner",icon:Radar},
+  {name:"Trading Journal",href:"/journal",icon:BookOpen},
+  {name:"Portfolio",href:"/portfolio",icon:Wallet},
+  {name:"Risk Manager",href:"/risk",icon:ShieldCheck},
 ] as const;
-const legacyLinks=[
-  {name:"Market Desk",href:"/markets",icon:BarChart3},
-  {name:"AI Analysis",href:"/scanner",icon:BrainCircuit},
-  // Strategy Lab and Integrations both pointed at /tools; one entry until
-  // Integrations has its own page.
-  {name:"Strategy Lab & Tools",href:"/tools",icon:FlaskConical},
-] as const;
-
 function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
   const route=usePathname();
-  function makeLink({name,href,icon:Icon}:{name:string;href:string;icon:typeof LayoutDashboard},legacy=false){
+  function makeLink({name,href,icon:Icon}:{name:string;href:string;icon:typeof LayoutDashboard}){
     const selected=route===href;
     return <Link key={name} href={href} onClick={onNavigate} aria-current={selected?"page":undefined}
       className={"group flex items-center gap-3 rounded-[10px] border px-3 py-2.5 text-[11px] font-semibold transition focus-visible:outline-2 focus-visible:outline-[#22c8f5] "+
@@ -35,7 +28,6 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
         "border-transparent text-[#8eb2c5] hover:border-[#14364d] hover:bg-[#0d2638] hover:text-[#8fe3fb]")}>
       <Icon size={17} strokeWidth={1.8} className={"shrink-0 "+(selected?"text-[#1fc47f]":"text-[#8eb2c5] group-hover:text-[#8fe3fb]")}/>
       <span className="min-w-0 flex-1 truncate">{name}</span>
-      {legacy&&<ArrowUpRight size={12} className="shrink-0 opacity-50"/>}
     </Link>;
   }
   return <nav aria-label="Hidden Alpha navigation" className="space-y-5">
@@ -43,14 +35,6 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
       <div className="px-3 pb-2 text-[9px] font-black uppercase tracking-[.19em] text-[#8eb2c5]">Workspace</div>
       <div className="space-y-1">{workspaceLinks.map(item=>makeLink(item))}</div>
     </div>
-    <details className="group rounded-xl border border-[#14364d] bg-[#0a1e2d]/60">
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-3 text-[10px] font-bold text-[#8eb2c5] focus-visible:outline-2 focus-visible:outline-[#22c8f5]">
-        <span className="flex-1 uppercase tracking-[.14em]">Legacy tools</span>
-        <span className="text-[9px] font-normal text-[#8eb2c5]">4 apps</span>
-        <ChevronDown size={13} className="transition group-open:rotate-180"/>
-      </summary>
-      <div className="space-y-1 border-t border-[#14364d] p-1.5">{legacyLinks.map(item=>makeLink(item,true))}</div>
-    </details>
   </nav>;
 }
 function Logo(){
@@ -62,16 +46,30 @@ function Logo(){
     </div>
   </div>;
 }
+function AccountCard({onNavigate}:{onNavigate?:()=>void}){
+  const account=useAccount();
+  if(!account)return null;
+  const a=account.access;
+  const label=a.tier==="trial"?"Free trial":a.tier==="none"?"No active plan":PLANS[a.tier].name;
+  const urgent=a.tier==="trial"&&(a.daysLeft??0)<=2;
+  return <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a1e2d] p-3">
+    <div className="truncate text-[11px] font-semibold text-[#e9f7ff]" title={account.email}>{account.displayName||account.email}</div>
+    <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
+      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · ${a.daysLeft}d left`:""}</span>
+    </div>
+    {a.tier==="trial"&&<Link href="/billing" onClick={onNavigate} className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#22c8f5] px-3 py-2 text-[11px] font-bold text-[#03121c] hover:brightness-110">
+      <CreditCard size={13}/> Upgrade to Pro</Link>}
+    <div className="mt-2 flex items-center justify-between border-t border-[#14364d] pt-2 text-[10px]">
+      <Link href="/billing" onClick={onNavigate} className="font-semibold text-[#8eb2c5] hover:text-[#8fe3fb]">Plan & billing</Link>
+      <form action="/auth/signout" method="post"><button className="inline-flex items-center gap-1 font-semibold text-[#8eb2c5] hover:text-[#f0505c]"><LogOut size={11}/> Sign out</button></form>
+    </div>
+  </div>;
+}
 export function TerminalSidebar(){
   return <aside className="sticky top-0 hidden h-screen w-[225px] shrink-0 flex-col overflow-y-auto border-r border-[#14364d] bg-[linear-gradient(180deg,#071723,#071723)] lg:flex">
     <Logo/>
     <div className="flex-1 px-3 py-5"><MenuLinks/></div>
-    <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a2647] p-3">
-      <div className="mb-1 flex items-center gap-2 text-[10px] font-black tracking-[.07em] text-[#1fc47f]">
-        <ShieldCheck size={14}/> YOU STAY IN CONTROL
-      </div>
-      <p className="text-[10px] leading-[1.65] text-[#8eb2c5]">Every order needs your confirmation. Testnet by default, server-side risk caps.</p>
-    </div>
+    <AccountCard/>
   </aside>;
 }
 export function MobileTerminalNav({open,onClose}:{open:boolean;onClose:()=>void;}){
@@ -114,9 +112,7 @@ export function MobileTerminalNav({open,onClose}:{open:boolean;onClose:()=>void;
         </button>
       </div>
       <div className="flex-1 px-3 py-4"><MenuLinks onNavigate={onClose}/></div>
-      <p className="border-t border-[#14364d] px-4 py-3 text-[10px] leading-5 text-[#8eb2c5]">
-        Portfolio and Journal entries remain on this browser.
-      </p>
+      <AccountCard onNavigate={onClose}/>
     </div>
   </div>;
 }

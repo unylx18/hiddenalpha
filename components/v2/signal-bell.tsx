@@ -79,7 +79,7 @@ export default function SignalBell() {
         {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? "Loading…" : "No signals yet. New ones appear here automatically."}</p>}
         {live.slice(0, 20).map(s => {
           const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
-          return <Link key={s.id} href="/v2/signals" onClick={() => setOpen(false)}
+          return <Link key={s.id} href="/signals" onClick={() => setOpen(false)}
             className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
             <div className="flex items-center justify-between gap-2">
               <span className={"rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " +
@@ -97,7 +97,7 @@ export default function SignalBell() {
           </Link>;
         })}
       </div>
-      <Link href="/v2/signals" onClick={() => setOpen(false)}
+      <Link href="/signals" onClick={() => setOpen(false)}
         className="block border-t border-[var(--ha-line)] px-4 py-3 text-center text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-raised)]">
         View all signals
       </Link>

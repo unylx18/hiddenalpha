@@ -224,7 +224,7 @@ export default function V2TradingJournal() {
           <h1 className="text-[23px] font-extrabold">Trading Journal</h1>
           <p className="text-[11px] text-[#8eb2c5]">Closed trades · Manual entry · CSV backup · No broker sync</p>
         </div></div>
-        <Link href="/v2" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-4 py-2 text-[12px] font-semibold"><ArrowLeft size={14}/> Trading Terminal</Link>
+        <Link href="/terminal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-4 py-2 text-[12px] font-semibold"><ArrowLeft size={14}/> Trading Terminal</Link>
       </header>
 
       <div className="flex items-start gap-3 rounded-lg border border-[#14364d] bg-[#0a2647] px-4 py-3 text-[11px] leading-5 text-[#8eb2c5]">

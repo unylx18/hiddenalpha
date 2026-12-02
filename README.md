@@ -1,46 +1,62 @@
 # Hidden Alpha
 
-Hidden Alpha is the trading-analysis module of the **Hidden Co** ecosystem: a
-read-only market terminal that turns closed exchange candles into an explicit
-market context (trend, momentum, volatility, structure, Alpha Score) and says
-**NO TRADE** when data is missing, stale or ambiguous.
+Hidden Alpha is the trading module of the **Hidden Co** ecosystem: a paid crypto
+trading terminal with rule-based signals (entry, TP1/TP2, stop loss, leverage),
+a risk manager with a Discipline Check, a journal and portfolio analytics.
 
-> Hidden Alpha does **not** place orders and holds no exchange trading keys.
-> Bybit data is read from public endpoints only.
+> Hidden Alpha does **not** place orders for subscribers or hold their funds.
+> Market data comes from public Bybit endpoints (and OANDA for forex charts).
 
-## Apps in this repository
+## Routes
 
-| Route | Status | Notes |
+| Route | Access | Notes |
 |---|---|---|
-| `/v2`, `/v2/scanner`, `/v2/risk`, `/v2/journal`, `/v2/portfolio` | Current | Stateless analysis, TradingView chart, local-first journal and portfolio, Discipline Check |
-| `/`, `/signals`, `/markets`, `/scanner`, `/watchlist`, `/alerts`, `/performance`, `/tools` | Legacy | Database-backed signal pipeline; to be migrated into V2 |
+| `/` | Public (signed-in users go to `/terminal`) | Landing page, live track record, pricing, FAQ |
+| `/login`, `/signup` | Guests | Email + password, magic link, Google |
+| `/terms`, `/privacy`, `/risk-disclosure` | Public | Legal drafts, **review with a lawyer before launch** |
+| `/onboarding`, `/billing`, `/reset-password` | Signed in | 3-step setup; plan, Xendit checkout, payment history |
+| `/terminal`, `/signals`, `/scanner`, `/risk`, `/journal`, `/portfolio` | Signed in + trial or paid plan | The app |
+| `/api/v2/*` | Signed in + trial or paid plan | 401 for guests, 402 when access has ended |
+| `/api/billing/checkout` | Signed in | Creates a Xendit invoice |
+| `/api/billing/xendit/webhook` | Xendit callback token | Verifies, re-fetches the invoice, applies it idempotently |
 
-Architecture and decisions: [`docs/hidden-alpha-v2-rebuild.md`](docs/hidden-alpha-v2-rebuild.md).
-Security, cron and release gate: [`docs/operations.md`](docs/operations.md).
+Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live in
+`proxy.ts` + `lib/auth/routes.ts` and are enforced again in the database by RLS
+(`ha_has_access()`).
+
+## Accounts and billing
+
+- Every new account gets a 7-day trial (`ha_handle_new_user` trigger).
+- Plans: Pro Monthly Rp149.000, Pro Yearly Rp1.490.000 (`lib/billing/plans.ts`).
+  No auto-renewal: the user pays a Xendit invoice per period; paying early stacks time.
+- Schema: `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
+
+## Signals
+
+A Supabase Edge Function (`signals-scan`) runs every 5 minutes via `pg_cron`
+and writes to `ha_signals`. Rules and the 30-day replay are in
+[`docs/signal-engine-replay.md`](docs/signal-engine-replay.md). The replay shows
+**no proven edge yet**; do not market signals as profitable.
 
 ## Local development
 
 ```bash
 npm ci
-cp .env.example .env.local   # then fill in your own values; never commit them
-npm run dev                  # http://localhost:3000/v2
+cp .env.example .env.local   # fill in your own values; never commit them
+npm run dev                  # http://localhost:3000
 ```
 
-Required server variables: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`,
-`SUPABASE_SERVICE_ROLE_KEY`, `CRON_SECRET`. Optional: `HIDDENALPHA_ADMIN_USER_IDS`,
-`OANDA_API_TOKEN`, `OANDA_ACCOUNT_ID`, `OANDA_ENV`.
+Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+For payments: `SUPABASE_SERVICE_ROLE_KEY`, `XENDIT_SECRET_KEY`, `XENDIT_CALLBACK_TOKEN`.
+Add `http://localhost:3000/auth/callback` to Supabase → Authentication → URL Configuration → Redirect URLs.
 
 ## Verification
 
 ```bash
-node --test scripts/*.test.mjs tests/*.test.mjs   # unit tests (Node 22.18+)
+npm test                 # unit tests (Node 22.18+)
 npx tsc --noEmit
 npm run lint
-npm run build
+npm run build && npm run test:http   # built-server smoke: public pages, auth gate, redirects
 ```
 
-## Write endpoints
-
-Every endpoint that writes shared market or signal data requires either
-`Authorization: Bearer $CRON_SECRET` or an administrator session listed in
-`HIDDENALPHA_ADMIN_USER_IDS`. See `docs/operations.md`.
+Operations and security: [`docs/operations.md`](docs/operations.md).

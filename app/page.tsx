@@ -1,841 +1,176 @@
-"use client";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { createClient } from "@supabase/supabase-js";
+import { ArrowRight, BellRing, BookOpen, Check, LineChart, Radar, ShieldCheck, Wallet } from "lucide-react";
+import { LogoMark } from "@/components/v2/logo-mark";
+import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
 
-import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
-
-import {
-  Activity,
-  Bell,
-  BrainCircuit,
-  CheckCircle2,
-  CircleAlert,
-  Clock3,
-  Gauge,
-  ShieldCheck,
-  TrendingUp,
-  Zap,
-} from "lucide-react";
-
-import HiddenAlphaShell from "@/components/hiddenalpha-shell";
-import DashboardMarketOverview from "@/components/dashboard-market-overview";
-import DashboardTopSignal from "@/components/dashboard-top-signal";
-
-type TradePlan = {
-  signal?: {
-    symbol: string;
-    timeframe: string;
-    direction:
-      | "LONG"
-      | "SHORT"
-      | "WAIT";
-    confidence: number;
-    quality:
-      | "VALID"
-      | "WEAK"
-      | "REJECTED";
-    summary: string;
-  };
-
-  setup?: {
-    entryPrice: number;
-    stopLossPrice: number;
-    takeProfit1Price: number;
-    takeProfit2Price: number;
-    riskRewardRatioTP1: number;
-    riskRewardRatioTP2: number;
-  } | null;
-
-  risk?: {
-    riskAmount?: number;
-    positionSize?: number;
-    potentialLoss?: number;
-    potentialProfitTP1?: number;
-  } | null;
+export const metadata: Metadata = {
+  title: { absolute: "Hidden Alpha — Crypto trading terminal with rule-based signals" },
+  description: "Rule-based crypto futures signals with entry, take profit, stop loss and leverage, plus a risk manager, journal and portfolio analytics. Try it free for 7 days.",
 };
+export const revalidate = 300;
 
-type Performance = {
-  totalTrades: number;
-  wins: number;
-  losses: number;
-  breakevens: number;
-  winRate: number;
-  totalR: number;
-  averageR: number;
-};
+type TrackRecord = { closed: number; wins: number; losses: number; net_r: number; since: string | null; active: number };
 
-const emptyPerformance: Performance = {
-  totalTrades: 0,
-  wins: 0,
-  losses: 0,
-  breakevens: 0,
-  winRate: 0,
-  totalR: 0,
-  averageR: 0,
-};
-
-function formatR(value: number) {
-  if (!Number.isFinite(value)) {
-    return "0.00R";
-  }
-
-  return `${value >= 0 ? "+" : ""}${value.toFixed(2)}R`;
+async function getTrackRecord(): Promise<TrackRecord | null> {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!url || !key) return null;
+  try {
+    const db = createClient(url, key, { auth: { persistSession: false } });
+    const { data, error } = await db.rpc("ha_public_track_record");
+    if (error || !data) return null;
+    const row = (Array.isArray(data) ? data[0] : data) as TrackRecord | undefined;
+    return row ?? null;
+  } catch { return null; }
 }
 
-export default function HomePage() {
-  const router = useRouter();
+const features = [
+  { icon: BellRing, title: "Live signal feed", body: "A scanner checks 12 major perpetual pairs every 5 minutes. Each signal comes with entry, two take-profit levels, stop loss, suggested leverage and the exact time it fired." },
+  { icon: ShieldCheck, title: "Risk manager & discipline check", body: "Size positions from your account and risk %, and get warned before a plan breaks your own rules: max risk, minimum R:R, daily loss limit." },
+  { icon: LineChart, title: "Multi-timeframe terminal", body: "TradingView charts, key levels, trend context across timeframes and a market watchlist in one screen." },
+  { icon: Radar, title: "Market scanner", body: "Rank the market by trend, momentum and volume on closed candles only, so the reading does not repaint." },
+  { icon: BookOpen, title: "Trading journal", body: "Log every trade with its plan and outcome. See your win rate, average R and the mistakes that cost you most." },
+  { icon: Wallet, title: "Portfolio analytics", body: "Track exposure, equity curve and drawdown across your positions." },
+];
 
-  const [tradePlan, setTradePlan] =
-    useState<TradePlan | null>(null);
+const faqs = [
+  { q: "Are the signals guaranteed to be profitable?", a: "No. Signals come from fixed technical rules, not predictions. Our live results are shown on this page, wins and losses alike. Use them as one input, size every trade small and expect losing streaks." },
+  { q: "Does Hidden Alpha trade for me or hold my funds?", a: "No. Hidden Alpha never connects to your exchange balance or places orders. You decide whether and how to take each trade on your own exchange." },
+  { q: "What happens after the 7-day trial?", a: "Your access pauses until you choose a plan. There is no card on file and nothing renews automatically, so you are never charged without paying an invoice yourself." },
+  { q: "How do I pay?", a: "Checkout runs through Xendit: QRIS, bank virtual accounts, e-wallets and cards. Paying early adds the new period on top of the time you have left." },
+  { q: "Which markets are covered?", a: "Signals cover 12 crypto USDT perpetuals on Bybit (BTC, ETH, SOL and others). The terminal also shows XAUUSD and major forex pairs for analysis." },
+];
 
-  const [
-    performance,
-    setPerformance,
-  ] =
-    useState<Performance>(
-      emptyPerformance
-    );
+export default async function LandingPage() {
+  const record = await getTrackRecord();
+  const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;
+  const sinceLabel = record?.since ? new Date(record.since).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : null;
 
-  const [planLoading, setPlanLoading] =
-    useState(true);
+  return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
+    <header className="sticky top-0 z-30 border-b border-[var(--ha-line)] bg-[var(--ha-bg)]/85 backdrop-blur">
+      <div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-3.5">
+        <Link href="/" className="flex items-center gap-2.5">
+          <LogoMark framed className="h-9 w-9"/>
+          <span className="text-[14px] font-black tracking-tight">HIDDEN <span className="text-[var(--ha-cyan)]">ALPHA</span></span>
+        </Link>
+        <nav className="flex items-center gap-2 text-[13px]">
+          <a href="#pricing" className="hidden px-3 py-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)] sm:inline">Pricing</a>
+          <a href="#faq" className="hidden px-3 py-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)] sm:inline">FAQ</a>
+          <Link href="/login" className="px-3 py-2 font-semibold text-[var(--ha-muted)] hover:text-[var(--ha-ink)]">Sign in</Link>
+          <Link href="/signup" className="ha-btn-primary">Start free trial</Link>
+        </nav>
+      </div>
+    </header>
 
-  const [
-    performanceLoading,
-    setPerformanceLoading,
-  ] = useState(true);
+    <section className="relative overflow-hidden">
+      <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(900px_460px_at_50%_-15%,rgba(34,200,245,.16),transparent)]"/>
+      <div className="relative mx-auto max-w-4xl px-5 pb-16 pt-20 text-center">
+        <p className="mx-auto mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--ha-line-strong)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-cyan)]">
+          Crypto futures · rule-based signals
+        </p>
+        <h1 className="text-[38px] font-bold leading-[1.1] tracking-tight sm:text-[54px]">
+          Trade with a plan,<br/><span className="text-[var(--ha-cyan)]">not a feeling.</span>
+        </h1>
+        <p className="mx-auto mt-5 max-w-2xl text-[16px] leading-7 text-[var(--ha-muted)]">
+          Hidden Alpha gives you signals with exact entry, take profit, stop loss and leverage, then checks every trade against your own risk rules before you place it.
+        </p>
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+          <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">Try it free for {TRIAL_DAYS} days <ArrowRight size={16}/></Link>
+          <a href="#track-record" className="ha-btn-ghost px-5 py-3 text-[15px]">See live results</a>
+        </div>
+        <p className="mt-3 text-[12px] text-[var(--ha-faint)]">No card required. Full access during the trial.</p>
+      </div>
+    </section>
 
-  const [lastUpdated, setLastUpdated] =
-    useState<Date | null>(null);
-
-  async function loadTradePlan() {
-    try {
-      const response = await fetch(
-        "/api/trading/plan?symbol=BTCUSDT&timeframe=1h&accountBalance=10000&riskPercent=1&leverage=1",
-        {
-          cache: "no-store",
-        }
-      );
-
-      const data =
-        await response.json();
-
-      if (
-        response.ok &&
-        data?.signal
-      ) {
-        setTradePlan(data);
-        setLastUpdated(
-          new Date()
-        );
-      }
-    } catch {
-      // Dashboard stays available.
-    } finally {
-      setPlanLoading(false);
-    }
-  }
-
-  async function loadPerformance() {
-    try {
-      const response = await fetch(
-        "/api/trading/performance",
-        {
-          cache: "no-store",
-        }
-      );
-
-      const data =
-        await response.json();
-
-      if (
-        response.ok &&
-        data.success &&
-        data.summary
-      ) {
-        setPerformance({
-          totalTrades:
-            data.summary
-              .totalTrades ?? 0,
-
-          wins:
-            data.summary.wins ?? 0,
-
-          losses:
-            data.summary.losses ??
-            0,
-
-          breakevens:
-            data.summary
-              .breakevens ?? 0,
-
-          winRate:
-            data.summary.winRate ??
-            0,
-
-          totalR:
-            data.summary.totalR ??
-            0,
-
-          averageR:
-            data.summary
-              .averageR ?? 0,
-        });
-      }
-    } catch {
-      // Dashboard stays available.
-    } finally {
-      setPerformanceLoading(
-        false
-      );
-    }
-  }
-
-  useEffect(() => {
-    loadTradePlan();
-    loadPerformance();
-
-    const interval =
-      window.setInterval(
-        () => {
-          loadTradePlan();
-        },
-        15000
-      );
-
-    return () => {
-      window.clearInterval(
-        interval
-      );
-    };
-  }, []);
-
-  const signal =
-    tradePlan?.signal;
-
-  const setup =
-    tradePlan?.setup;
-
-  const confirmedTrade =
-    Boolean(
-      signal &&
-        signal.direction !==
-          "WAIT" &&
-        signal.quality !==
-          "REJECTED" &&
-        setup
-    );
-
-  return (
-    <HiddenAlphaShell>
-
-      <div className="mx-auto max-w-[1700px] px-4 py-5 lg:px-5">
-
-        {/* PAGE HEADER */}
-
-        <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-
+    <section id="track-record" className="mx-auto max-w-5xl scroll-mt-20 px-5 pb-16">
+      <div className="ha-panel p-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-
-            <div className="flex items-center gap-2">
-
-              <h1 className="text-[20px] font-semibold tracking-[-0.03em] text-zinc-100">
-                Overview
-              </h1>
-
-              <span className="rounded-md border border-violet-500/10 bg-violet-500/[0.08] px-2 py-1 text-[7px] font-semibold uppercase tracking-[0.12em] text-violet-400">
-                Command Center
-              </span>
-
-            </div>
-
-            <p className="mt-1 text-[9px] text-zinc-600">
-              Real-time market
-              intelligence,
-              opportunities and
-              trading system health.
-            </p>
-
+            <h2 className="text-[18px] font-bold">Live track record</h2>
+            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Every signal the scanner publishes is tracked to its take profit or stop loss. Nothing is removed.</p>
           </div>
-
-          <div className="flex items-center gap-2 text-[8px] text-zinc-700">
-
-            <Clock3
-              size={11}
-            />
-
-            {lastUpdated
-              ? `Updated ${lastUpdated.toLocaleTimeString()}`
-              : "Waiting for engine data"}
-
-          </div>
-
+          {sinceLabel && <span className="text-[12px] text-[var(--ha-faint)]">Since {sinceLabel}</span>}
         </div>
-
-        {/* SYSTEM STATUS */}
-
-        <div className="mb-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-
-          <StatusCard
-            icon={CheckCircle2}
-            label="Core Engine"
-            value="Operational"
-            tone="green"
-          />
-
-          <StatusCard
-            icon={Zap}
-            label="Signal Engine"
-            value={
-              planLoading
-                ? "Analyzing"
-                : signal
-                ? "Online"
-                : "No Data"
-            }
-            tone={
-              signal
-                ? "green"
-                : "neutral"
-            }
-          />
-
-          <StatusCard
-            icon={ShieldCheck}
-            label="Trade Setup"
-            value={
-              planLoading
-                ? "Scanning"
-                : confirmedTrade
-                ? "Confirmed"
-                : "Waiting"
-            }
-            tone={
-              confirmedTrade
-                ? "purple"
-                : "neutral"
-            }
-          />
-
-          <StatusCard
-            icon={Activity}
-            label="Performance"
-            value={
-              performanceLoading
-                ? "Loading"
-                : `${performance.totalTrades} Trades`
-            }
-            tone="neutral"
-          />
-
-        </div>
-
-        {/* PRIMARY GRID */}
-
-        <div className="grid gap-3 xl:grid-cols-[minmax(0,1.65fr)_minmax(320px,0.75fr)]">
-
-          <DashboardTopSignal
-            signal={
-              tradePlan?.signal
-            }
-            setup={
-              tradePlan?.setup
-            }
-            onViewSignal={() =>
-              router.push(
-                "/signals"
-              )
-            }
-          />
-
-          {/* DESK INTELLIGENCE */}
-
-          <section className="ha-panel p-5">
-
-            <div className="flex items-center justify-between">
-
-              <div className="flex items-center gap-2">
-
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/[0.08]">
-
-                  <BrainCircuit
-                    size={13}
-                    className="text-violet-400"
-                  />
-
-                </div>
-
-                <div>
-
-                  <h2 className="text-[11px] font-medium text-zinc-200">
-                    Desk Intelligence
-                  </h2>
-
-                  <p className="text-[7px] text-zinc-700">
-                    Engine state
-                  </p>
-
-                </div>
-
-              </div>
-
-              <span className="flex items-center gap-1.5 text-[7px] font-medium text-emerald-400">
-
-                <span className="ha-live-dot" />
-
-                LIVE
-
-              </span>
-
-            </div>
-
-            <div className="mt-5 space-y-2">
-
-              <IntelligenceRow
-                icon={Gauge}
-                title="Signal State"
-                value={
-                  signal?.direction ??
-                  "WAIT"
-                }
-                positive={
-                  signal?.direction ===
-                  "LONG"
-                }
-                negative={
-                  signal?.direction ===
-                  "SHORT"
-                }
-              />
-
-              <IntelligenceRow
-                icon={Zap}
-                title="Confidence"
-                value={
-                  signal
-                    ? `${signal.confidence}%`
-                    : "—"
-                }
-              />
-
-              <IntelligenceRow
-                icon={ShieldCheck}
-                title="Risk Model"
-                value={
-                  tradePlan?.risk
-                    ? "Calculated"
-                    : "Standby"
-                }
-              />
-
-              <IntelligenceRow
-                icon={CheckCircle2}
-                title="Setup Quality"
-                value={
-                  signal?.quality ??
-                  "SCANNING"
-                }
-              />
-
-            </div>
-
-            <div className="mt-4 rounded-xl border border-white/[0.05] bg-white/[0.015] p-3">
-
-              <p className="text-[8px] font-medium text-zinc-500">
-                Engine Summary
-              </p>
-
-              <p className="mt-2 text-[9px] leading-5 text-zinc-600">
-                {signal?.summary ??
-                  "HiddenAlpha is monitoring the market and waiting for a statistically valid setup."}
-              </p>
-
-            </div>
-
-          </section>
-
-        </div>
-
-        {/* SECONDARY GRID */}
-
-        <div className="mt-3 grid gap-3 xl:grid-cols-[1.15fr_0.85fr]">
-
-          <DashboardMarketOverview />
-
-          {/* PERFORMANCE */}
-
-          <section className="ha-panel p-5">
-
-            <div className="flex items-center justify-between">
-
-              <div className="flex items-center gap-2">
-
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-violet-500/[0.08]">
-
-                  <TrendingUp
-                    size={13}
-                    className="text-violet-400"
-                  />
-
-                </div>
-
-                <div>
-
-                  <h2 className="text-[11px] font-medium text-zinc-200">
-                    Performance Snapshot
-                  </h2>
-
-                  <p className="text-[7px] text-zinc-700">
-                    Realized signal
-                    outcomes
-                  </p>
-
-                </div>
-
-              </div>
-
-              <button
-                onClick={() =>
-                  router.push(
-                    "/performance"
-                  )
-                }
-                className="text-[8px] text-violet-400 transition hover:text-violet-300"
-              >
-                View Full
-              </button>
-
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-2">
-
-              <MetricCard
-                label="Win Rate"
-                value={`${performance.winRate.toFixed(
-                  1
-                )}%`}
-              />
-
-              <MetricCard
-                label="Total R"
-                value={formatR(
-                  performance.totalR
-                )}
-                positive={
-                  performance.totalR >
-                  0
-                }
-                negative={
-                  performance.totalR <
-                  0
-                }
-              />
-
-              <MetricCard
-                label="Average R"
-                value={formatR(
-                  performance.averageR
-                )}
-                positive={
-                  performance.averageR >
-                  0
-                }
-                negative={
-                  performance.averageR <
-                  0
-                }
-              />
-
-              <MetricCard
-                label="Total Trades"
-                value={`${performance.totalTrades}`}
-              />
-
-            </div>
-
-            <div className="mt-3 grid grid-cols-3 gap-2">
-
-              <MiniMetric
-                label="Wins"
-                value={
-                  performance.wins
-                }
-                tone="green"
-              />
-
-              <MiniMetric
-                label="Losses"
-                value={
-                  performance.losses
-                }
-                tone="red"
-              />
-
-              <MiniMetric
-                label="B/E"
-                value={
-                  performance.breakevens
-                }
-              />
-
-            </div>
-
-          </section>
-
-        </div>
-
-        {/* BOTTOM GRID */}
-
-        <div className="mt-3 grid gap-3 lg:grid-cols-2">
-
-          {/* ALERTS */}
-
-          <section className="ha-panel p-5">
-
-            <div className="flex items-center gap-2">
-
-              <Bell
-                size={13}
-                className="text-amber-400"
-              />
-
-              <h2 className="text-[11px] font-medium text-zinc-200">
-                Recent Alerts
-              </h2>
-
-            </div>
-
-            <div className="mt-4 flex min-h-[94px] items-center justify-center rounded-xl border border-dashed border-white/[0.06] bg-white/[0.01]">
-
-              <div className="text-center">
-
-                <Bell
-                  size={16}
-                  className="mx-auto text-zinc-700"
-                />
-
-                <p className="mt-2 text-[9px] text-zinc-600">
-                  Alert feed not
-                  connected yet.
-                </p>
-
-                <p className="mt-1 text-[7px] text-zinc-800">
-                  Planned for Alerts
-                  module.
-                </p>
-
-              </div>
-
-            </div>
-
-          </section>
-
-          {/* EXECUTION */}
-
-          <section className="ha-panel p-5">
-
-            <div className="flex items-center gap-2">
-
-              <CircleAlert
-                size={13}
-                className="text-violet-400"
-              />
-
-              <h2 className="text-[11px] font-medium text-zinc-200">
-                Execution Desk
-              </h2>
-
-            </div>
-
-            <div className="mt-4 flex min-h-[94px] items-center justify-center rounded-xl border border-dashed border-white/[0.06] bg-white/[0.01]">
-
-              <div className="text-center">
-
-                <ShieldCheck
-                  size={17}
-                  className="mx-auto text-zinc-700"
-                />
-
-                <p className="mt-2 text-[9px] text-zinc-600">
-                  Automated execution
-                  is disabled.
-                </p>
-
-                <p className="mt-1 text-[7px] text-zinc-800">
-                  No live order will be
-                  placed from this
-                  dashboard.
-                </p>
-
-              </div>
-
-            </div>
-
-          </section>
-
-        </div>
-
+        {record && record.closed > 0 ? <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {[
+            ["Closed signals", String(record.closed)],
+            ["Win rate", winRate === null ? "—" : `${winRate}%`],
+            ["Net result", `${record.net_r >= 0 ? "+" : ""}${Number(record.net_r).toFixed(1)}R`],
+            ["Open now", String(record.active)],
+          ].map(([k, v]) => <div key={k} className="rounded-xl border border-[var(--ha-line)] p-4">
+            <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>
+            <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Net result" ? (record.net_r >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]") : "")}>{v}</div>
+          </div>)}
+        </div> : <p className="mt-5 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">
+          The live scanner started recently. Results appear here as soon as the first signals close.
+        </p>}
+        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">R = multiples of the risk set by each stop loss, before exchange fees and slippage. Past results do not predict future results.</p>
       </div>
+    </section>
 
-    </HiddenAlphaShell>
-  );
-}
-
-function StatusCard({
-  icon: Icon,
-  label,
-  value,
-  tone,
-}: {
-  icon: typeof Activity;
-  label: string;
-  value: string;
-  tone:
-    | "green"
-    | "purple"
-    | "neutral";
-}) {
-  const valueClass =
-    tone === "green"
-      ? "text-emerald-400"
-      : tone === "purple"
-      ? "text-violet-400"
-      : "text-zinc-400";
-
-  return (
-    <div className="rounded-xl border border-white/[0.055] bg-[#090c12] px-3 py-3">
-
-      <div className="flex items-center gap-2">
-
-        <Icon
-          size={12}
-          className="text-zinc-700"
-        />
-
-        <span className="text-[8px] uppercase tracking-[0.1em] text-zinc-700">
-          {label}
-        </span>
-
+    <section className="mx-auto max-w-6xl px-5 pb-20">
+      <h2 className="mb-2 text-center text-[26px] font-bold tracking-tight">Everything a disciplined trader needs</h2>
+      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">One subscription, every tool.</p>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {features.map(f => <div key={f.title} className="ha-panel p-5">
+          <f.icon size={20} className="text-[var(--ha-cyan)]"/>
+          <h3 className="mt-3 text-[15px] font-semibold">{f.title}</h3>
+          <p className="mt-1.5 text-[13px] leading-6 text-[var(--ha-muted)]">{f.body}</p>
+        </div>)}
       </div>
+    </section>
 
-      <p
-        className={`mt-2 text-[10px] font-medium ${valueClass}`}
-      >
-        {value}
-      </p>
-
-    </div>
-  );
-}
-
-function IntelligenceRow({
-  icon: Icon,
-  title,
-  value,
-  positive = false,
-  negative = false,
-}: {
-  icon: typeof Activity;
-  title: string;
-  value: string;
-  positive?: boolean;
-  negative?: boolean;
-}) {
-  const valueClass =
-    positive
-      ? "text-emerald-400"
-      : negative
-      ? "text-red-400"
-      : "text-zinc-400";
-
-  return (
-    <div className="flex items-center justify-between rounded-xl border border-white/[0.045] bg-white/[0.012] px-3 py-2.5">
-
-      <div className="flex items-center gap-2">
-
-        <Icon
-          size={11}
-          className="text-zinc-700"
-        />
-
-        <span className="text-[8px] text-zinc-600">
-          {title}
-        </span>
-
+    <section id="pricing" className="mx-auto max-w-4xl scroll-mt-20 px-5 pb-20">
+      <h2 className="mb-2 text-center text-[26px] font-bold tracking-tight">Simple pricing</h2>
+      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">Start with {TRIAL_DAYS} days free. Pick a plan only if it helps you.</p>
+      <div className="grid gap-4 md:grid-cols-2">
+        {(["monthly", "yearly"] as const).map(id => {
+          const p = PLANS[id];
+          return <div key={id} className={"ha-panel relative p-6 " + (id === "yearly" ? "shadow-[0_0_0_1px_rgba(34,200,245,.3)]" : "")}>
+            {id === "yearly" && <span className="absolute right-5 top-5 rounded-full bg-[var(--ha-cyan-soft)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--ha-cyan)]">Best value</span>}
+            <div className="text-[14px] font-semibold text-[var(--ha-muted)]">{p.name}</div>
+            <div className="mt-2 text-[34px] font-bold tabular-nums">{formatIdr(p.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{id === "yearly" ? "year" : "month"}</span></div>
+            <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{p.note}</div>
+            <ul className="mt-5 space-y-2 text-[13px] text-[var(--ha-muted)]">
+              {["Live signal feed & desktop alerts", "Terminal, scanner and multi-timeframe analysis", "Risk manager with discipline check", "Journal and portfolio analytics"].map(x =>
+                <li key={x} className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--ha-bull)]"/>{x}</li>)}
+            </ul>
+            <Link href="/signup" className={(id === "yearly" ? "ha-btn-primary" : "ha-btn-ghost") + " mt-6 w-full justify-center py-3"}>Start free trial</Link>
+          </div>;
+        })}
       </div>
+    </section>
 
-      <span
-        className={`text-[8px] font-medium ${valueClass}`}
-      >
-        {value}
-      </span>
+    <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">
+      <h2 className="mb-8 text-center text-[26px] font-bold tracking-tight">Questions</h2>
+      <div className="space-y-3">
+        {faqs.map(f => <details key={f.q} className="ha-panel group p-5">
+          <summary className="cursor-pointer list-none text-[14px] font-semibold marker:hidden">{f.q}</summary>
+          <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">{f.a}</p>
+        </details>)}
+      </div>
+    </section>
 
-    </div>
-  );
-}
+    <section className="mx-auto max-w-4xl px-5 pb-20 text-center">
+      <div className="ha-panel p-10">
+        <h2 className="text-[24px] font-bold tracking-tight">Your next trade deserves a plan.</h2>
+        <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">Start your {TRIAL_DAYS}-day trial <ArrowRight size={16}/></Link>
+      </div>
+    </section>
 
-function MetricCard({
-  label,
-  value,
-  positive = false,
-  negative = false,
-}: {
-  label: string;
-  value: string;
-  positive?: boolean;
-  negative?: boolean;
-}) {
-  const valueClass =
-    positive
-      ? "text-emerald-400"
-      : negative
-      ? "text-red-400"
-      : "text-zinc-100";
-
-  return (
-    <div className="rounded-xl border border-white/[0.05] bg-white/[0.012] p-3">
-
-      <p className="text-[8px] text-zinc-700">
-        {label}
-      </p>
-
-      <p
-        className={`ha-number mt-2 text-[17px] font-semibold ${valueClass}`}
-      >
-        {value}
-      </p>
-
-    </div>
-  );
-}
-
-function MiniMetric({
-  label,
-  value,
-  tone,
-}: {
-  label: string;
-  value: number;
-  tone?: "green" | "red";
-}) {
-  const valueClass =
-    tone === "green"
-      ? "text-emerald-400"
-      : tone === "red"
-      ? "text-red-400"
-      : "text-zinc-400";
-
-  return (
-    <div className="rounded-lg border border-white/[0.045] bg-white/[0.01] px-3 py-2">
-
-      <p className="text-[7px] text-zinc-700">
-        {label}
-      </p>
-
-      <p
-        className={`mt-1 text-[10px] font-medium ${valueClass}`}
-      >
-        {value}
-      </p>
-
-    </div>
-  );
+    <footer className="border-t border-[var(--ha-line)]">
+      <div className="mx-auto max-w-6xl px-5 py-8 text-[12px] leading-6 text-[var(--ha-faint)]">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <span>© {new Date().getFullYear()} Hidden Alpha · part of Hidden Co</span>
+          <nav className="flex flex-wrap gap-4">
+            <Link href="/terms" className="hover:text-[var(--ha-ink)]">Terms</Link>
+            <Link href="/privacy" className="hover:text-[var(--ha-ink)]">Privacy</Link>
+            <Link href="/risk-disclosure" className="hover:text-[var(--ha-ink)]">Risk Disclosure</Link>
+          </nav>
+        </div>
+        <p className="mt-4 max-w-3xl">Trading leveraged crypto derivatives carries a high risk of losing more than you expect. Hidden Alpha provides educational, rule-based market analysis, not investment advice, and is not a broker or exchange.</p>
+      </div>
+    </footer>
+  </div>;
 }

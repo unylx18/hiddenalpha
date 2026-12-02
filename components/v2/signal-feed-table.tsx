@@ -50,7 +50,7 @@ export default function SignalFeedTable() {
       <TerminalSidebar/>
       <main className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(2,10,16,.82)] px-4 py-3 backdrop-blur-xl lg:px-6">
-          <Link href="/v2" className="flex items-center gap-2 text-[12px] text-[var(--ha-muted)] hover:text-[var(--ha-ink)] lg:hidden"><ArrowLeft size={15}/><Mark/></Link>
+          <Link href="/terminal" className="flex items-center gap-2 text-[12px] text-[var(--ha-muted)] hover:text-[var(--ha-ink)] lg:hidden"><ArrowLeft size={15}/><Mark/></Link>
           <div>
             <h1 className="text-[18px] font-bold tracking-tight">Signals</h1>
             <p className="text-[11px] text-[var(--ha-faint)]">Published automatically from closed candles · tracked until TP, SL or expiry</p>
