@@ -111,3 +111,37 @@ positive in both windows on 22 trades, which is well within luck.
 - The only clean test left is **forward testing**: run D2 (and the live engine)
   in shadow mode, recorded but not shown to customers, until ≥ 50 closed signals.
 - Until a rule passes, present signals as experimental setups, not as an edge.
+
+### Round 3: short timeframes (1m / 5m / 15m), maker-first execution
+
+Harness: `scripts/research-scalp.sh`. Limit entries and limit take-profits (maker
+0.02%), market stops (taker 0.055% + 0.02–0.03% slippage), stop floors of
+0.4–0.8% of price so fees are a smaller share of R. History: 15m and 5m 180 days
+(12 symbols), 1m 60 days (6 most liquid). Split 50% train / 25% validation / 25%
+holdout. Pass rule: train ≥ 300 trades, avg net R > 0, PF > 1.1; validation ≥ 150
+trades, avg net R > 0.
+
+Avg net R per trade (after fees), train / validation:
+
+| Rule | 15m | 5m | 1m |
+|---|---|---|---|
+| E1 Bollinger reversion, flat 1h, stop ≥ 0.4% | -0.173 / -0.042 | -0.213 / -0.152 | -0.214 / -0.152 |
+| E2 … stop ≥ 0.7% | -0.146 / +0.026 | -0.080 / -0.088 | -0.112 / -0.033 |
+| F1 volume breakout with 1h trend, 1.5R | -0.222 / -0.095 | -0.225 / -0.238 | -0.243 / -0.229 |
+| F2 … stop ≥ 0.8%, 2R | -0.192 / -0.059 | -0.149 / -0.143 | -0.155 / -0.134 |
+| G1 VWAP pullback in 1h trend, 1.5R | -0.081 / -0.044 | -0.178 / -0.173 | -0.292 / -0.123 |
+| G2 … stop ≥ 0.7%, 2R | -0.040 / -0.008 | -0.097 / -0.097 | -0.151 / -0.097 |
+
+**All 18 failed.** Gross expectancy before fees is between about -0.10R and
++0.13R; fees alone cost 0.10–0.22R per trade on these timeframes, so every rule is
+negative after costs. This matches the 15m result from November and is the
+expected outcome for retail-cost intraday technical rules on liquid perpetuals.
+
+### Overall (37 rules, 3 rounds)
+
+No rule has a demonstrated edge after costs. Short timeframes are worse than
+long ones because fees are a larger share of each trade's risk. Further
+indicator variations would be data mining. The research avenues still worth a
+pre-registered test are different **information**, not different indicators:
+funding-rate extremes, open-interest changes and liquidation cascades on Bybit,
+plus forward (shadow) testing of the daily trend rule D2.
