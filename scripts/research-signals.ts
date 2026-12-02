@@ -3,6 +3,10 @@
  *   ./scripts/research-signals.sh fetch          # download 360d of 15m candles (cached)
  *   ./scripts/research-signals.sh run <family>   # family: A | B | C | D | all
  *   ./scripts/research-signals.sh holdout <name> # evaluate ONE pre-chosen variant on the holdout
+ *   ./scripts/research-signals.sh fetch-deriv    # funding history + hourly open interest (cached)
+ *
+ * Round 4 (families F, O, L) uses positioning data instead of price indicators,
+ * and charges/credits funding for every settlement a position is held through.
  *
  * Splits (by signal time, days before the data end):
  *   train      360 -> 180   used to pick candidates
@@ -58,6 +62,54 @@ async function fetchSymbol(symbol: string) {
   console.log(`${symbol}: ${rows.length} candles ${new Date(rows[0].t).toISOString()} -> ${new Date(rows.at(-1)!.t).toISOString()}`);
 }
 
+const API = "https://api.bybit.id";
+async function getJson(url: string) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await sleep(150);
+      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      const j = await res.json() as { retCode: number; retMsg: string; result: Record<string, unknown> };
+      if (j.retCode !== 0) throw new Error(j.retMsg);
+      return j.result;
+    } catch (e) { if (attempt > 6) throw e; await sleep(1500 * (attempt + 1)); }
+  }
+}
+async function fetchDeriv(symbol: string) {
+  const from = Date.now() - HISTORY_DAYS * DAY;
+  const fFile = `${DIR}/${symbol}-funding.json`;
+  if (!existsSync(fFile)) {
+    const out = new Map<number, number>(); let end = Date.now();
+    for (let page = 0; page < 40; page++) {
+      const r = await getJson(`${API}/v5/market/funding/history?category=linear&symbol=${symbol}&limit=200&endTime=${end}`);
+      const list = (r.list as { fundingRate: string; fundingRateTimestamp: string }[]) ?? [];
+      if (!list.length) break;
+      for (const x of list) out.set(+x.fundingRateTimestamp, +x.fundingRate);
+      const oldest = Math.min(...list.map(x => +x.fundingRateTimestamp));
+      if (oldest <= from) break;
+      end = oldest - 1;
+    }
+    const rows = [...out.entries()].sort((a, b) => a[0] - b[0]);
+    writeFileSync(fFile, JSON.stringify(rows));
+    console.log(`${symbol} funding: ${rows.length} from ${new Date(rows[0][0]).toISOString()}`);
+  }
+  const oFile = `${DIR}/${symbol}-oi.json`;
+  if (!existsSync(oFile)) {
+    const out = new Map<number, number>(); let end = Date.now();
+    for (let page = 0; page < 80; page++) {
+      const r = await getJson(`${API}/v5/market/open-interest?category=linear&symbol=${symbol}&intervalTime=1h&limit=200&endTime=${end}`);
+      const list = (r.list as { openInterest: string; timestamp: string }[]) ?? [];
+      if (!list.length) break;
+      for (const x of list) out.set(+x.timestamp, +x.openInterest);
+      const oldest = Math.min(...list.map(x => +x.timestamp));
+      if (oldest <= from) break;
+      end = oldest - 1;
+    }
+    const rows = [...out.entries()].sort((a, b) => a[0] - b[0]);
+    writeFileSync(oFile, JSON.stringify(rows));
+    console.log(`${symbol} OI: ${rows.length} from ${new Date(rows[0][0]).toISOString()}`);
+  }
+}
+
 function aggregate(rows: C[], ms: number): C[] {
   const out: C[] = [];
   const need = ms / M15;
@@ -104,9 +156,10 @@ function lastClosed(s: Series, t: number) {
 // ---------- strategies ----------
 type Side = "LONG" | "SHORT";
 type Cand = { side: Side; entry: number; stop: number; tp: number; limit: boolean };
-type Ctx = { sym: string; t: number; m15: C[]; h1: Series; h4: Series; d1: Series; i1: number; i4: number; id: number };
+type Deriv = { ft: number[]; fr: number[]; fz: number[]; ot: number[]; ov: number[] };
+type Ctx = { sym: string; t: number; m15: C[]; h1: Series; h4: Series; d1: Series; i1: number; i4: number; id: number; dv?: Deriv };
 type Variant = {
-  name: string; family: "A" | "B" | "C" | "D"; gen: (x: Ctx) => Cand | null;
+  name: string; family: "A" | "B" | "C" | "D" | "F" | "O" | "L"; gen: (x: Ctx) => Cand | null;
   /** Daily variants decide only at the daily close and hold up to 20 days. */
   daily?: boolean;
 };
@@ -219,6 +272,53 @@ function dailyCross(x: Ctx, tpR: number): Cand | null {
   return null;
 }
 
+// ---------- Round 4: positioning data ----------
+/** Index of the last element <= t in a sorted time array. */
+function idxAt(ts: number[], t: number) { let lo = 0, hi = ts.length - 1, a = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (ts[m] <= t) { a = m; lo = m + 1; } else hi = m - 1; } return a; }
+function zScores(v: number[], look: number) {
+  return v.map((x, i) => {
+    if (i < look) return NaN;
+    const w = v.slice(i - look, i), m = w.reduce((a, b) => a + b, 0) / look;
+    const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / look);
+    return sd > 0 ? (x - m) / sd : 0;
+  });
+}
+const bracket = (side: Side, entry: number, stopDist: number, tpR: number): Cand =>
+  side === "LONG" ? { side, entry, stop: entry - stopDist, tp: entry + tpR * stopDist, limit: false }
+                  : { side, entry, stop: entry + stopDist, tp: entry - tpR * stopDist, limit: false };
+
+// F: extreme funding = crowded side; enter against it once price turns (close crosses the 1h EMA20).
+function fundingFade(x: Ctx, mode: "z" | "abs", thr: number, tpR: number): Cand | null {
+  const d = x.dv; if (!d || x.i1 < 30) return null;
+  const j = idxAt(d.ft, x.t); if (j < 0) return null;
+  const level = mode === "z" ? d.fz[j] : d.fr[j]; if (!Number.isFinite(level)) return null;
+  const c = x.h1.c[x.i1].c, p = x.h1.c[x.i1 - 1].c, e = x.h1.ema20[x.i1], ep = x.h1.ema20[x.i1 - 1], a4 = x.h4.atr[x.i4];
+  if (level >= thr && p >= ep && c < e) return bracket("SHORT", c, 1.5 * a4, tpR);
+  if (level <= -thr && p <= ep && c > e) return bracket("LONG", c, 1.5 * a4, tpR);
+  return null;
+}
+// O: price and OI both up sharply in 24h = crowded longs; short when the 1h close breaks the last 4h low.
+function oiCrowding(x: Ctx, retThr: number, oiThr: number, tpR: number): Cand | null {
+  const d = x.dv; if (!d || x.i1 < 30) return null;
+  const j = idxAt(d.ot, x.t); if (j < 24) return null;
+  const oiChg = d.ov[j] / d.ov[j - 24] - 1;
+  const c = x.h1.c[x.i1].c, ret = c / x.h1.c[x.i1 - 24].c - 1, a4 = x.h4.atr[x.i4];
+  const prior = x.h1.c.slice(x.i1 - 4, x.i1);
+  if (ret >= retThr && oiChg >= oiThr && c < Math.min(...prior.map(k => k.l))) return bracket("SHORT", c, 1.5 * a4, tpR);
+  if (ret <= -retThr && oiChg >= oiThr && c > Math.max(...prior.map(k => k.h))) return bracket("LONG", c, 1.5 * a4, tpR);
+  return null;
+}
+// L: liquidation flush proxy = big 1h candle while OI drops; fade it.
+function flushFade(x: Ctx, atrMult: number, oiDrop: number, tpR: number): Cand | null {
+  const d = x.dv; if (!d || x.i1 < 30) return null;
+  const j = idxAt(d.ot, x.t); if (j < 1) return null;
+  const oiChg = d.ov[j] / d.ov[j - 1] - 1;
+  const k = x.h1.c[x.i1], a1 = x.h1.atr[x.i1 - 1], body = k.c - k.o;
+  if (oiChg > -oiDrop || Math.abs(body) < atrMult * a1) return null;
+  if (body < 0) { const stop = k.l - 0.25 * a1; return bracket("LONG", k.c, k.c - stop, tpR); }
+  const stop = k.h + 0.25 * a1; return bracket("SHORT", k.c, stop - k.c, tpR);
+}
+
 const lim = (g: (x: Ctx) => Cand | null) => (x: Ctx) => { const c = g(x); return c ? withLimit(c, 0.25, x.h1.atr[x.i1]) : null; };
 
 export const VARIANTS: Variant[] = [
@@ -243,10 +343,20 @@ export const VARIANTS: Variant[] = [
   { name: "D2 daily donchian20 + BTC regime, 2R", family: "D", daily: true, gen: x => dailyBreakout(x, DATA, 20, 2) },
   { name: "D3 daily donchian20, no regime, 3R", family: "D", daily: true, gen: x => dailyBreakout(x, null, 20, 3) },
   { name: "D4 daily ema20/50 cross + ema200, 3R", family: "D", daily: true, gen: x => dailyCross(x, 3) },
+  // Round 4, registered before running. Pass rule for F/O/L: train >= 60 trades,
+  // avg net R > 0 (fees AND funding) and PF > 1.15; validation >= 30 trades, avg net R > 0.
+  { name: "F1 funding z>=2 fade, 2R", family: "F", gen: x => fundingFade(x, "z", 2, 2) },
+  { name: "F2 funding z>=2.5 fade, 2R", family: "F", gen: x => fundingFade(x, "z", 2.5, 2) },
+  { name: "F3 funding |rate|>=0.03% fade, 2R", family: "F", gen: x => fundingFade(x, "abs", 0.0003, 2) },
+  { name: "O1 OI crowding ret3% oi8%, 2R", family: "O", gen: x => oiCrowding(x, 0.03, 0.08, 2) },
+  { name: "O2 OI crowding ret5% oi12%, 2R", family: "O", gen: x => oiCrowding(x, 0.05, 0.12, 2) },
+  { name: "L1 flush fade 2.5ATR oi-2%, 1.5R", family: "L", gen: x => flushFade(x, 2.5, 0.02, 1.5) },
+  { name: "L2 flush fade 2.5ATR oi-2%, 2R", family: "L", gen: x => flushFade(x, 2.5, 0.02, 2) },
+  { name: "L3 flush fade 3.5ATR oi-3%, 1.5R", family: "L", gen: x => flushFade(x, 3.5, 0.03, 1.5) },
 ];
 
 // ---------- simulation ----------
-type DataMap = Map<string, { m15: C[]; h1: Series; h4: Series; d1: Series }>;
+type DataMap = Map<string, { m15: C[]; h1: Series; h4: Series; d1: Series; dv?: Deriv }>;
 let DATA: DataMap | null = null;
 type Trade = { sym: string; side: Side; signalAt: number; status: string; r: number; feeR: number; closedAt: number };
 
@@ -275,7 +385,14 @@ function simulate(v: Variant, data: DataMap, from: number, to: number) {
       const risk = Math.abs(a.entry - a.stop);
       const entryFee = (a.limit ? MAKER : TAKER) * a.entry;
       const exitFee = r.status === "WIN" ? MAKER * a.tp : (TAKER + (r.status === "LOSS" ? SLIP : 0)) * (r.exitPrice ?? a.stop);
-      trades.push({ sym: a.sym, side: a.side, signalAt: a.signalAt, status: r.status, r: r.resultR ?? 0, feeR: (entryFee + exitFee) / risk, closedAt: r.closedAt ?? t });
+      // Funding for every settlement while open: longs pay positive rates, shorts receive them.
+      let fundingCost = 0;
+      const dv = data.get(a.sym)!.dv;
+      if (dv && r.filledAt !== null) {
+        const closedAt = r.closedAt ?? t;
+        for (let q = idxAt(dv.ft, r.filledAt) + 1; q < dv.ft.length && dv.ft[q] <= closedAt; q++) fundingCost += (a.side === "LONG" ? 1 : -1) * dv.fr[q] * a.entry;
+      }
+      trades.push({ sym: a.sym, side: a.side, signalAt: a.signalAt, status: r.status, r: r.resultR ?? 0, feeR: (entryFee + exitFee + fundingCost) / risk, closedAt: r.closedAt ?? t });
     }
     active = next;
     const busy = new Set(active.map(a => a.sym));
@@ -285,7 +402,7 @@ function simulate(v: Variant, data: DataMap, from: number, to: number) {
       const d = data.get(sym)!;
       const i1 = lastClosed(d.h1, t); if (i1 < 210 || d.h1.closeAt[i1] !== t) continue;
       if (v.daily && t % DAY !== 0) continue;
-      const ctx: Ctx = { sym, t, m15: d.m15, h1: d.h1, h4: d.h4, d1: d.d1, i1, i4: lastClosed(d.h4, t), id: lastClosed(d.d1, t) };
+      const ctx: Ctx = { sym, t, m15: d.m15, h1: d.h1, h4: d.h4, d1: d.d1, i1, i4: lastClosed(d.h4, t), id: lastClosed(d.d1, t), dv: d.dv };
       const c = v.gen(ctx);
       if (!c || !(Math.abs(c.entry - c.stop) > 0) || sideCount(c.side) >= 2) continue;
       active.push({ ...c, sym, signalAt: t });
@@ -313,7 +430,14 @@ function load() {
   let end = Infinity;
   for (const sym of SCAN_SYMBOLS) {
     const m15 = JSON.parse(readFileSync(`${DIR}/${sym}.json`, "utf8")) as C[];
-    data.set(sym, { m15, h1: series(aggregate(m15, H), H), h4: series(aggregate(m15, 4 * H), 4 * H), d1: series(aggregate(m15, DAY), DAY) });
+    let dv: Deriv | undefined;
+    if (existsSync(`${DIR}/${sym}-funding.json`) && existsSync(`${DIR}/${sym}-oi.json`)) {
+      const f = JSON.parse(readFileSync(`${DIR}/${sym}-funding.json`, "utf8")) as [number, number][];
+      const o = JSON.parse(readFileSync(`${DIR}/${sym}-oi.json`, "utf8")) as [number, number][];
+      const fr = f.map(x => x[1]);
+      dv = { ft: f.map(x => x[0]), fr, fz: zScores(fr, 90), ot: o.map(x => x[0]), ov: o.map(x => x[1]) };
+    }
+    data.set(sym, { m15, h1: series(aggregate(m15, H), H), h4: series(aggregate(m15, 4 * H), 4 * H), d1: series(aggregate(m15, DAY), DAY), dv });
     end = Math.min(end, m15.at(-1)!.t);
   }
   return { data, end: Math.floor(end / H) * H - 3 * DAY }; // keep 3 days so late trades can resolve
@@ -326,16 +450,19 @@ async function main() {
   const [cmd, arg] = process.argv.slice(2);
   mkdirSync(DIR, { recursive: true });
   if (cmd === "fetch") { for (const s of SCAN_SYMBOLS) await fetchSymbol(s); return; }
+  if (cmd === "fetch-deriv") { for (const s of SCAN_SYMBOLS) await fetchDeriv(s); return; }
   const { data, end } = load();
   DATA = data;
   const split = { train: [end - 360 * DAY, end - 180 * DAY], validation: [end - 180 * DAY, end - 90 * DAY], holdout: [end - 90 * DAY, end] } as const;
   console.log(`data end ${new Date(end).toISOString()} | train ${new Date(split.train[0]).toISOString().slice(0, 10)}..${new Date(split.train[1]).toISOString().slice(0, 10)} | validation ..${new Date(split.validation[1]).toISOString().slice(0, 10)} | holdout ..${new Date(end).toISOString().slice(0, 10)}`);
 
   if (cmd === "run") {
-    for (const v of VARIANTS.filter(v => arg === "all" || v.family === arg)) {
+    for (const v of VARIANTS.filter(v => arg === "all" || arg.split(",").includes(v.family))) {
       const tr = stats(simulate(v, data, ...split.train));
       const va = stats(simulate(v, data, ...split.validation));
-      const pass = v.family === "D"
+      const pass = ["F", "O", "L"].includes(v.family)
+        ? tr.trades >= 60 && tr.avgNetR > 0 && tr.pf > 1.15 && va.trades >= 30 && va.avgNetR > 0
+        : v.family === "D"
         ? tr.trades >= 40 && tr.avgNetR > 0 && tr.pf > 1.2 && va.trades >= 25 && va.avgNetR > 0
         : tr.trades >= 100 && tr.avgNetR > 0 && tr.pf > 1.1 && va.avgNetR > 0;
       console.log(`RESULT|${v.name}|TRAIN ${fmt(tr)}|VALID ${fmt(va)}|${pass ? "PASS" : "fail"}`);
@@ -352,7 +479,7 @@ async function main() {
     for (const [k, xs] of byMonth) console.log(`  ${k} ${fmt(stats(xs))}`);
     return;
   }
-  throw new Error("usage: fetch | run <A|B|C|all> | holdout <variant prefix>");
+  throw new Error("usage: fetch | fetch-deriv | run <A|B|C|D|F|O|L|all> | holdout <variant prefix>");
 }
 
 main().catch(e => { console.error(e); process.exit(1); });
