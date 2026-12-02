@@ -145,3 +145,35 @@ indicator variations would be data mining. The research avenues still worth a
 pre-registered test are different **information**, not different indicators:
 funding-rate extremes, open-interest changes and liquidation cascades on Bybit,
 plus forward (shadow) testing of the daily trend rule D2.
+
+### Round 4: positioning data (funding, open interest, liquidation flushes)
+
+Same 1h harness, splits and costs as round 1, **plus funding**: every settlement
+a position is held through is charged (longs pay positive rates) or credited.
+Data: Bybit funding history (8h) and hourly open interest for all 12 symbols.
+Bybit publishes no liquidation history, so "flush" = a 1h candle ≥ 2.5 ATR
+while open interest falls ≥ 2% (the usual research proxy). Pass rule, fixed
+before running: train ≥ 60 trades, avg net R > 0, PF > 1.15; validation ≥ 30
+trades, avg net R > 0.
+
+| Rule | Train n | Train avg net R | Train PF | Valid n | Valid avg net R | Valid PF |
+|---|---|---|---|---|---|---|
+| F1 funding z ≥ 2 fade after 1h EMA20 cross, 2R | 80 | +0.027 | 1.05 | 46 | +0.061 | 1.13 |
+| F2 funding z ≥ 2.5 fade, 2R | 33 | -0.020 | 0.96 | 20 | +0.207 | 1.52 |
+| F3 funding ≥ 0.03%/8h fade, 2R | 13 | -0.256 | 0.64 | 1 | — | — |
+| O1 price +3% & OI +8% in 24h, fade breakdown, 2R | 45 | +0.045 | 1.09 | 16 | -0.223 | 0.64 |
+| O2 price +5% & OI +12%, 2R | 8 | +0.875 | 4.39 | 3 | -1.029 | 0.00 |
+| L1 flush fade 2.5 ATR & OI -2%, 1.5R | 77 | -0.439 | 0.49 | 33 | -0.233 | 0.68 |
+| L2 … 2R | 77 | -0.323 | 0.63 | 32 | -0.212 | 0.74 |
+| L3 flush 3.5 ATR & OI -3%, 1.5R | 17 | -0.560 | 0.36 | 8 | -0.757 | 0.19 |
+
+**No rule passed.** The only lead is **F1 (fading extreme funding)**: it is the
+first rule in four rounds that is positive after fees and funding in *both*
+train and validation with a usable sample (126 trades). But the edge is small
+(+0.03 to +0.06R per trade, PF 1.05–1.13) and statistically indistinguishable
+from zero (t ≈ 0.4). Flush-fading loses heavily: stops sit close to a volatile
+extreme, so fees alone cost ~0.2R per trade.
+
+Running total: 45 rules over 4 rounds, none passed. The holdout is still unused.
+Next honest step: forward-test F1 and D2 in shadow mode (recorded, not shown to
+customers) until each has ≥ 50 live closed signals.
