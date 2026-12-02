@@ -1,7 +1,7 @@
 /**
  * Signal-rule research with a train / validation / holdout split.
  *   ./scripts/research-signals.sh fetch          # download 360d of 15m candles (cached)
- *   ./scripts/research-signals.sh run <family>   # family: A | B | C | all
+ *   ./scripts/research-signals.sh run <family>   # family: A | B | C | D | all
  *   ./scripts/research-signals.sh holdout <name> # evaluate ONE pre-chosen variant on the holdout
  *
  * Splits (by signal time, days before the data end):
@@ -105,7 +105,11 @@ function lastClosed(s: Series, t: number) {
 type Side = "LONG" | "SHORT";
 type Cand = { side: Side; entry: number; stop: number; tp: number; limit: boolean };
 type Ctx = { sym: string; t: number; m15: C[]; h1: Series; h4: Series; d1: Series; i1: number; i4: number; id: number };
-type Variant = { name: string; family: "A" | "B" | "C"; gen: (x: Ctx) => Cand | null };
+type Variant = {
+  name: string; family: "A" | "B" | "C" | "D"; gen: (x: Ctx) => Cand | null;
+  /** Daily variants decide only at the daily close and hold up to 20 days. */
+  daily?: boolean;
+};
 
 const dailyTrend = (x: Ctx): Side | null => {
   if (x.id < 60) return null;
@@ -188,6 +192,33 @@ function pullback(x: Ctx, level: number, tpR: number): Cand | null {
   return null;
 }
 
+// Family D (round 2): daily trend following, wide stops so fees are ~0.02R.
+function btcTrend(x: Ctx, data: DataMap): Side | null {
+  const b = data.get("BTCUSDT"); if (!b) return null;
+  const i = lastClosed(b.d1, x.t); if (i < 60) return null;
+  const c = b.d1.c[i].c, e = b.d1.ema50[i];
+  return c > e ? "LONG" : c < e ? "SHORT" : null;
+}
+function dailyBreakout(x: Ctx, data: DataMap | null, look: number, tpR: number): Cand | null {
+  if (x.id < Math.max(look + 2, 60)) return null;
+  const prior = x.d1.c.slice(x.id - look, x.id); // channel excludes today's bar
+  const hh = Math.max(...prior.map(k => k.h)), ll = Math.min(...prior.map(k => k.l));
+  const k = x.d1.c[x.id], a = x.d1.atr[x.id], close = k.c;
+  const regime = data ? btcTrend(x, data) : null;
+  if (close > hh && close > x.d1.ema200[x.id] && (!data || regime === "LONG"))
+    return { side: "LONG", entry: close, stop: close - 2 * a, tp: close + tpR * 2 * a, limit: false };
+  if (close < ll && close < x.d1.ema200[x.id] && (!data || regime === "SHORT"))
+    return { side: "SHORT", entry: close, stop: close + 2 * a, tp: close - tpR * 2 * a, limit: false };
+  return null;
+}
+function dailyCross(x: Ctx, tpR: number): Cand | null {
+  if (x.id < 210) return null;
+  const f = x.d1.ema20, sl = x.d1.ema50, i = x.id, close = x.d1.c[i].c, a = x.d1.atr[i];
+  if (f[i - 1] <= sl[i - 1] && f[i] > sl[i] && close > x.d1.ema200[i]) return { side: "LONG", entry: close, stop: close - 2 * a, tp: close + tpR * 2 * a, limit: false };
+  if (f[i - 1] >= sl[i - 1] && f[i] < sl[i] && close < x.d1.ema200[i]) return { side: "SHORT", entry: close, stop: close + 2 * a, tp: close - tpR * 2 * a, limit: false };
+  return null;
+}
+
 const lim = (g: (x: Ctx) => Cand | null) => (x: Ctx) => { const c = g(x); return c ? withLimit(c, 0.25, x.h1.atr[x.i1]) : null; };
 
 export const VARIANTS: Variant[] = [
@@ -206,22 +237,33 @@ export const VARIANTS: Variant[] = [
   { name: "C3 pullback rsi40, 2R", family: "C", gen: x => pullback(x, 40, 2) },
   { name: "C4 pullback rsi30, 2R", family: "C", gen: x => pullback(x, 30, 2) },
   { name: "C5 C1 + limit entry", family: "C", gen: lim(x => pullback(x, 35, 2)) },
+  // Round 2, registered after round 1 failed. Pass rule for D: train >= 40 trades,
+  // avg net R > 0 and PF > 1.2; validation >= 25 trades and avg net R > 0.
+  { name: "D1 daily donchian20 + BTC regime, 3R", family: "D", daily: true, gen: x => dailyBreakout(x, DATA, 20, 3) },
+  { name: "D2 daily donchian20 + BTC regime, 2R", family: "D", daily: true, gen: x => dailyBreakout(x, DATA, 20, 2) },
+  { name: "D3 daily donchian20, no regime, 3R", family: "D", daily: true, gen: x => dailyBreakout(x, null, 20, 3) },
+  { name: "D4 daily ema20/50 cross + ema200, 3R", family: "D", daily: true, gen: x => dailyCross(x, 3) },
 ];
 
 // ---------- simulation ----------
+type DataMap = Map<string, { m15: C[]; h1: Series; h4: Series; d1: Series }>;
+let DATA: DataMap | null = null;
 type Trade = { sym: string; side: Side; signalAt: number; status: string; r: number; feeR: number; closedAt: number };
 
-function simulate(v: Variant, data: Map<string, { m15: C[]; h1: Series; h4: Series; d1: Series }>, from: number, to: number) {
+function simulate(v: Variant, data: DataMap, from: number, to: number) {
   const trades: Trade[] = [];
   type Open = Cand & { sym: string; signalAt: number };
   let active: Open[] = [];
   const syms = [...data.keys()];
-  const life = { candleMs: M15, barMs: H, entryWindowBars: 3, maxHoldBars: 48 };
+  const life = v.daily
+    ? { candleMs: M15, barMs: DAY, entryWindowBars: 1, maxHoldBars: 20 }
+    : { candleMs: M15, barMs: H, entryWindowBars: 3, maxHoldBars: 48 };
+  const span = Math.ceil((life.entryWindowBars + life.maxHoldBars + 2) * life.barMs / M15);
   const settle = (a: Open, now: number) => {
     const d = data.get(a.sym)!;
     let lo = 0, hi = d.m15.length;
     while (lo < hi) { const m = (lo + hi) >> 1; if (d.m15[m].t < a.signalAt) lo = m + 1; else hi = m; }
-    const slice = d.m15.slice(lo, lo + (life.entryWindowBars + life.maxHoldBars + 2) * 4).map(k => ({ openTime: k.t, high: k.h, low: k.l, close: k.c }));
+    const slice = d.m15.slice(lo, lo + span).map(k => ({ openTime: k.t, high: k.h, low: k.l, close: k.c }));
     return resolveSignal({ side: a.side, entry: a.entry, stop: a.stop, takeProfit: a.tp, signalAt: a.signalAt }, slice, now, life);
   };
   for (let t = Math.ceil(from / H) * H; t < to; t += H) {
@@ -242,6 +284,7 @@ function simulate(v: Variant, data: Map<string, { m15: C[]; h1: Series; h4: Seri
       if (busy.has(sym)) continue;
       const d = data.get(sym)!;
       const i1 = lastClosed(d.h1, t); if (i1 < 210 || d.h1.closeAt[i1] !== t) continue;
+      if (v.daily && t % DAY !== 0) continue;
       const ctx: Ctx = { sym, t, m15: d.m15, h1: d.h1, h4: d.h4, d1: d.d1, i1, i4: lastClosed(d.h4, t), id: lastClosed(d.d1, t) };
       const c = v.gen(ctx);
       if (!c || !(Math.abs(c.entry - c.stop) > 0) || sideCount(c.side) >= 2) continue;
@@ -284,6 +327,7 @@ async function main() {
   mkdirSync(DIR, { recursive: true });
   if (cmd === "fetch") { for (const s of SCAN_SYMBOLS) await fetchSymbol(s); return; }
   const { data, end } = load();
+  DATA = data;
   const split = { train: [end - 360 * DAY, end - 180 * DAY], validation: [end - 180 * DAY, end - 90 * DAY], holdout: [end - 90 * DAY, end] } as const;
   console.log(`data end ${new Date(end).toISOString()} | train ${new Date(split.train[0]).toISOString().slice(0, 10)}..${new Date(split.train[1]).toISOString().slice(0, 10)} | validation ..${new Date(split.validation[1]).toISOString().slice(0, 10)} | holdout ..${new Date(end).toISOString().slice(0, 10)}`);
 
@@ -291,7 +335,9 @@ async function main() {
     for (const v of VARIANTS.filter(v => arg === "all" || v.family === arg)) {
       const tr = stats(simulate(v, data, ...split.train));
       const va = stats(simulate(v, data, ...split.validation));
-      const pass = tr.trades >= 100 && tr.avgNetR > 0 && tr.pf > 1.1 && va.avgNetR > 0;
+      const pass = v.family === "D"
+        ? tr.trades >= 40 && tr.avgNetR > 0 && tr.pf > 1.2 && va.trades >= 25 && va.avgNetR > 0
+        : tr.trades >= 100 && tr.avgNetR > 0 && tr.pf > 1.1 && va.avgNetR > 0;
       console.log(`RESULT|${v.name}|TRAIN ${fmt(tr)}|VALID ${fmt(va)}|${pass ? "PASS" : "fail"}`);
     }
     return;
