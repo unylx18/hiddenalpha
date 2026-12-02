@@ -58,3 +58,56 @@ Implications for the product:
   the same months): limit entries to pay maker instead of taker fees, a minimum
   stop distance so fees are a smaller share of R, and trading only in the
   direction of the daily trend.
+
+## Rule research, 1 year (2 Dec 2026)
+
+Harness: `scripts/research-signals.sh` (12 symbols, 15m Bybit candles
+2025-11-12 → 2026-12-02). Splits by signal time: **train** 4 Dec 2025 – 2 Jun 2026,
+**validation** 2 Jun – 31 Aug 2026, **holdout** 31 Aug – 29 Nov 2026 (not opened).
+Fees: taker 0.055%, maker 0.02%, +0.02% slippage on stops; same-candle stop/target
+counts as a loss. Pass rule was fixed before running (see the script header).
+
+### Round 1 (15 variants, 1h signals)
+
+| Variant | Train n | Train avg net R | Train PF | Valid n | Valid avg net R |
+|---|---|---|---|---|---|
+| A0 live engine (baseline) | 610 | -0.063 | 0.90 | 392 | -0.136 |
+| A1 stop ≥ 1.25 ATR | 539 | -0.054 | 0.91 | 350 | -0.069 |
+| A2 + daily trend | 389 | -0.053 | 0.92 | 310 | -0.181 |
+| A3 daily trend + stop 1.25 | 342 | -0.035 | 0.94 | 266 | -0.113 |
+| A4 A3 + limit entry | 291 | -0.071 | 0.89 | 225 | -0.066 |
+| B1 4h Donchian20, 1.5 ATR, 2R | 114 | -0.218 | 0.65 | 88 | +0.052 |
+| B2 … 3R | 105 | -0.176 | 0.72 | 73 | +0.151 |
+| B3 … 2 ATR, 2R | 99 | -0.145 | 0.72 | 72 | +0.181 |
+| B4 Donchian55 | 84 | -0.262 | 0.61 | 67 | +0.053 |
+| B5 B1 + limit | 109 | -0.214 | 0.67 | 73 | -0.011 |
+| C1 RSI35 pullback, 2R | 167 | +0.075 | 1.12 | 149 | -0.106 |
+| C2 … 1.5R | 181 | +0.064 | 1.11 | 158 | -0.015 |
+| C3 RSI40 | 244 | -0.035 | 0.95 | 204 | -0.208 |
+| C4 RSI30 | 119 | +0.130 | 1.21 | 89 | -0.091 |
+| C5 C1 + limit | 142 | +0.084 | 1.13 | 117 | -0.049 |
+
+**No variant passed.** The live engine loses after fees across the whole year
+(≈ -0.06 to -0.14R per trade). Breakouts lost in the first half and won in the
+second; pullbacks did the opposite: regime-dependent, not an edge.
+
+### Round 2 (daily trend following, registered after round 1)
+
+| Variant | Train n | Train avg net R | Valid n | Valid avg net R |
+|---|---|---|---|---|
+| D1 daily Donchian20 + BTC regime, 3R | 11 | +0.047 | 7 | -0.216 |
+| D2 … 2R | 12 | +0.140 | 10 | +0.261 |
+| D3 no regime, 3R | 12 | -0.138 | 9 | +0.051 |
+| D4 EMA20/50 cross | 0 | — | 1 | — |
+
+Fees fall to ~0.01R per trade, but with a 2-per-side cap and 20-day holds there
+are only ~10 trades per half year: **too few to conclude anything**. D2 is
+positive in both windows on 22 trades, which is well within luck.
+
+### Decision
+
+- No rule earned a place in the live engine; the holdout stays unopened for a
+  future finalist.
+- The only clean test left is **forward testing**: run D2 (and the live engine)
+  in shadow mode, recorded but not shown to customers, until ≥ 50 closed signals.
+- Until a rule passes, present signals as experimental setups, not as an edge.
