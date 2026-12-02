@@ -26,7 +26,7 @@ import { buildSignalPlan, DEFAULT_PLAN_OPTIONS } from "@/lib/trading/v2/signal-p
 import { resolveSignal } from "@/lib/trading/v2/signal-lifecycle";
 import { SCAN_SYMBOLS } from "@/lib/trading/v2/signal-scanner";
 
-const DIR = "/tmp/ha-research";
+const DIR = process.env.HA_RESEARCH_DIR ?? "/tmp/ha-research";
 const DAY = 86_400_000, H = 3_600_000, M15 = 900_000;
 const TAKER = 0.00055, MAKER = 0.0002, SLIP = 0.0002;
 const HISTORY_DAYS = 380; // 360 days of signals + warm-up
