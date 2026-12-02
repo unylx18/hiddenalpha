@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { ArrowRight, CircleAlert, CircleCheck } from "lucide-react";
 import { getAccount } from "@/lib/auth/account";
 import { createClient } from "@/lib/supabase/server";
-import { PLANS, formatIdr } from "@/lib/billing/plans";
+import { PLANS, formatIdr, tierLabel } from "@/lib/billing/plans";
+import RedeemCode from "@/components/account/redeem-code";
 import { AuthShell } from "@/components/auth/auth-shell";
 import CheckoutButton from "@/components/account/checkout-button";
 
@@ -35,16 +36,18 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Paket saat ini</div>
         <div className="mt-1 text-[20px] font-bold">
-          {a.tier === "trial" ? "Trial gratis" : a.tier === "none" ? "Tidak ada paket aktif" : PLANS[a.tier].name}
+          {tierLabel(a.tier)}
         </div>
         <div className="mt-1 text-[13px] text-[var(--ha-muted)]">
-          {a.hasAccess ? <>{a.tier === "trial" ? "Berakhir" : "Aktif sampai"} {fmtDate(a.endsAt)} · {a.daysLeft} hari tersisa</> : <>Berakhir {fmtDate(a.endsAt)}</>}
+          {a.tier === "lifetime" ? <>Akses permanen, tidak perlu bayar lagi</> : a.hasAccess ? <>{a.tier === "trial" ? "Berakhir" : "Aktif sampai"} {fmtDate(a.endsAt)} · {a.daysLeft} hari tersisa</> : <>Berakhir {fmtDate(a.endsAt)}</>}
         </div>
       </div>
       <div className="flex flex-wrap gap-2"><Link href="/account" className="ha-btn-ghost">Akun</Link>{a.hasAccess && <Link href="/terminal" className="ha-btn-ghost">Buka terminal <ArrowRight size={15}/></Link>}</div>
     </section>
 
-    <section className="grid gap-4 md:grid-cols-2">
+    <div className="mb-5"><RedeemCode/></div>
+
+    {a.tier !== "lifetime" && <section className="grid gap-4 md:grid-cols-2">
       {(["monthly", "yearly"] as const).map(id => {
         const p = PLANS[id];
         return <div key={id} className={"ha-panel relative p-5 " + (id === "yearly" ? "border-[var(--ha-line-strong)] shadow-[0_0_0_1px_rgba(34,200,245,.25)]" : "")}>
@@ -56,8 +59,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <p className="mt-3 text-[11px] leading-5 text-[var(--ha-faint)]">Bayar dengan QRIS, virtual account bank, e-wallet atau kartu lewat Xendit. Bayar lebih awal menambah masa aktif di atas sisa yang ada.</p>
         </div>;
       })}
-    </section>
-    {!paymentsLive && <p className="mt-4 text-center text-[12px] text-[var(--ha-warn)]">Pembayaran online sedang disiapkan. Selama itu trial kamu tetap punya akses penuh.</p>}
+    </section>}
+    {a.tier !== "lifetime" && !paymentsLive && <p className="mt-4 text-center text-[12px] text-[var(--ha-warn)]">Pembayaran online sedang disiapkan. Selama itu trial kamu tetap punya akses penuh.</p>}
 
     {payments && payments.length > 0 && <section className="ha-panel mt-5 overflow-hidden">
       <h2 className="border-b border-[var(--ha-line)] px-5 py-3 text-[13px] font-bold">Riwayat pembayaran</h2>

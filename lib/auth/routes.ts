@@ -3,7 +3,7 @@
 /** App pages that need a signed-in user with an active trial or plan. */
 export const APP_PATHS = ["/terminal", "/scanner", "/signals", "/risk", "/journal", "/portfolio"] as const;
 /** Pages that need a signed-in user but stay reachable without a plan. */
-export const ACCOUNT_PATHS = ["/onboarding", "/billing", "/account", "/reset-password"] as const;
+export const ACCOUNT_PATHS = ["/onboarding", "/billing", "/account", "/reset-password", "/admin"] as const;
 /** Pages a signed-in user should skip. */
 export const GUEST_ONLY_PATHS = ["/", "/login", "/signup"] as const;
 

@@ -31,6 +31,17 @@ Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live i
   No auto-renewal: the user pays a Xendit invoice per period; paying early stacks time.
 - Schema: `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
 
+## Premium codes (owner)
+
+Codes like `HA-7KQ2-M9XP-4TRW` give Pro for 1 month, 1 year or permanently.
+Users redeem them on `/billing` or `/account`.
+
+- Make yourself admin once (Supabase → SQL Editor):
+  `insert into ha_private.admin_emails (email) values ('you@example.com');`
+- Then create and track codes at `/admin`, or straight from the SQL editor:
+  `select * from ha_create_promo_codes('lifetime', 5, 1, null, 'giveaway');`
+  (kind: `monthly` | `yearly` | `lifetime`; count; max uses per code; expiry in days or null; note)
+
 ## Signals
 
 A Supabase Edge Function (`signals-scan`) runs every 5 minutes via `pg_cron`

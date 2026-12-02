@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import {Mark} from "./brand";
 import {useAccount} from "@/components/account/account-context";
-import {PLANS} from "@/lib/billing/plans";
+import {tierLabel} from "@/lib/billing/plans";
 
 const workspaceLinks=[
   {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
@@ -50,7 +50,7 @@ function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   const account=useAccount();
   if(!account)return null;
   const a=account.access;
-  const label=a.tier==="trial"?"Trial gratis":a.tier==="none"?"Tidak ada paket":PLANS[a.tier].name;
+  const label=tierLabel(a.tier);
   const urgent=a.tier==="trial"&&(a.daysLeft??0)<=2;
   return <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a1e2d] p-3">
     <div className="truncate text-[11px] font-semibold text-[#e9f7ff]" title={account.email}>{account.displayName||account.email}</div>

@@ -29,16 +29,26 @@ export function formatIdr(amount: number): string {
 }
 
 export type SubscriptionRow = {
-  plan: "trial" | PlanId;
+  plan: "trial" | PlanId | "lifetime";
   status: "trialing" | "active" | "expired" | "canceled";
   trial_ends_at: string | null;
   current_period_end: string | null;
 };
 
+/** "lifetime" comes only from a premium code (never sold through checkout). */
+export type Tier = "trial" | PlanId | "lifetime" | "none";
+
+export function tierLabel(tier: Tier): string {
+  if (tier === "trial") return "Trial gratis";
+  if (tier === "lifetime") return "Pro Permanen";
+  if (tier === "none") return "Tidak ada paket aktif";
+  return PLANS[tier].name;
+}
+
 export type AccessState = {
   hasAccess: boolean;
   /** "trial" while trialing, the paid plan while active, "none" otherwise. */
-  tier: "trial" | PlanId | "none";
+  tier: Tier;
   /** When access ends (trial end or paid period end), ISO string. */
   endsAt: string | null;
   daysLeft: number | null;
@@ -51,6 +61,7 @@ export function accessFromSubscription(sub: SubscriptionRow | null, now = Date.n
   const paidEnd = sub.current_period_end ? Date.parse(sub.current_period_end) : NaN;
   const days = (end: number) => Math.max(0, Math.ceil((end - now) / 86_400_000));
   if (sub.status === "active" && paidEnd > now && sub.plan !== "trial") {
+    if (sub.plan === "lifetime") return { hasAccess: true, tier: "lifetime", endsAt: null, daysLeft: null };
     return { hasAccess: true, tier: sub.plan, endsAt: sub.current_period_end, daysLeft: days(paidEnd) };
   }
   if (sub.status === "trialing" && trialEnd > now) {

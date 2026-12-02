@@ -143,14 +143,15 @@ begin
     from public.subscriptions s where s.user_id = pay.user_id;
   insert into public.subscriptions (user_id, plan, status, current_period_end, updated_at)
     values (pay.user_id, pay.plan, 'active', coalesce(base, now()) + span, now())
-  on conflict (user_id) do update set plan = excluded.plan, status = 'active',
-    current_period_end = excluded.current_period_end, updated_at = now();
+  on conflict (user_id) do update set
+    plan = case when public.subscriptions.plan = 'lifetime' then 'lifetime' else excluded.plan end,
+    status = 'active', current_period_end = excluded.current_period_end, updated_at = now();
 
   select * into r from public.referrals where referred_id = pay.user_id and rewarded_at is null for update;
   if found then
     update public.subscriptions s set
       current_period_end = greatest(now(), coalesce(s.current_period_end, now()), coalesce(s.trial_ends_at, now())) + interval '30 days',
-      plan = case when s.plan = 'trial' then 'monthly' else s.plan end,
+      plan = case when s.plan in ('trial', 'lifetime') then (case when s.plan = 'trial' then 'monthly' else 'lifetime' end) else s.plan end,
       status = 'active', updated_at = now()
     where s.user_id = r.referrer_id;
     update public.referrals set rewarded_at = now() where referred_id = r.referred_id;
@@ -273,3 +274,131 @@ language sql stable security definer set search_path = '' as $$
   limit least(greatest(coalesce(p_limit, 200), 1), 500);
 $$;
 grant execute on function public.ha_public_closed_signals(integer) to anon, authenticated;
+
+
+-- 7. Premium codes (bulanan / tahunan / permanen) the owner can generate.
+alter table public.subscriptions drop constraint subscriptions_plan_check;
+alter table public.subscriptions add constraint subscriptions_plan_check
+  check (plan in ('trial', 'monthly', 'yearly', 'lifetime'));
+
+-- Admins are listed by verified email; add one in the SQL editor with
+--   insert into ha_private.admin_emails (email) values ('you@example.com');
+create table if not exists ha_private.admin_emails (email text primary key check (email = lower(email)));
+
+create table if not exists ha_private.promo_codes (
+  code text primary key,
+  kind text not null check (kind in ('monthly', 'yearly', 'lifetime')),
+  max_uses integer not null default 1 check (max_uses > 0),
+  uses integer not null default 0,
+  expires_at timestamptz,
+  note text,
+  created_by uuid references auth.users(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create table if not exists ha_private.promo_redemptions (
+  code text not null references ha_private.promo_codes(code) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  redeemed_at timestamptz not null default now(),
+  primary key (code, user_id)
+);
+
+create or replace function public.ha_is_admin()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (
+    select 1 from auth.users u join ha_private.admin_emails a on a.email = lower(u.email)
+    where u.id = auth.uid() and u.email_confirmed_at is not null);
+$$;
+revoke execute on function public.ha_is_admin() from public, anon;
+grant execute on function public.ha_is_admin() to authenticated;
+
+-- Admin only: returns the new codes, e.g. HA-7KQ2-M9XP-4TRW.
+create or replace function public.ha_create_promo_codes(p_kind text, p_count integer default 1,
+  p_max_uses integer default 1, p_expires_days integer default null, p_note text default null)
+returns table (code text, kind text, max_uses integer, expires_at timestamptz)
+language plpgsql security definer set search_path = '' as $$
+declare
+  i integer;
+  c text;
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  raw bytea;
+begin
+  if not public.ha_is_admin() and auth.uid() is not null then raise exception 'admin only'; end if;
+  if p_kind not in ('monthly', 'yearly', 'lifetime') then raise exception 'kind must be monthly, yearly or lifetime'; end if;
+  if p_count < 1 or p_count > 200 then raise exception 'count must be 1-200'; end if;
+  for i in 1..p_count loop
+    loop
+      raw := extensions.gen_random_bytes(12);
+      c := 'HA-';
+      for j in 0..11 loop
+        c := c || substr(alphabet, (get_byte(raw, j) % 32) + 1, 1);
+        if j in (3, 7) then c := c || '-'; end if;
+      end loop;
+      exit when not exists (select 1 from ha_private.promo_codes p where p.code = c);
+    end loop;
+    insert into ha_private.promo_codes (code, kind, max_uses, expires_at, note, created_by)
+    values (c, p_kind, greatest(p_max_uses, 1),
+            case when p_expires_days is null then null else now() + make_interval(days => p_expires_days) end,
+            nullif(left(p_note, 200), ''), auth.uid());
+    code := c; kind := p_kind; max_uses := greatest(p_max_uses, 1);
+    expires_at := case when p_expires_days is null then null else now() + make_interval(days => p_expires_days) end;
+    return next;
+  end loop;
+end;
+$$;
+-- auth.uid() is null only for the SQL editor / service role, which are trusted.
+revoke execute on function public.ha_create_promo_codes(text, integer, integer, integer, text) from public, anon;
+grant execute on function public.ha_create_promo_codes(text, integer, integer, integer, text) to authenticated, service_role;
+
+create or replace function public.ha_list_promo_codes()
+returns table (code text, kind text, max_uses integer, uses integer, expires_at timestamptz, note text, created_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not public.ha_is_admin() then raise exception 'admin only'; end if;
+  return query select p.code, p.kind, p.max_uses, p.uses, p.expires_at, p.note, p.created_at
+    from ha_private.promo_codes p order by p.created_at desc limit 300;
+end;
+$$;
+revoke execute on function public.ha_list_promo_codes() from public, anon;
+grant execute on function public.ha_list_promo_codes() to authenticated;
+
+-- Any signed-in user. Monthly/yearly codes stack on top of remaining time;
+-- lifetime gives permanent access.
+create or replace function public.ha_redeem_code(p_code text)
+returns text language plpgsql security definer set search_path = '' as $$
+declare
+  me uuid := auth.uid();
+  pc ha_private.promo_codes%rowtype;
+  base timestamptz;
+  normalized text := upper(regexp_replace(coalesce(p_code, ''), '[^A-Za-z0-9]', '', 'g'));
+begin
+  if me is null then return 'not_signed_in'; end if;
+  if length(normalized) <> 14 or left(normalized, 2) <> 'HA' then return 'invalid'; end if;
+  normalized := 'HA-' || substr(normalized, 3, 4) || '-' || substr(normalized, 7, 4) || '-' || substr(normalized, 11, 4);
+  select * into pc from ha_private.promo_codes where code = normalized for update;
+  if not found then return 'invalid'; end if;
+  if pc.expires_at is not null and pc.expires_at < now() then return 'expired'; end if;
+  if pc.uses >= pc.max_uses then return 'used_up'; end if;
+  if exists (select 1 from ha_private.promo_redemptions where code = pc.code and user_id = me) then return 'already_redeemed'; end if;
+
+  insert into ha_private.promo_redemptions (code, user_id) values (pc.code, me);
+  update ha_private.promo_codes set uses = uses + 1 where code = pc.code;
+
+  if pc.kind = 'lifetime' then
+    insert into public.subscriptions (user_id, plan, status, current_period_end, updated_at)
+    values (me, 'lifetime', 'active', now() + interval '100 years', now())
+    on conflict (user_id) do update set plan = 'lifetime', status = 'active',
+      current_period_end = now() + interval '100 years', updated_at = now();
+  else
+    select greatest(now(), coalesce(s.current_period_end, now()), coalesce(s.trial_ends_at, now())) into base
+      from public.subscriptions s where s.user_id = me;
+    insert into public.subscriptions (user_id, plan, status, current_period_end, updated_at)
+    values (me, pc.kind, 'active', coalesce(base, now()) + case pc.kind when 'yearly' then interval '1 year' else interval '1 month' end, now())
+    on conflict (user_id) do update set
+      plan = case when public.subscriptions.plan = 'lifetime' then 'lifetime' else excluded.plan end,
+      status = 'active', current_period_end = excluded.current_period_end, updated_at = now();
+  end if;
+  return 'redeemed_' || pc.kind;
+end;
+$$;
+revoke execute on function public.ha_redeem_code(text) from public, anon;
+grant execute on function public.ha_redeem_code(text) to authenticated;

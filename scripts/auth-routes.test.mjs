@@ -5,7 +5,7 @@ import { isAccountPath, isAppPath, isGuestOnlyPath, isPaidApi, isProtectedApi, s
 test("app pages need a plan; account pages only a login", () => {
   for (const p of ["/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/signals/x"]) assert.equal(isAppPath(p), true, p);
   for (const p of ["/", "/login", "/terms", "/billing", "/terminally", "/signalsx"]) assert.equal(isAppPath(p), false, p);
-  for (const p of ["/onboarding", "/billing", "/reset-password"]) assert.equal(isAccountPath(p), true, p);
+  for (const p of ["/onboarding", "/billing", "/reset-password", "/account", "/admin"]) assert.equal(isAccountPath(p), true, p);
   assert.equal(isGuestOnlyPath("/"), true);
   assert.equal(isGuestOnlyPath("/terms"), false);
 });

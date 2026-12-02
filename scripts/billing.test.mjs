@@ -66,3 +66,12 @@ test("invoice parsing keeps only what the webhook needs", () => {
   assert.equal(isPaidStatus("SETTLED"), true);
   assert.equal(isPaidStatus("EXPIRED"), false);
 });
+
+test("lifetime access never expires and is labelled permanent", async () => {
+  const { tierLabel } = await import("../lib/billing/plans.ts");
+  const life = accessFromSubscription({ plan: "lifetime", status: "active", trial_ends_at: null, current_period_end: iso(36500) }, NOW);
+  assert.deepEqual(life, { hasAccess: true, tier: "lifetime", endsAt: null, daysLeft: null });
+  assert.equal(tierLabel("lifetime"), "Pro Permanen");
+  assert.equal(tierLabel("monthly"), PLANS.monthly.name);
+  assert.equal(tierLabel("none"), "Tidak ada paket aktif");
+});
