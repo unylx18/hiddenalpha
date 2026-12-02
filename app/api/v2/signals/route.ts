@@ -16,12 +16,24 @@ export async function GET(request: Request) {
   const db = await createClient();
   const { data, error } = await db.from("ha_signals")
     .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until")
+    .eq("source", "live")
     .order("signal_at", { ascending: false })
     .limit(limit);
   if (error) {
     return Response.json({ success: false, error: "Signal feed unavailable." }, { status: 502 });
   }
   const items = (data as SignalRow[]).map(toFeedSignal);
+  // Follower counts for every listed signal, plus which ones this user follows.
+  const ids = items.map(s => s.id);
+  if (ids.length) {
+    const [{ data: counts }, { data: mine }] = await Promise.all([
+      db.rpc("ha_signal_follow_counts", { p_ids: ids }),
+      db.from("signal_follows").select("signal_id").in("signal_id", ids),
+    ]);
+    const byId = new Map(((counts ?? []) as { signal_id: string; followers: number }[]).map(c => [c.signal_id, Number(c.followers)]));
+    const own = new Set(((mine ?? []) as { signal_id: string }[]).map(m => m.signal_id));
+    for (const s of items) { s.followers = byId.get(s.id) ?? 0; s.following = own.has(s.id); }
+  }
   return Response.json({ success: true, items, stats: feedStats(items), fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } });
 }

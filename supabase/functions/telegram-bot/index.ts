@@ -78,7 +78,7 @@ export function formatNew(s: Signal) {
     `SL: <code>${px(s.stop)}</code>`,
     s.leverage ? `Leverage maks: ${s.leverage}x` : null,
     `Waktu: ${wib(s.signal_at)}`,
-    s.valid_until ? `⏳ <b>Berlaku sampai ${wibClock(s.valid_until)} WIB</b> (10 menit). Lewat dari itu, jangan entry.` : null,
+    s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
     "",
     "<i>Eksekusi sendiri di exchange-mu. Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
     `${APP_URL}/signals`,

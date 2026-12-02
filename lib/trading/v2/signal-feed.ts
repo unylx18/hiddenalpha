@@ -25,7 +25,7 @@ export type SignalRow = {
 };
 
 /** How long a published signal stays actionable (enforced in the database). */
-export const SIGNAL_VALID_MINUTES = 10;
+export const SIGNAL_VALID_MINUTES = 60;
 
 export type FeedSignal = {
   id: string;
@@ -48,6 +48,10 @@ export type FeedSignal = {
   source: "live" | "replay";
   /** Entry must be reached before this time, otherwise the signal expires. */
   validUntil: string | null;
+  /** Subscribers who marked that they are taking this trade. */
+  followers: number;
+  /** Whether the current user follows it. */
+  following: boolean;
 };
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
@@ -60,6 +64,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     signalAt: r.signal_at, filledAt: r.filled_at, closedAt: r.closed_at,
     exitPrice: num(r.exit_price), resultR: num(r.result_r), resultPct: num(r.result_pct),
     ambiguous: r.ambiguous, source: r.source, validUntil: r.valid_until ?? null,
+    followers: 0, following: false,
   };
 }
 

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ArrowLeft, CircleDot, RefreshCw } from "lucide-react";
+import { ArrowLeft, Check, CircleDot, Loader2, RefreshCw, UserPlus, Users } from "lucide-react";
+import { createClient } from "@/lib/supabase/client";
 import { minutesLeft, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { Mark } from "./brand";
 import { TerminalSidebar } from "./terminal-navigation";
@@ -29,17 +30,45 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
     const left = minutesLeft(s.validUntil, now);
     return <span className="inline-flex flex-col text-[var(--ha-warn)]">
       <span className="inline-flex items-center gap-1.5"><CircleDot size={12}/>Menunggu entry</span>
-      {s.validUntil && <span className="text-[11px] tabular-nums opacity-90">Berlaku s/d {wibTime(s.validUntil)} WIB{left !== null ? ` · ${left} mnt lagi` : ""}</span>}
+      {s.validUntil && <span className="text-[11px] tabular-nums opacity-90">Valid s/d {wibTime(s.validUntil)} WIB{left !== null ? ` · ${left} mnt lagi` : ""}</span>}
     </span>;
   }
-  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1.5 text-[var(--ha-cyan)]"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>Running</span>;
-  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Kedaluwarsa · entry tidak tercapai</span>;
+  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1.5 text-[var(--ha-cyan)]"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>On running</span>;
+  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak valid · entry tidak tersentuh</span>;
   const win = (s.resultR ?? 0) > 0;
   const label = s.status === "WIN" ? "TP hit" : s.status === "LOSS" ? "SL hit" : "Time exit";
   return <span className={win ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>
     <b>{label}</b> <span className="tabular-nums">{sign(pct)}%</span>
     <span className="block text-[11px] opacity-80 tabular-nums">{sign(roe)}% ROE · {sign(s.resultR ?? 0)}R{s.ambiguous ? " · same-candle" : ""}</span>
   </span>;
+}
+
+/** "Follow this signal": the user marks they are taking it (they still execute on their own exchange). */
+function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const active = s.status === "PENDING" || s.status === "OPEN";
+  async function toggle() {
+    setBusy(true);
+    const db = createClient();
+    const { data: { user } } = await db.auth.getUser();
+    if (user) {
+      if (s.following) await db.from("signal_follows").delete().eq("signal_id", s.id).eq("user_id", user.id);
+      else await db.from("signal_follows").insert({ signal_id: s.id, user_id: user.id });
+    }
+    setBusy(false);
+    onChange();
+  }
+  const count = <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ha-faint)]"><Users size={12}/>{s.followers} orang mengikuti</span>;
+  if (!active) return s.followers ? count : null;
+  return <div className="flex flex-col items-start gap-1">
+    <button type="button" onClick={toggle} disabled={busy} aria-pressed={s.following}
+      className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition disabled:opacity-50 " +
+        (s.following ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-ink)] hover:border-[var(--ha-cyan)]")}>
+      {busy ? <Loader2 size={12} className="animate-spin"/> : s.following ? <Check size={12}/> : <UserPlus size={12}/>}
+      {s.following ? "Diikuti" : "Follow signal"}
+    </button>
+    {count}
+  </div>;
 }
 
 export default function SignalFeedTable() {
@@ -59,7 +88,7 @@ export default function SignalFeedTable() {
           <Link href="/terminal" className="flex items-center gap-2 text-[12px] text-[var(--ha-muted)] hover:text-[var(--ha-ink)] lg:hidden"><ArrowLeft size={15}/><Mark/></Link>
           <div>
             <h1 className="text-[18px] font-bold tracking-tight">Signals</h1>
-            <p className="text-[11px] text-[var(--ha-faint)]">Published automatically from closed candles · tracked until TP, SL or expiry</p>
+            <p className="text-[11px] text-[var(--ha-faint)]">Sinyal otomatis dari candle tertutup · kamu eksekusi sendiri di exchange · dilacak sampai TP, SL atau tidak valid</p>
           </div>
           <div className="ml-auto flex items-center gap-2">
             <button type="button" onClick={feed.reload} title="Refresh" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
@@ -95,7 +124,7 @@ export default function SignalFeedTable() {
               <table className="w-full min-w-[980px] text-left text-[13px]">
                 <thead className="text-[11px] uppercase tracking-[.12em] text-[var(--ha-faint)]">
                   <tr className="border-b border-[var(--ha-line)]">
-                    {["Signal", "Pair", "Position", "Entry", "Take profit", "Stop loss", "Lev.", "Executed", "Status"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
+                    {["Signal", "Pair", "Position", "Entry", "Take profit", "Stop loss", "Lev.", "Executed", "Status", "Follow"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -109,6 +138,7 @@ export default function SignalFeedTable() {
                     <td className="px-4 py-3.5 text-[var(--ha-muted)]">{s.leverage}x</td>
                     <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{fmtTime(s.filledAt)}{s.closedAt && s.filledAt && <span className="block text-[11px] text-[var(--ha-faint)]">closed {fmtTime(s.closedAt).split(" ").slice(-1)}</span>}</td>
                     <td className="px-4 py-3.5"><Status s={s} now={feed.updatedAt ?? 0}/></td>
+                    <td className="px-4 py-3.5"><Follow s={s} onChange={() => void feed.reload()}/></td>
                   </tr>)}
                 </tbody>
               </table>

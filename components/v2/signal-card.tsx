@@ -65,7 +65,7 @@ export default function SignalCard({ alpha, stale, crypto, loading = false, onAn
       `${signal.side} ${alpha.symbol} (${alpha.timeframe})`,
       `Entry: ${fmt(signal.entry)}`, `Stop loss: ${fmt(signal.stop)}`,
       `TP1: ${fmt(signal.tp1)}`, `TP2: ${fmt(signal.tp2)}`,
-      `Berlaku ±10 menit setelah dibuat. Hidden Alpha, bukan saran keuangan.`,
+      `Valid sampai candle berikutnya tutup. Hidden Alpha, bukan saran keuangan.`,
     ].join("\n");
     try { await navigator.clipboard.writeText(text); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* clipboard blocked */ }
   }
@@ -103,7 +103,7 @@ export default function SignalCard({ alpha, stale, crypto, loading = false, onAn
       {signal.warnings.map(w => <p key={w} className="mt-2 flex items-start gap-1.5 text-[11px] text-[var(--ha-warn)]"><ShieldAlert size={13} className="mt-0.5 shrink-0"/>{w}</p>)}
 
       <p className="mt-3 rounded-lg border border-[var(--ha-warn)]/30 bg-[var(--ha-warn)]/5 px-3 py-2 text-[11px] leading-5 text-[var(--ha-warn)]">
-        Berlaku sekitar 10 menit. Setelah itu harga bisa sudah bergerak terlalu jauh dari entry; tekan Generate lagi untuk rencana baru.
+        Rencana dari candle tertutup terakhir dan valid sampai candle berikutnya tutup. Kalau harga sudah jauh dari entry, lewati atau tekan Generate lagi.
       </p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         <button type="button" onClick={copyPlan} className="ha-btn-primary justify-center">
