@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import {
+  CandlestickSeries, ColorType, LineStyle, createChart, createSeriesMarkers,
+  type IChartApi, type ISeriesApi, type IPriceLine, type SeriesMarker, type Time, type UTCTimestamp,
+} from "lightweight-charts";
+import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+
+/** Candle length per signal timeframe, in seconds. */
+const TF_SEC: Record<string, number> = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": 86_400 };
+/** Chart clock shows WIB (lightweight-charts renders times as UTC). */
+const WIB = 7 * 3600;
+type Candle = { time: number; open: number; high: number; low: number; close: number };
+
+const decimals = (v: number) => (v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : 6);
+
+/**
+ * Candles of the signal's timeframe with its levels drawn on: entry, stop, target (or the trailing
+ * exit), the signal bar and the exit. Updates every 30 s while the signal is live.
+ */
+export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }: { s: FeedSignal; className?: string }) {
+  const host = useRef<HTMLDivElement>(null);
+  const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
+  const markersRef = useRef<ReturnType<typeof createSeriesMarkers<Time>> | null>(null);
+  const [error, setError] = useState("");
+  const tf = TF_SEC[s.timeframe] ? s.timeframe : "1h";
+  const step = TF_SEC[tf];
+  const live = s.status === "PENDING" || s.status === "OPEN";
+
+  // Chart and series, once.
+  useEffect(() => {
+    const el = host.current;
+    if (!el) return;
+    const chart = createChart(el, {
+      autoSize: true,
+      layout: { background: { type: ColorType.Solid, color: "transparent" }, textColor: "#8aa0b3", fontFamily: "Inter, system-ui, sans-serif", fontSize: 11 },
+      grid: { vertLines: { color: "rgba(120,150,180,.06)" }, horzLines: { color: "rgba(120,150,180,.06)" } },
+      rightPriceScale: { borderColor: "rgba(120,150,180,.18)", scaleMargins: { top: 0.12, bottom: 0.08 } },
+      timeScale: { borderColor: "rgba(120,150,180,.18)", timeVisible: tf !== "1d", secondsVisible: false, rightOffset: 6 },
+      crosshair: { horzLine: { color: "rgba(34,200,245,.4)" }, vertLine: { color: "rgba(34,200,245,.4)" } },
+    });
+    const p = decimals(s.entry);
+    const series = chart.addSeries(CandlestickSeries, {
+      upColor: "#1fc47f", downColor: "#f0445a", borderVisible: false, wickUpColor: "#1fc47f", wickDownColor: "#f0445a",
+      priceFormat: { type: "price", precision: p, minMove: Number((10 ** -p).toFixed(p)) },
+    });
+    chartRef.current = chart; seriesRef.current = series;
+    markersRef.current = createSeriesMarkers(series, []);
+    return () => { chart.remove(); chartRef.current = null; seriesRef.current = null; markersRef.current = null; };
+  }, [tf, s.entry]);
+
+  // Level lines.
+  useEffect(() => {
+    const series = seriesRef.current;
+    if (!series) return;
+    const lines: IPriceLine[] = [];
+    const add = (price: number | null, color: string, title: string, style = LineStyle.Dashed, width: 1 | 2 = 2) => {
+      if (price !== null && price > 0) lines.push(series.createPriceLine({ price, color, title, lineStyle: style, lineWidth: width, axisLabelVisible: true }));
+    };
+    add(s.entry, "#22c8f5", "Entry", LineStyle.Solid);
+    add(s.stop, "#f0445a", "SL");
+    if (s.takeProfit !== null) add(s.takeProfit, "#1fc47f", "TP");
+    if (s.takeProfit === null && s.exitLevel !== null && s.exitLevel !== s.stop) add(s.exitLevel, "#f5b942", "Trailing", LineStyle.Dotted);
+    if (s.exitPrice !== null && !live) add(s.exitPrice, "#c9d4de", "Exit", LineStyle.SparseDotted, 1);
+    return () => { for (const l of lines) series.removePriceLine(l); };
+  }, [s.entry, s.stop, s.takeProfit, s.exitLevel, s.exitPrice, live]);
+
+  // Candles (and markers), refreshed while the signal is live.
+  useEffect(() => {
+    let alive = true;
+    const signalAt = Math.floor(Date.parse(s.signalAt) / 1000);
+    const closedAt = s.closedAt ? Math.floor(Date.parse(s.closedAt) / 1000) : null;
+    const end = closedAt ? (closedAt + 40 * step) * 1000 : 0;
+    async function load() {
+      try {
+        const res = await fetch(`/api/v2/market/candles?symbol=${s.symbol}&tf=${tf}&limit=300${end && end < Date.now() ? `&end=${end}` : ""}`, { cache: "no-store" });
+        const j = await res.json() as { success: boolean; candles?: Candle[]; error?: string };
+        if (!alive) return;
+        if (!res.ok || !j.success || !j.candles) throw new Error(j.error || "Chart tidak tersedia");
+        const series = seriesRef.current, chart = chartRef.current;
+        if (!series || !chart) return;
+        series.setData(j.candles.map(c => ({ ...c, time: (c.time + WIB) as UTCTimestamp })));
+        const markers: SeriesMarker<Time>[] = [];
+        const barOf = (t: number) => (Math.floor(t / step) * step + WIB) as UTCTimestamp;
+        const long = s.side === "LONG";
+        // The signal is published at the close of the bar before signal_at.
+        markers.push({ time: barOf(signalAt - step), position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: "#22c8f5", text: s.side });
+        if (closedAt) {
+          const win = (s.resultR ?? 0) > 0;
+          markers.push({ time: barOf(closedAt - 1), position: long ? "aboveBar" : "belowBar", shape: "circle", color: win ? "#1fc47f" : "#f0445a", text: win ? "Profit" : "Exit" });
+        }
+        markersRef.current?.setMarkers(markers);
+        setError("");
+      } catch (e) {
+        if (alive) setError(e instanceof Error ? e.message : "Chart tidak tersedia");
+      }
+    }
+    void load().then(() => {
+      // Frame the trade: from ~60 bars before the signal to the latest bar.
+      const chart = chartRef.current;
+      if (chart && seriesRef.current?.data().length) chart.timeScale().setVisibleRange({ from: (signalAt - 60 * step + WIB) as UTCTimestamp, to: ((closedAt ?? Math.floor(Date.now() / 1000)) + 8 * step + WIB) as UTCTimestamp });
+    });
+    const t = live ? window.setInterval(load, 30_000) : undefined;
+    return () => { alive = false; if (t) window.clearInterval(t); };
+  }, [s.symbol, s.signalAt, s.closedAt, s.side, s.resultR, tf, step, live]);
+
+  return <div className={"relative w-full " + className}>
+    <div ref={host} className="absolute inset-0"/>
+    {error && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
+  </div>;
+}

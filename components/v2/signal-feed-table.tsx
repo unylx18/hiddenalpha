@@ -5,13 +5,12 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, SIGNAL_UNIVERSE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
-import MarketHeatmap, { heat } from "./market-heatmap";
-import { useUniverse } from "./use-universe";
+import { ProgressMeter, useLivePrices } from "./signal-progress";
 
 type Filter = "all" | "active" | "closed";
 type Cat = "all" | (typeof LIVE_ENGINES)[number];
@@ -30,7 +29,6 @@ const days = (s: FeedSignal) => {
   return h < 24 ? `${Math.max(1, Math.round(h))} jam` : `${Math.round(h / 24)} hari`;
 };
 
-const termTf = (tf: string) => (["15m", "4h", "1d"].includes(tf) ? tf : "1h");
 /** Small category badge: "Intraday 15m". */
 function EngineTag({ engine }: { engine: string }) {
   const e = ENGINES[engine];
@@ -89,36 +87,6 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
       </div>
     </div>
     <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/>Scan berikutnya <b className="text-[var(--ha-muted)]">{nextScan(now)}</b> · {st.closed} sinyal selesai</div>
-  </section>;
-}
-
-/** Live market map with the coins that have an active signal ringed. */
-function SignalHeatmap({ items, sym, onPick }: { items: FeedSignal[]; sym: string | null; onPick: (s: string | null) => void }) {
-  const router = useRouter();
-  const u = useUniverse(true, 30_000);
-  const marks = useMemo(() => {
-    const m = new Map<string, "LONG" | "SHORT">();
-    for (const s of items) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
-    return m;
-  }, [items]);
-  // Only the coins the engines scan, so every tile can carry a signal.
-  const rows = useMemo(() => {
-    const scanned = new Set([...SIGNAL_UNIVERSE, ...marks.keys()]);
-    return u.rows.filter(r => scanned.has(r.symbol)).sort((x, y) => y.turnover24h - x.turnover24h);
-  }, [u.rows, marks]);
-  return <section className="ha-panel p-3 md:p-4">
-    <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h2 className="text-[14px] font-semibold">Koin yang dipantau engine</h2>
-      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>ada sinyal aktif ({marks.size})</span>
-      <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">
-        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(-6) }}/>−6%
-        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(0) }}/>0
-        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(6) }}/>+6%
-      </span>
-    </div>
-    <MarketHeatmap rows={rows} marks={marks} limit={rows.length || 30} className="h-[250px] md:h-[300px]"
-      onOpen={s => marks.has(s) ? onPick(sym === s ? null : s) : router.push(`/terminal?symbol=${s}&tf=1h`)}/>
-    <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Kotak bergaris = koin yang sedang punya sinyal; ketuk untuk melihat sinyalnya. Koin lain membuka chart.</p>
   </section>;
 }
 
@@ -245,7 +213,7 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
   const count = <span className="inline-flex items-center gap-1 text-[11px] text-[var(--ha-faint)]"><Users size={12}/>{s.followers} mengikuti</span>;
   if (!active) return s.followers ? count : null;
   return <div className="flex flex-col items-start gap-1">
-    <button type="button" onClick={toggle} disabled={busy} aria-pressed={s.following}
+    <button type="button" onClick={e => { e.stopPropagation(); void toggle(); }} disabled={busy} aria-pressed={s.following}
       className={"inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition disabled:opacity-50 " +
         (s.following ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-ink)] hover:border-[var(--ha-cyan)]")}>
       {busy ? <Loader2 size={12} className="animate-spin"/> : s.following ? <Check size={12}/> : <UserPlus size={12}/>}
@@ -256,13 +224,13 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
 }
 
 /** Phone layout: one card per signal, result first. */
-function MobileSignal({ s, usd, now, follow }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode }) {
+function MobileSignal({ s, usd, now, follow, price, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; onOpen: () => void }) {
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
-  return <li className={"px-3 py-3.5 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
+  return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
     <div className="flex items-center gap-2.5">
       <CoinIcon symbol={s.symbol} size={32}/>
       <div className="min-w-0 flex-1">
-        <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="flex items-center gap-2">
+        <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2">
           <b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
         </Link>
@@ -276,6 +244,7 @@ function MobileSignal({ s, usd, now, follow }: { s: FeedSignal; usd: Usd; now: n
         <dd className="font-semibold tabular-nums text-[var(--ha-bull)]">{s.takeProfit !== null ? formatPrice(s.takeProfit) : <span className="text-[var(--ha-cyan)]">Trailing</span>}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Stop</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(s.stop)}</dd></div>
     </dl>
+    {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={s} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
       <span>{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
       {follow}
@@ -307,6 +276,14 @@ export default function SignalFeedTable() {
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
+  const router = useRouter();
+  // Radar heatmap links here with ?symbol=XYZUSDT to show that coin's signals.
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("symbol");
+    if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
+  }, []);
+  const live = useMemo(() => [...new Set(feed.items.filter(s => s.status === "PENDING" || s.status === "OPEN").map(s => s.symbol))], [feed.items]);
+  const prices = useLivePrices(live);
   const [now, setNow] = useState(0);
   useEffect(() => { const tick = () => setNow(Date.now()); const t0 = window.setTimeout(tick, 0); const t = window.setInterval(tick, 30_000); return () => { window.clearTimeout(t0); window.clearInterval(t); }; }, []);
   const j = useMemo(() => journey(feed.items), [feed.items]);
@@ -338,7 +315,6 @@ export default function SignalFeedTable() {
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
-      <SignalHeatmap items={items} sym={sym} onPick={s => { setSym(s); if (s) setFilter("all"); }}/>
       <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
       <WinStrip items={items} usd={usd}/>
 
@@ -356,7 +332,7 @@ export default function SignalFeedTable() {
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Engine memeriksa pasar setiap 15 menit (intraday), setiap 4 jam (swing) dan setiap pagi 08:05 WIB (trend). Begitu ada sinyal, kamu langsung dapat notifikasi di sini.</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
@@ -368,11 +344,11 @@ export default function SignalFeedTable() {
             <tbody>
               {rows.map(s => {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
-                return <tr key={s.id} className={"border-b border-[var(--ha-line)] last:border-b-0 transition " +
+                return <tr key={s.id} onClick={() => router.push(`/signals/${s.id}`)} className={"cursor-pointer border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
                   <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{fmtTime(s.signalAt)}</td>
                   <td className="px-4 py-3.5"><EngineTag engine={s.engine}/></td>
-                  <td className="px-4 py-3.5"><Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]">
+                  <td className="px-4 py-3.5"><Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]">
                     <CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link></td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
                   <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}</td>
@@ -381,7 +357,7 @@ export default function SignalFeedTable() {
                     : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">Trailing</span><span className="text-[11px] text-[var(--ha-faint)]">ikut tren</span></span>}</td>
                   <td className={"px-4 py-3.5 tabular-nums " + (loss ? "" : "text-[var(--ha-bear)]")}>{formatPrice(s.stop)}</td>
                   <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s} risk={JOURNEY.riskPct}/></td>
-                  <td className="px-4 py-3.5"><Status s={s} now={now}/></td>
+                  <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={s} price={prices.get(s.symbol)!}/></div>}</td>
                   <td className="px-4 py-3.5"><Pnl s={s} usd={usd}/></td>
                   <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
                 </tr>;

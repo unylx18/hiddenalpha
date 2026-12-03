@@ -18,13 +18,14 @@ export async function GET(request: Request) {
   const wanted = params.get("engine");
   const engine = wanted && wanted in ENGINES ? wanted : "live";
   const wantedEngines: string[] = engine === "live" ? [...LIVE_ENGINES] : [engine];
+  const id = params.get("id");
   const db = await createClient();
-  const { data, error } = await db.from("ha_signals")
-    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason")
-    .eq("source", "live")
-    .in("engine", wantedEngines)
-    .order("signal_at", { ascending: false })
-    .limit(limit);
+  let query = db.from("ha_signals")
+    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason,reasons")
+    .eq("source", "live");
+  // ?id=<uuid> returns that one signal (detail page); otherwise the latest of the chosen engines.
+  query = id && /^[0-9a-f-]{36}$/i.test(id) ? query.eq("id", id) : query.in("engine", wantedEngines);
+  const { data, error } = await query.order("signal_at", { ascending: false }).limit(limit);
   if (error) {
     return Response.json({ success: false, error: "Signal feed unavailable." }, { status: 502 });
   }

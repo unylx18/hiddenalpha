@@ -25,6 +25,7 @@ export type SignalRow = {
   engine?: string;
   exit_level?: number | string | null;
   exit_reason?: string | null;
+  reasons?: unknown;
 };
 
 /** Headline engine (longest-tested). Every engine in LIVE_ENGINES publishes to customers. */
@@ -76,6 +77,8 @@ export type FeedSignal = {
   /** Trailing exit level (trend engine): a daily close beyond it ends the trade. */
   exitLevel: number | null;
   exitReason: string | null;
+  /** Why the engine fired (plain sentences). */
+  reasons: string[];
 };
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
@@ -90,6 +93,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     ambiguous: r.ambiguous, source: r.source, validUntil: r.valid_until ?? null,
     followers: 0, following: false,
     engine: r.engine ?? "alpha-v1", exitLevel: num(r.exit_level ?? null), exitReason: r.exit_reason ?? null,
+    reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
   };
 }
 
@@ -142,4 +146,33 @@ export function leverageForRisk(s: { entry: number; stop: number }, riskPct = 1)
 /** "1,6× modal" style label. */
 export function sizeLabel(s: { entry: number; stop: number }, riskPct = 1): string {
   return `${sizeForRisk(s, riskPct).toLocaleString("id-ID", { maximumFractionDigits: 1 })}× modal`;
+}
+
+export type Progress =
+  | { kind: "pending"; distPct: number }
+  | { kind: "target"; toward: "target" | "stop"; frac: number; movePct: number }
+  | { kind: "trail"; movePct: number; lockedPct: number | null };
+
+/**
+ * Where a live signal stands at `price`.
+ *  pending: how far price is from the entry (percent);
+ *  target:  fraction of the way to the target (toward "target") or to the stop (toward "stop"), 0..1;
+ *  trail:   open move in percent and the profit the trailing stop already locks in (if any).
+ */
+export function signalProgress(s: { side: "LONG" | "SHORT"; status: string; entry: number; stop: number; takeProfit: number | null; exitLevel: number | null }, price: number): Progress | null {
+  if (!(price > 0) || !(s.entry > 0)) return null;
+  const dir = s.side === "LONG" ? 1 : -1;
+  const movePct = (dir * (price - s.entry) / s.entry) * 100;
+  if (s.status === "PENDING") return { kind: "pending", distPct: Math.abs(price - s.entry) / s.entry * 100 };
+  if (s.status !== "OPEN") return null;
+  if (s.takeProfit !== null) {
+    const toTarget = dir * (price - s.entry) / Math.abs(s.takeProfit - s.entry);
+    const toStop = dir * (s.entry - price) / Math.abs(s.entry - s.stop);
+    return toTarget >= 0
+      ? { kind: "target", toward: "target", frac: Math.min(1, toTarget), movePct }
+      : { kind: "target", toward: "stop", frac: Math.min(1, toStop), movePct };
+  }
+  const level = s.exitLevel ?? s.stop;
+  const locked = (dir * (level - s.entry) / s.entry) * 100;
+  return { kind: "trail", movePct, lockedPct: locked > 0 ? locked : null };
 }

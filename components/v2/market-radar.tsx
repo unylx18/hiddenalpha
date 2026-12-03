@@ -8,6 +8,7 @@ import CoinIcon from "./coin-icon";
 import RadarAlertsPanel from "./radar-alerts-panel";
 import { createClient } from "@/lib/supabase/client";
 import { useUniverse } from "./use-universe";
+import { useSignalFeed } from "./use-signal-feed";
 import MarketHeatmap, { heat } from "./market-heatmap";
 import {
   compactUsd, formatPrice, funding8h, EXTREME_FUNDING_8H, type MarketPulse, type RadarRow,
@@ -155,6 +156,18 @@ export default function MarketRadar() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "turnover24h", dir: -1 });
   const [limit, setLimit] = useState(40);
   const open = (s: string) => router.push(terminalHref(s));
+  // Coins with a live signal are ringed on the heatmap; tapping one shows its signal.
+  const feed = useSignalFeed(60_000);
+  const marks = useMemo(() => {
+    const m = new Map<string, "LONG" | "SHORT">();
+    for (const s of feed.items) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
+    return m;
+  }, [feed.items]);
+  const heatRows = useMemo(() => {
+    const top = u.rows.slice(0, 40), have = new Set(top.map(r => r.symbol));
+    return [...top, ...u.rows.filter(r => marks.has(r.symbol) && !have.has(r.symbol))];
+  }, [u.rows, marks]);
+  const openTile = (s: string) => router.push(marks.has(s) ? `/signals?symbol=${s}` : terminalHref(s));
 
   const rows = useMemo(() => {
     const query = q.trim().toUpperCase();
@@ -194,14 +207,15 @@ export default function MarketRadar() {
         <section className="ha-panel p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[14px] font-semibold">Heatmap · 40 pair teramai</h2>
+            {marks.size > 0 && <span className="ml-3 mr-auto inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>ada sinyal aktif ({marks.size})</span>}
             <span className="flex items-center gap-2 text-[11px] text-[var(--ha-faint)]">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(-6) }}/>−6%
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(0) }}/>0
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(6) }}/>+6%
             </span>
           </div>
-          <MarketHeatmap rows={u.rows} onOpen={open}/>
-          <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Ukuran kotak mengikuti volume 24 jam, warna mengikuti perubahan harga 24 jam. Klik untuk membuka chart.</p>
+          <MarketHeatmap rows={heatRows} marks={marks} limit={heatRows.length || 40} onOpen={openTile}/>
+          <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Ukuran kotak mengikuti volume 24 jam, warna mengikuti perubahan harga 24 jam. Klik untuk membuka chart; kotak bergaris cyan = ada sinyal aktif, klik untuk melihat sinyalnya.</p>
         </section>
         <section className="ha-panel p-4"><Movers rows={u.rows} onOpen={open}/></section>
       </div>
