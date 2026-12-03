@@ -4,8 +4,9 @@ import { ArrowRight, BellRing, BookOpen, Check, LineChart, Radar, Send, ShieldCh
 import { getUniverse } from "@/lib/market-data/bybit-universe";
 import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
 import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
-import { MIN_SIGNALS_FOR_STATS, getTrackRecord } from "@/lib/track-record";
-import { DEFAULT_STAKE, formatUsd, pnlUsd } from "@/lib/trading/v2/stake";
+import { MIN_SIGNALS_FOR_STATS, getClosedSignals, getTrackRecord } from "@/lib/track-record";
+import { isLiveEngine } from "@/lib/trading/v2/signal-feed";
+import { JOURNEY, journey } from "@/lib/trading/v2/stake";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 
 export const metadata: Metadata = {
@@ -79,7 +80,9 @@ function MarketPreview({ live }: { live: Awaited<ReturnType<typeof liveMarket>> 
 
 export default async function LandingPage({ searchParams }: { searchParams: Promise<{ deleted?: string }> }) {
   const { deleted } = await searchParams;
-  const [record, live] = await Promise.all([getTrackRecord(), liveMarket()]);
+  const [record, live, closedRows] = await Promise.all([getTrackRecord(), liveMarket(), getClosedSignals(500)]);
+  const trip = journey((closedRows ?? []).filter(r => isLiveEngine(r.engine ?? "alpha-v1"))
+    .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.signal_at, closedAt: r.closed_at })));
   const enough = Boolean(record && record.closed >= MIN_SIGNALS_FOR_STATS);
   const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;
   const sinceLabel = record?.since ? new Date(record.since).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : null;
@@ -125,11 +128,11 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           {[
             ["Sinyal selesai", String(record.closed)],
             ["Win rate", winRate === null ? "—" : `${winRate}%`],
-            ["Total hasil", formatUsd(pnlUsd(record.net_r, DEFAULT_STAKE))],
+            [`Journey $${JOURNEY.start / 1000}rb`, "$" + Math.round(trip.equity).toLocaleString("en-US")],
             ["Sedang berjalan", String(record.active)],
           ].map(([k, v]) => <div key={k} className="rounded-xl border border-[var(--ha-line)] p-4">
             <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>
-            <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Total hasil" && record.net_r > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "")}>{v}</div>
+            <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k.startsWith("Journey") && trip.pnl > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "")}>{v}</div>
           </div>)}
         </div> : <div className="mt-5 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center">
           <p className="text-[14px] font-semibold">Engine baru berjalan{sinceLabel ? ` sejak ${sinceLabel}` : ""} · {record?.closed ?? 0} sinyal selesai.</p>

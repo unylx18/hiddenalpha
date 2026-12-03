@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { getClosedSignals, summarize, type ClosedSignal } from "@/lib/track-record";
-import { DEFAULT_STAKE, compactCapital, formatUsd, pnlUsd } from "@/lib/trading/v2/stake";
+import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import { ENGINES, LIVE_ENGINES, isLiveEngine } from "@/lib/trading/v2/signal-feed";
 
 export const metadata: Metadata = {
@@ -21,37 +21,40 @@ const px = (v: number | null) => {
 const when = (iso: string | null) => iso
   ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
   : "—";
-const STAKE = DEFAULT_STAKE;
-const usd = (r: number | null) => pnlUsd(Number(r ?? 0), STAKE);
+type Usd = (r: ClosedSignal) => number;
+const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+/** The journey account over these signals (risk 1% of equity at entry; entry time ~ signal time). */
+const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.signal_at, closedAt: r.closed_at })));
 
 function EquityCurve({ rows }: { rows: ClosedSignal[] }) {
-  const pts = [...rows].reverse().reduce<number[]>((acc, r) => [...acc, (acc.at(-1) ?? 0) + usd(r.result_r)], [0]);
+  const j = journeyOf(rows);
+  const pts = [JOURNEY.start, ...j.curve.map(c => c.equity)];
   if (pts.length < 3) return null;
-  const w = 800, h = 160, min = Math.min(0, ...pts), max = Math.max(0, ...pts), span = max - min || 1;
+  const w = 800, h = 160, min = Math.min(JOURNEY.start, ...pts), max = Math.max(JOURNEY.start, ...pts), span = max - min || 1;
   const x = (i: number) => (i / (pts.length - 1)) * w;
   const y = (v: number) => h - ((v - min) / span) * h;
   const d = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
-  const last = pts.at(-1) ?? 0;
+  const last = j.pnl;
   return <figure className="ha-panel p-5">
     <figcaption className="mb-3 flex items-center justify-between text-[12px] text-[var(--ha-muted)]">
-      <span>Perjalanan modal {compactCapital(STAKE.capital)}, dari sinyal pertama sampai terbaru</span>
-      <span className={"text-[15px] font-bold tabular-nums " + (last > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-ink)]")}>{formatUsd(last)}</span>
+      <span>Journey {money(JOURNEY.start)}: saldo sekarang <b className="text-[var(--ha-ink)]">{money(j.equity)}</b></span>
+      <span className={"text-[15px] font-bold tabular-nums " + (last > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-ink)]")}>{formatUsd(last)} ({j.pct >= 0 ? "+" : ""}{j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)</span>
     </figcaption>
     <svg viewBox={`0 0 ${w} ${h}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label={`Perjalanan hasil, sekarang ${formatUsd(last)}`}>
       <defs><linearGradient id="trc" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--ha-bull)" stopOpacity=".35"/><stop offset="1" stopColor="var(--ha-bull)" stopOpacity="0"/></linearGradient></defs>
-      <line x1="0" x2={w} y1={y(0)} y2={y(0)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
-      {last > 0 && <path d={`${d} L${w},${y(0)} L0,${y(0)} Z`} fill="url(#trc)"/>}
+      <line x1="0" x2={w} y1={y(JOURNEY.start)} y2={y(JOURNEY.start)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
+      {last > 0 && <path d={`${d} L${w},${y(JOURNEY.start)} L0,${y(JOURNEY.start)} Z`} fill="url(#trc)"/>}
       <path d={d} fill="none" stroke={last >= 0 ? "var(--ha-bull)" : "var(--ha-muted)"} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
     </svg>
   </figure>;
 }
 
-function SignalTable({ rows }: { rows: ClosedSignal[] }) {
+function SignalTable({ rows, usd }: { rows: ClosedSignal[]; usd: Usd }) {
   return <>
   <ul className="ha-panel mt-5 divide-y divide-[var(--ha-line)] md:hidden">
     {rows.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-[var(--ha-muted)]">Belum ada sinyal yang selesai.</li>}
     {rows.map(r => {
-      const v = usd(r.result_r), win = v > 0;
+      const v = usd(r), win = v > 0;
       return <li key={r.id} className={"flex items-center gap-3 px-4 py-3 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "opacity-75")}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2"><b>{r.symbol.replace("USDT", "")}</b>
@@ -72,7 +75,7 @@ function SignalTable({ rows }: { rows: ClosedSignal[] }) {
       <tbody>
         {rows.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-[var(--ha-muted)]">Belum ada sinyal yang selesai.</td></tr>}
         {rows.map(r => {
-          const v = usd(r.result_r), win = v > 0;
+          const v = usd(r), win = v > 0;
           return <tr key={r.id} className={"border-b border-[var(--ha-line)] last:border-b-0 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "text-[var(--ha-muted)]")}>
             <td className="whitespace-nowrap px-4 py-3 text-[var(--ha-muted)]">{when(r.signal_at)}</td>
             <td className="px-4 py-3 font-semibold">{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
@@ -93,10 +96,10 @@ function SignalTable({ rows }: { rows: ClosedSignal[] }) {
   </>;
 }
 
-function Stats({ rows }: { rows: ClosedSignal[] }) {
+function Stats({ rows, usd }: { rows: ClosedSignal[]; usd: Usd }) {
   const s = summarize(rows);
-  const total = rows.reduce((a, r) => a + usd(r.result_r), 0);
-  const best = rows.reduce((b, r) => Math.max(b, usd(r.result_r)), 0);
+  const total = rows.reduce((a, r) => a + usd(r), 0);
+  const best = rows.reduce((b, r) => Math.max(b, usd(r)), 0);
   return <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
     {[
       ["Sinyal selesai", String(s.closed), false],
@@ -114,6 +117,9 @@ export default async function TrackRecordPage() {
   const all = await getClosedSignals(500);
   const rows = all ? all.filter(r => isLiveEngine(r.engine ?? "alpha-v1")) : null;
   const archive = all ? all.filter(r => (r.engine ?? "alpha-v1") === "alpha-v1") : [];
+  const j = journeyOf(rows ?? []), ja = journeyOf(archive);
+  const usd: Usd = r => j.byId.get(r.id) ?? 0;
+  const usdArchive: Usd = r => ja.byId.get(r.id) ?? 0;
 
   return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <SiteHeader/>
@@ -127,24 +133,24 @@ export default async function TrackRecordPage() {
       </div>
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">Data track record sedang tidak bisa dimuat. Coba lagi sebentar lagi.</p> : <>
-        <Stats rows={rows}/>
+        <Stats rows={rows} usd={usd}/>
         <div className="mt-5"><EquityCurve rows={rows}/></div>
         {LIVE_ENGINES.map(id => {
           const mine = rows.filter(r => r.engine === id);
           return <section key={id} className="mt-10">
             <h2 className="text-[18px] font-bold">{ENGINES[id].name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {ENGINES[id].tf} · {mine.length} sinyal selesai</span></h2>
             <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{ENGINES[id].style}</p>
-            {mine.length ? <><Stats rows={mine}/><SignalTable rows={mine}/></>
+            {mine.length ? <><Stats rows={mine} usd={usd}/><SignalTable rows={mine} usd={usd}/></>
               : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">Belum ada sinyal yang selesai di kategori ini.</p>}
           </section>;
         })}
-        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">Hasil dalam dolar adalah simulasi untuk modal {compactCapital(STAKE.capital)} dengan risiko {STAKE.riskPct}% per sinyal, sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya.</p>
+        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">Angka dolar adalah simulasi journey: modal awal {money(JOURNEY.start)} yang otomatis mengikuti semua sinyal dengan risiko {JOURNEY.riskPct}% dari saldo per sinyal (profit ikut diputar), sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya.</p>
 
         {archive.length > 0 && <details className="mt-10 rounded-xl border border-[var(--ha-line)] p-5">
           <summary className="cursor-pointer text-[15px] font-semibold">Arsip: Alpha v1 (sinyal 1 jam, diganti 3 Des 2026) · {archive.length} sinyal</summary>
           <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">Engine generasi pertama. Diganti Trend Harian; semua sinyalnya tetap disimpan.</p>
-          <Stats rows={archive}/>
-          <SignalTable rows={archive}/>
+          <Stats rows={archive} usd={usdArchive}/>
+          <SignalTable rows={archive} usd={usdArchive}/>
         </details>}
       </>}
 

@@ -40,3 +40,41 @@ export function compactCapital(v: number): string {
   if (v >= 1_000) return `$${(v / 1_000).toLocaleString("id-ID", { maximumFractionDigits: 1 })}rb`;
   return `$${v}`;
 }
+
+/**
+ * The public "journey": one fixed simulated account that follows every published signal.
+ * Each trade risks JOURNEY.riskPct of the account's equity at the moment it was entered, so
+ * profits compound (and losses shrink the next position). Results are before exchange fees.
+ */
+export const JOURNEY = { start: 30_000, riskPct: 1, since: "2026-12-03" } as const;
+
+type JourneyTrade = { id: string; resultR: number | null; filledAt: string | null; closedAt: string | null; signalAt?: string };
+export type JourneyResult = {
+  start: number; equity: number; pnl: number; pct: number;
+  /** Dollar result of every closed signal, by id. */
+  byId: Map<string, number>;
+  /** Equity after each close, oldest first. */
+  curve: { at: string; equity: number; id: string }[];
+};
+
+export function journey(trades: readonly JourneyTrade[], start: number = JOURNEY.start, riskPct: number = JOURNEY.riskPct): JourneyResult {
+  const closed = trades
+    .filter(t => t.closedAt && t.resultR !== null && Number.isFinite(Number(t.resultR)))
+    .slice()
+    .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!) || a.id.localeCompare(b.id));
+  const byId = new Map<string, number>();
+  const curve: JourneyResult["curve"] = [];
+  const done: { at: number; pnl: number }[] = [];
+  let equity = start;
+  for (const t of closed) {
+    // Equity when this trade was entered: start plus every result that closed before its entry.
+    const entered = Date.parse(t.filledAt ?? t.signalAt ?? t.closedAt!);
+    const base = start + done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), 0);
+    const pnl = Number(t.resultR) * Math.max(0, base) * (riskPct / 100);
+    byId.set(t.id, pnl);
+    done.push({ at: Date.parse(t.closedAt!), pnl });
+    equity += pnl;
+    curve.push({ at: t.closedAt!, equity, id: t.id });
+  }
+  return { start, equity, pnl: equity - start, pct: start ? ((equity - start) / start) * 100 : 0, byId, curve };
+}

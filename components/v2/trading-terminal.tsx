@@ -439,7 +439,7 @@ export default function TradingTerminal() {
       <div className={focus ? "grid gap-3" : "grid gap-3 xl:grid-cols-[minmax(0,1fr)_370px]"}>
         <section className="ha-panel min-w-0 overflow-hidden">
           <TradingViewChart symbol={symbol} timeframe={timeframe} focus={focus}
-            className={focus ? "relative h-[calc(100dvh-210px)] min-h-[480px] w-full" : "relative h-[440px] w-full md:h-[min(72vh,760px)] md:min-h-[460px]"}/>
+            className={focus ? "relative h-[calc(100dvh-210px)] min-h-[480px] w-full" : "relative h-[440px] w-full md:h-[min(72vh,760px)] md:min-h-[460px] xl:h-full xl:min-h-[min(72vh,760px)]"}/>
         </section>
         {!focus && <InsightRail symbol={symbol} timeframe={timeframe} analysis={analysis} price={price} forex={forex} onRetry={() => setNonce(n => n + 1)}/>}
       </div>
