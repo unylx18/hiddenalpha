@@ -79,9 +79,9 @@ function Stats({ rows }: { rows: ClosedSignal[] }) {
     {[
       ["Sinyal selesai", String(s.closed)],
       ["Win rate", s.winRate === null ? "—" : `${Math.round(s.winRate * 100)}%`],
-      ["Hasil bersih", fmtR(s.netR)],
+      ["Hasil bersih", s.closed ? fmtR(s.netR) : "—"],
       ["Rata-rata per sinyal", s.avgR === null ? "—" : fmtR(s.avgR)],
-      ["Drawdown terdalam", fmtR(s.maxDrawdown)],
+      ["Drawdown terdalam", s.closed ? fmtR(s.maxDrawdown) : "—"],
     ].map(([k, v]) => <div key={k} className="ha-panel p-4">
       <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>
       <div className="mt-1 text-[22px] font-bold tabular-nums">{v}</div>
