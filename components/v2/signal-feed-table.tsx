@@ -40,7 +40,7 @@ const todayWib = (items: FeedSignal[], now: number) => {
 };
 
 const fmtTime = (iso: string | null) => iso
-  ? new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
+  ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
   : "—";
 
 /** Next scan: the intraday engine checks after every 15-minute candle (2 minutes past). */
@@ -338,7 +338,7 @@ export default function SignalFeedTable() {
           <table className="w-full min-w-[1080px] text-left text-[13px]">
             <thead className="text-[11px] uppercase tracking-[.12em] text-[var(--ha-faint)]">
               <tr className="border-b border-[var(--ha-line)]">
-                {["Waktu", "Kategori", "Pair", "Posisi", "Entry", "Target", "Stop loss", `Ukuran · risiko ${stake.riskPct.toLocaleString("id-ID")}%`, "Status", "Hasil", ""].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}
+                {["Waktu (WIB)", "Kategori", "Pair", "Posisi", "Entry", "Target", "Stop loss", `Ukuran · risiko ${stake.riskPct.toLocaleString("id-ID")}%`, "Status", "Hasil", ""].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody>
