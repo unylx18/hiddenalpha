@@ -1,0 +1,50 @@
+name: Build Hidden Alpha APK
+
+on:
+  push:
+    branches:
+      - android/apk-build
+    paths:
+      - 'HiddenAlpha-Android/**'
+      - '.github/workflows/android-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/android/apk-build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check Android source and splash
+        run: |
+          test -f HiddenAlpha-Android/app/build.gradle
+          test -s HiddenAlpha-Android/app/src/main/res/raw/splash.mp4
+          test -s HiddenAlpha-Android/app/src/main/res/drawable-nodpi/splash_poster.png
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build debug APK
+        working-directory: HiddenAlpha-Android
+        run: gradle --no-daemon assembleDebug -PhiddenAlphaUrl=https://hiddenalpha.vercel.app/
+      - name: Verify and package APK
+        run: |
+          mkdir -p artifacts
+          cp HiddenAlpha-Android/app/build/outputs/apk/debug/app-debug.apk artifacts/HiddenAlpha.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose artifacts/HiddenAlpha.apk
+          cd artifacts
+          sha256sum HiddenAlpha.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HiddenAlpha-Android
+          path: artifacts/
+          if-no-files-found: error
