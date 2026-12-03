@@ -16,7 +16,12 @@ const FILTER_LABEL: Record<Filter, string> = { all: "Semua", active: "Berjalan",
 const CLOSED = new Set(["WIN", "LOSS", "TIMEOUT"]);
 const isClosed = (s: FeedSignal) => CLOSED.has(s.status) && s.resultR !== null;
 const base = (sym: string) => sym.replace(/USDT$/, "");
-const days = (s: FeedSignal) => s.closedAt && s.filledAt ? Math.max(1, Math.round((Date.parse(s.closedAt) - Date.parse(s.filledAt)) / 86_400_000)) : null;
+/** How long the trade was open: "5 jam", "3 hari". */
+const days = (s: FeedSignal) => {
+  if (!s.closedAt || !s.filledAt) return null;
+  const h = (Date.parse(s.closedAt) - Date.parse(s.filledAt)) / 3_600_000;
+  return h < 24 ? `${Math.max(1, Math.round(h))} jam` : `${Math.round(h / 24)} hari`;
+};
 
 const fmtTime = (iso: string | null) => iso
   ? new Date(iso).toLocaleString("id-ID", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
@@ -79,7 +84,7 @@ function WinStrip({ items, stake }: { items: FeedSignal[]; stake: Stake }) {
           <span className={"ml-auto text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</span>
         </div>
         <div className="mt-2 text-[26px] font-bold leading-none tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_18px_rgba(31,196,127,.5)]">{formatUsd(pnlUsd(s.resultR, stake))}</div>
-        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% harga` : ""}{days(s) ? ` · ${days(s)} hari` : ""}</div>
+        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% harga` : ""}{days(s) ? ` · ${days(s)}` : ""}</div>
       </div>)}
     </div>
   </section>;
@@ -143,7 +148,7 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
   if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak tereksekusi</span>;
   const win = (s.resultR ?? 0) > 0;
   const label = win ? (s.status === "WIN" && s.takeProfit !== null ? "Target tercapai" : "Profit diamankan") : s.exitReason === "channel" ? "Exit trailing" : "Stop loss";
-  return <span className={win ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-faint)]"}>{label}{days(s) ? <span className="block text-[11px] font-normal opacity-80">{days(s)} hari</span> : null}</span>;
+  return <span className={win ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-faint)]"}>{label}{days(s) ? <span className="block text-[11px] font-normal opacity-80">{days(s)}</span> : null}</span>;
 }
 
 function Pnl({ s, stake }: { s: FeedSignal; stake: Stake }) {
