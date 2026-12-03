@@ -258,3 +258,13 @@ are not a source of demonstrable alpha in this data. What remains defensible:
   basis, liquidation feeds) would need tick-level data and a new pre-registered round.
 
 Data snapshot: `snap_qnXvaVjg0mOVh1z1ATtJ3YPzWCME` (7 days).
+
+### Round 5 holdout decision (pre-committed 3 Dec 2026, before running)
+
+Requested: replace the live engine with a better method. No round-5 rule passed the
+pre-registered bar, so the holdout is used once, as a deployment gate, for the two
+trend rules that were positive in both train and validation:
+- candidates: **T1** (Turtle 20d/10d, both sides) and **T2** (T1 long-only);
+- a candidate may go live only if holdout avg net R > 0 **and** PF > 1.1;
+- if both pass, T1 is chosen (works in both directions; the holdout period is mostly a
+  falling market); if neither passes, automatic signals are paused instead of replaced.
