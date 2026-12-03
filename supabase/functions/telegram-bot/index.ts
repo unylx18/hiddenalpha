@@ -83,19 +83,21 @@ function sizing(s: Signal) {
 
 export function formatNew(s: Signal) {
   const icon = s.side === "LONG" ? "🟢" : "🔴";
-  const trend = s.engine === "trend-d1";
+  const trend = s.engine === "trend-d1", swing = s.engine === "swing-4h";
+  const cat = trend ? "Trend Harian" : swing ? "Swing 4 Jam" : s.engine === "intraday-15m" ? "Intraday 15m" : esc(s.timeframe);
   const lines: (string | null)[] = [
-    `${icon} <b>${s.side} ${esc(s.symbol)}</b> · ${esc(s.timeframe)}`,
+    `${icon} <b>${s.side} ${esc(s.symbol)}</b> · ${cat}`,
     "",
     `Entry: <code>${px(s.entry)}</code>`,
     s.take_profit !== null ? `TP1: <code>${px(s.take_profit)}</code>` : null,
     s.take_profit_2 ? `TP2: <code>${px(s.take_profit_2)}</code>` : null,
     `SL: <code>${px(s.stop)}</code>`,
     trend ? `Exit: trailing, keluar saat close harian ${s.side === "LONG" ? "di bawah" : "di atas"} <code>${px(s.exit_level ?? null)}</code> (${s.side === "LONG" ? "low" : "high"} 10 hari, ikut bergerak)` : null,
+    swing ? "Exit: trailing, stop ikut bergeser 3× ATR dari harga terbaik setiap candle 4 jam tutup" : null,
     sizing(s),
     `Waktu: ${wib(s.signal_at)}`,
     trend ? "⏱ Sinyal harian: masuk di sekitar harga entry. Kalau harga sudah lari jauh, lewati." : null,
-    !trend && s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
+    !trend && s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
     "",
     "<i>Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
     `${APP_URL}/signals`,

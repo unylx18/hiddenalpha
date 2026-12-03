@@ -4,6 +4,7 @@ import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { getClosedSignals, summarize, type ClosedSignal } from "@/lib/track-record";
 import { DEFAULT_STAKE, compactCapital, formatUsd, pnlUsd } from "@/lib/trading/v2/stake";
+import { ENGINES, LIVE_ENGINES, isLiveEngine } from "@/lib/trading/v2/signal-feed";
 
 export const metadata: Metadata = {
   title: "Track record",
@@ -111,7 +112,7 @@ function Stats({ rows }: { rows: ClosedSignal[] }) {
 
 export default async function TrackRecordPage() {
   const all = await getClosedSignals(500);
-  const rows = all ? all.filter(r => (r.engine ?? "alpha-v1") === "trend-d1") : null;
+  const rows = all ? all.filter(r => isLiveEngine(r.engine ?? "alpha-v1")) : null;
   const archive = all ? all.filter(r => (r.engine ?? "alpha-v1") === "alpha-v1") : [];
 
   return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
@@ -122,13 +123,21 @@ export default async function TrackRecordPage() {
         Setiap sinyal yang sudah selesai, persis seperti yang dikirim ke pelanggan. Sinyal yang masih berjalan hanya terlihat oleh pelanggan.
       </p>
       <div className="mt-6 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-5 text-[13px] leading-6 text-[var(--ha-muted)]">
-        <b className="text-[var(--ha-ink)]">Trend Harian, live sejak 3 Des 2026.</b> Mengikuti tren besar di 29 koin utama: masuk saat harga menembus titik tertinggi atau terendah 20 hari, lalu stop ikut naik mengikuti harga sehingga profit dibiarkan berjalan. Sekitar 1 dari 3 sinyal profit, dan profitnya rata-rata 2× lebih besar dari ruginya.
+        <b className="text-[var(--ha-ink)]">Tiga kategori sinyal, dicatat terpisah.</b> {LIVE_ENGINES.map(id => `${ENGINES[id].name} (${ENGINES[id].perDay})`).join(", ")}. Trend Harian live sejak 3 Des 2026 dan punya uji historis terpanjang; Swing 4 Jam dan Intraday dipublikasikan setelahnya. Angka di bawah gabungan semua kategori, lalu per kategori.
       </div>
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">Data track record sedang tidak bisa dimuat. Coba lagi sebentar lagi.</p> : <>
         <Stats rows={rows}/>
         <div className="mt-5"><EquityCurve rows={rows}/></div>
-        <SignalTable rows={rows}/>
+        {LIVE_ENGINES.map(id => {
+          const mine = rows.filter(r => r.engine === id);
+          return <section key={id} className="mt-10">
+            <h2 className="text-[18px] font-bold">{ENGINES[id].name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {ENGINES[id].tf} · {mine.length} sinyal selesai</span></h2>
+            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{ENGINES[id].style}</p>
+            {mine.length ? <><Stats rows={mine}/><SignalTable rows={mine}/></>
+              : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">Belum ada sinyal yang selesai di kategori ini.</p>}
+          </section>;
+        })}
         <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">Hasil dalam dolar adalah simulasi untuk modal {compactCapital(STAKE.capital)} dengan risiko {STAKE.riskPct}% per sinyal, sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya.</p>
 
         {archive.length > 0 && <details className="mt-10 rounded-xl border border-[var(--ha-line)] p-5">

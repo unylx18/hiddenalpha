@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { ACTIVE_ENGINE, ENGINES, feedStats, toFeedSignal, type SignalRow } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow } from "@/lib/trading/v2/signal-feed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -13,14 +13,16 @@ export async function GET(request: Request) {
     return Response.json({ success: false, error: "Signal database is not configured." }, { status: 503 });
   }
   const params = new URL(request.url).searchParams;
-  const limit = Math.min(Math.max(Number(params.get("limit") ?? 100) || 100, 1), 200);
-  const wanted = params.get("engine") ?? ACTIVE_ENGINE;
-  const engine = wanted in ENGINES ? wanted : ACTIVE_ENGINE;
+  const limit = Math.min(Math.max(Number(params.get("limit") ?? 150) || 150, 1), 300);
+  // Default: every live category together. ?engine=<id> narrows to one (also the retired archive).
+  const wanted = params.get("engine");
+  const engine = wanted && wanted in ENGINES ? wanted : "live";
+  const engines: string[] = engine === "live" ? [...LIVE_ENGINES] : [engine];
   const db = await createClient();
   const { data, error } = await db.from("ha_signals")
     .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason")
     .eq("source", "live")
-    .eq("engine", engine)
+    .in("engine", engines)
     .order("signal_at", { ascending: false })
     .limit(limit);
   if (error) {

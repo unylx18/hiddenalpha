@@ -27,12 +27,17 @@ export type SignalRow = {
   exit_reason?: string | null;
 };
 
-/** Engine currently publishing signals. Older engines stay visible as an archive. */
+/** Headline engine (longest-tested). Every engine in LIVE_ENGINES publishes to customers. */
 export const ACTIVE_ENGINE = "trend-d1";
-export const ENGINES: Record<string, { name: string; short: string; retired?: string }> = {
-  "trend-d1": { name: "Trend Harian", short: "Trend" },
-  "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", retired: "2026-12-03" },
+export const LIVE_ENGINES = ["trend-d1", "swing-4h", "intraday-15m"] as const;
+export type EngineInfo = { name: string; short: string; tf: string; perDay: string; style: string; retired?: string };
+export const ENGINES: Record<string, EngineInfo> = {
+  "trend-d1": { name: "Trend Harian", short: "Trend", tf: "1D", perDay: "± 1–2 / minggu", style: "Ikut tren besar, ditahan berhari-hari sampai tren patah." },
+  "swing-4h": { name: "Swing 4 Jam", short: "Swing", tf: "4J", perDay: "± 1 / hari", style: "Breakout 4 jam, stop ikut naik (trailing) saat harga jalan." },
+  "intraday-15m": { name: "Intraday 15m", short: "Intraday", tf: "15m", perDay: "± 5–10 / hari", style: "Entry limit saat harga balik ke VWAP, target 2× risiko, selesai dalam jam." },
+  "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", tf: "1J", perDay: "-", style: "Engine lama, sudah pensiun.", retired: "2026-12-03" },
 };
+export const isLiveEngine = (e: string) => (LIVE_ENGINES as readonly string[]).includes(e);
 
 /** How long a published signal stays actionable (enforced in the database). */
 export const SIGNAL_VALID_MINUTES = 60;
