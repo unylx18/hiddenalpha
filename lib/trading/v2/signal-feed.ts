@@ -92,3 +92,29 @@ export function minutesLeft(validUntil: string | null, now: number): number | nu
   if (!validUntil) return null;
   return Math.max(0, Math.ceil((Date.parse(validUntil) - now) / 60_000));
 }
+
+/** Never suggest more than this; sizing comes from risk, not from a leverage number. */
+export const MAX_LEVERAGE = 5;
+/** Distance from entry to stop, in percent of entry. */
+export function stopDistancePct(s: { entry: number; stop: number }): number {
+  return s.entry > 0 ? (Math.abs(s.entry - s.stop) / s.entry) * 100 : 0;
+}
+/**
+ * Position size (as a multiple of account equity) so that hitting the stop loses `riskPct`
+ * of equity. 1% risk with a 0.5% stop -> 2x equity notional.
+ */
+export function sizeForRisk(s: { entry: number; stop: number }, riskPct = 1): number {
+  const d = stopDistancePct(s);
+  return d > 0 ? riskPct / d : 0;
+}
+/** Leverage needed for that size, capped at MAX_LEVERAGE (null when the size needs more). */
+export function leverageForRisk(s: { entry: number; stop: number }, riskPct = 1): number | null {
+  const x = sizeForRisk(s, riskPct);
+  if (!(x > 0)) return null;
+  const lev = Math.max(1, Math.ceil(x));
+  return lev <= MAX_LEVERAGE ? lev : null;
+}
+/** "1,6× modal" style label. */
+export function sizeLabel(s: { entry: number; stop: number }, riskPct = 1): string {
+  return `${sizeForRisk(s, riskPct).toLocaleString("id-ID", { maximumFractionDigits: 1 })}× modal`;
+}

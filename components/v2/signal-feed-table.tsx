@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Check, CircleDot, Loader2, RefreshCw, UserPlus, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { minutesLeft, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { MAX_LEVERAGE, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import SignalBell from "./signal-bell";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 
@@ -70,7 +70,6 @@ function tzLabel() {
 
 function Status({ s, now }: { s: FeedSignal; now: number }) {
   const pct = s.resultPct ?? 0;
-  const roe = pct * s.leverage;
   const sign = (v: number) => (v > 0 ? "+" : "") + v.toFixed(2);
   if (s.status === "PENDING") {
     const left = minutesLeft(s.validUntil, now);
@@ -82,10 +81,21 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
   if (s.status === "OPEN") return <span className="inline-flex items-center gap-1.5 text-[var(--ha-cyan)]"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>On running</span>;
   if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak valid · entry tidak tersentuh</span>;
   const win = (s.resultR ?? 0) > 0;
-  const label = s.status === "WIN" ? "TP hit" : s.status === "LOSS" ? "SL hit" : "Time exit";
+  const label = s.status === "WIN" ? "TP kena" : s.status === "LOSS" ? "SL kena" : "Ditutup (waktu)";
   return <span className={win ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>
     <b>{label}</b> <span className="tabular-nums">{sign(pct)}%</span>
-    <span className="block text-[11px] opacity-80 tabular-nums">{sign(roe)}% ROE · {sign(s.resultR ?? 0)}R{s.ambiguous ? " · same-candle" : ""}</span>
+    <span className="block text-[11px] opacity-80 tabular-nums">{sign(s.resultR ?? 0)}R · {sign((s.resultR ?? 0))}% modal pada risiko 1%{s.ambiguous ? " · candle sama" : ""}</span>
+  </span>;
+}
+
+/** Position size for 1% account risk, with the leverage that needs (never above MAX_LEVERAGE). */
+function SizeCell({ s }: { s: FeedSignal }) {
+  const lev = leverageForRisk(s, 1);
+  return <span className="inline-flex flex-col">
+    <span className="font-medium text-[var(--ha-ink)]">{sizeLabel(s, 1)}</span>
+    <span className={"text-[11px] " + (lev ? "text-[var(--ha-faint)]" : "text-[var(--ha-warn)]")}>
+      SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% · {lev ? `lev ${lev}x` : `butuh > ${MAX_LEVERAGE}x, kecilkan risiko`}
+    </span>
   </span>;
 }
 
@@ -168,7 +178,7 @@ export default function SignalFeedTable() {
               <table className="w-full min-w-[980px] text-left text-[13px]">
                 <thead className="text-[11px] uppercase tracking-[.12em] text-[var(--ha-faint)]">
                   <tr className="border-b border-[var(--ha-line)]">
-                    {["Signal", "Pair", "Position", "Entry", "Take profit", "Stop loss", "Lev.", "Executed", "Status", "Follow"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
+                    {["Waktu", "Pair", "Posisi", "Entry", "Take profit", "Stop loss", "Ukuran · risiko 1%", "Entry kena", "Status", "Follow"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -179,7 +189,7 @@ export default function SignalFeedTable() {
                     <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}</td>
                     <td className="px-4 py-3.5 tabular-nums text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</td>
                     <td className="px-4 py-3.5 tabular-nums text-[var(--ha-bear)]">{formatPrice(s.stop)}</td>
-                    <td className="px-4 py-3.5 text-[var(--ha-muted)]">{s.leverage}x</td>
+                    <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s}/></td>
                     <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{fmtTime(s.filledAt)}{s.closedAt && s.filledAt && <span className="block text-[11px] text-[var(--ha-faint)]">closed {fmtTime(s.closedAt).split(" ").slice(-1)}</span>}</td>
                     <td className="px-4 py-3.5"><Status s={s} now={feed.updatedAt ?? 0}/></td>
                     <td className="px-4 py-3.5"><Follow s={s} onChange={() => void feed.reload()}/></td>
@@ -189,8 +199,8 @@ export default function SignalFeedTable() {
             </div>}
           </section>
           <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-            Entry fills when a later 5-minute candle trades through the entry price; unfilled signals expire after 3 bars. If stop and target fall in the same candle the trade counts as a loss.
-            Suggested leverage keeps a stop-out near 10% of margin. ROE = price move × leverage, before fees and funding. Not financial advice.
+            Entry dianggap kena saat candle berikutnya menyentuh harga entry; kalau tidak tersentuh dalam batas valid, sinyal tidak valid. Kalau SL dan TP kena di candle yang sama, dihitung kalah.
+            Ukuran posisi dihitung dari risiko: dengan risiko 1% modal, posisi = 1% ÷ jarak SL. Leverage tidak pernah disarankan di atas {MAX_LEVERAGE}x; kalau ukuran itu butuh lebih, kurangi risikonya. R sebelum biaya dan funding. Bukan saran keuangan.
           </p>
         </div>
       </main>;

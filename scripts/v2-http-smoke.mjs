@@ -60,7 +60,7 @@ try {
     console.log("PASS public page", path);
   }
 
-  for (const path of ["/radar", "/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/billing", "/onboarding", "/account"]) {
+  for (const path of ["/radar", "/terminal", "/signals", "/risk", "/journal", "/portfolio", "/billing", "/onboarding", "/account"]) {
     const response = await get(path);
     assert.ok([302, 303, 307].includes(response.status), path + " returned HTTP " + response.status);
     assert.equal(response.headers.get("location"), "/login?next=" + encodeURIComponent(path), path + " redirect target");
@@ -91,7 +91,7 @@ try {
   assert.equal(webhook.status, 401, "webhook without a valid token returned " + webhook.status);
   console.log("PASS payment webhook rejects a bad callback token");
 
-  for (const [from, to] of [["/v2", "/terminal"], ["/v2/scanner", "/scanner"]]) {
+  for (const [from, to] of [["/v2", "/terminal"], ["/scanner", "/radar"]]) {
     const response = await get(from);
     assert.ok([301, 308].includes(response.status), from + " returned HTTP " + response.status);
     assert.equal(response.headers.get("location"), to);

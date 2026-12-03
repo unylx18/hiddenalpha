@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { isAccountPath, isAppPath, isGuestOnlyPath, isPaidApi, isProtectedApi, safeNext } from "../lib/auth/routes.ts";
 
 test("app pages need a plan; account pages only a login", () => {
-  for (const p of ["/radar", "/terminal", "/signals", "/scanner", "/risk", "/journal", "/portfolio", "/signals/x"]) assert.equal(isAppPath(p), true, p);
+  for (const p of ["/radar", "/terminal", "/signals", "/risk", "/journal", "/portfolio", "/signals/x"]) assert.equal(isAppPath(p), true, p);
   for (const p of ["/", "/login", "/terms", "/billing", "/terminally", "/signalsx"]) assert.equal(isAppPath(p), false, p);
   for (const p of ["/onboarding", "/billing", "/reset-password", "/account", "/admin"]) assert.equal(isAccountPath(p), true, p);
   assert.equal(isGuestOnlyPath("/"), true);

@@ -93,3 +93,14 @@ test("signal validity helpers", async () => {
   assert.equal(toFeedSignal(row).following, false);
   assert.equal(toFeedSignal({ ...row, valid_until: undefined }).validUntil, null);
 });
+
+test("risk-based sizing never suggests more than 5x", async () => {
+  const { sizeForRisk, leverageForRisk, stopDistancePct, MAX_LEVERAGE } = await import("../lib/trading/v2/signal-feed.ts");
+  const s = { entry: 100, stop: 99.4 };            // 0.6% stop
+  assert.ok(Math.abs(stopDistancePct(s) - 0.6) < 1e-9);
+  assert.ok(Math.abs(sizeForRisk(s, 1) - 1 / 0.6) < 1e-9);
+  assert.equal(leverageForRisk(s, 1), 2);
+  assert.equal(leverageForRisk({ entry: 100, stop: 99.85 }, 1), null); // 0.15% stop needs 6.7x
+  assert.equal(MAX_LEVERAGE, 5);
+  assert.equal(leverageForRisk({ entry: 100, stop: 100 }, 1), null);
+});

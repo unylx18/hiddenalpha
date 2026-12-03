@@ -107,7 +107,7 @@ export default async function TrackRecordPage() {
       <div className="ha-panel mt-10 flex flex-wrap items-center justify-between gap-4 p-6">
         <div>
           <h2 className="text-[17px] font-bold">Dapat sinyal berikutnya secara live</h2>
-          <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Lengkap dengan entry, TP, SL, leverage dan alert Telegram. Gratis 7 hari.</p>
+          <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Lengkap dengan entry, TP, SL, ukuran posisi berbasis risiko dan alert Telegram. Gratis 7 hari.</p>
         </div>
         <Link href="/signup" className="ha-btn-primary">Coba gratis <ArrowRight size={15}/></Link>
       </div>

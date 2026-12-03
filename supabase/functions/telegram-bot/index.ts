@@ -67,6 +67,17 @@ const wib = (iso: string | null) => iso
 const wibClock = (iso: string) => new Date(iso).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
+/** Size from risk: 1% of equity at risk -> notional multiple of equity; leverage never above 5x. */
+function sizing(s: Signal) {
+  const d = s.entry > 0 ? (Math.abs(s.entry - s.stop) / s.entry) * 100 : 0;
+  if (!(d > 0)) return null;
+  const x = 1 / d, lev = Math.max(1, Math.ceil(x));
+  const size = x.toLocaleString("id-ID", { maximumFractionDigits: 1 });
+  return lev <= 5
+    ? `Ukuran: risiko 1% modal = posisi ${size}× modal (jarak SL ${d.toFixed(2)}%, lev ${lev}x)`
+    : `Ukuran: jarak SL ${d.toFixed(2)}% sangat dekat, risiko 1% butuh lev > 5x. Kecilkan risikonya.`;
+}
+
 export function formatNew(s: Signal) {
   const icon = s.side === "LONG" ? "🟢" : "🔴";
   const lines: (string | null)[] = [
@@ -76,7 +87,7 @@ export function formatNew(s: Signal) {
     `TP1: <code>${px(s.take_profit)}</code>`,
     s.take_profit_2 ? `TP2: <code>${px(s.take_profit_2)}</code>` : null,
     `SL: <code>${px(s.stop)}</code>`,
-    s.leverage ? `Leverage maks: ${s.leverage}x` : null,
+    sizing(s),
     `Waktu: ${wib(s.signal_at)}`,
     s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
     "",
