@@ -69,7 +69,8 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 /** Size from risk: 1% of equity at risk -> notional multiple of equity; leverage never above 5x. */
 function sizing(s: Signal) {
-  const d = s.entry > 0 ? (Math.abs(s.entry - s.stop) / s.entry) * 100 : 0;
+  const e = Number(s.entry), st = Number(s.stop);
+  const d = e > 0 ? (Math.abs(e - st) / e) * 100 : 0;
   if (!(d > 0)) return null;
   const x = 1 / d, lev = Math.max(1, Math.ceil(x));
   const size = x.toLocaleString("id-ID", { maximumFractionDigits: 1 });
