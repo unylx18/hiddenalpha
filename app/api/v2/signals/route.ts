@@ -17,12 +17,12 @@ export async function GET(request: Request) {
   // Default: every live category together. ?engine=<id> narrows to one (also the retired archive).
   const wanted = params.get("engine");
   const engine = wanted && wanted in ENGINES ? wanted : "live";
-  const engines: string[] = engine === "live" ? [...LIVE_ENGINES] : [engine];
+  const wantedEngines: string[] = engine === "live" ? [...LIVE_ENGINES] : [engine];
   const db = await createClient();
   const { data, error } = await db.from("ha_signals")
     .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason")
     .eq("source", "live")
-    .in("engine", engines)
+    .in("engine", wantedEngines)
     .order("signal_at", { ascending: false })
     .limit(limit);
   if (error) {
