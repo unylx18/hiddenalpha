@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Target } from "lucide-react";
+import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
 import { ENGINES, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
 import CoinIcon from "./coin-icon";
@@ -32,6 +32,30 @@ function Level({ k, v, cls = "", hint }: { k: string; v: string; cls?: string; h
     <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{k}</div>
     <div className={"mt-0.5 text-[17px] font-bold tabular-nums " + cls}>{v}</div>
     {hint && <div className="text-[11px] text-[var(--ha-faint)]">{hint}</div>}
+  </div>;
+}
+
+/** Share the result card (PNG): native share sheet on phones, otherwise open/download it. */
+function ShareCard({ id, name }: { id: string; name: string }) {
+  const url = `/card/signal/${id}`;
+  const [busy, setBusy] = useState(false);
+  async function share() {
+    setBusy(true);
+    try {
+      const blob = await (await fetch(url)).blob();
+      const file = new File([blob], `hidden-alpha-${name.replace(/\s+/g, "-").toLowerCase()}.png`, { type: "image/png" });
+      const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
+      if (nav.canShare?.({ files: [file] })) await nav.share({ files: [file], title: `Hidden Alpha · ${name}` });
+      else window.open(url, "_blank", "noopener");
+    } catch { window.open(url, "_blank", "noopener"); }
+    setBusy(false);
+  }
+  return <div className="space-y-2">
+    <a href={url} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl border border-[var(--ha-line)]">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={`Kartu hasil ${name}`} className="aspect-square w-full bg-[var(--ha-bg)] object-cover" loading="lazy"/>
+    </a>
+    <button type="button" onClick={share} disabled={busy} className="ha-btn-primary w-full justify-center">{busy ? <Loader2 size={15} className="animate-spin"/> : <Share2 size={15}/>}Bagikan kartu hasil</button>
   </div>;
 }
 
@@ -128,6 +152,7 @@ export default function SignalDetail({ id }: { id: string }) {
           {e && <p className="mt-3 text-[12px] text-[var(--ha-faint)]">{e.style}</p>}
         </section>}
         <section className="ha-panel flex flex-col gap-2 p-4">
+          {closed && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}
           <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="ha-btn-primary justify-center"><CandlestickChart size={15}/>Buka di Terminal</Link>
           <Link href={`/risk?entry=${s.entry}&side=${s.side}&stop=${s.stop}`} className="ha-btn-ghost justify-center"><Calculator size={15}/>Hitung ukuran posisi</Link>
           <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-5 text-[var(--ha-faint)]"><Clock3 size={12} className="mt-0.5 shrink-0"/>Sinyal berbasis aturan, bukan saran keuangan. Hasil dolar adalah simulasi journey $30.000 dengan risiko 1% per sinyal, sebelum biaya.</p>

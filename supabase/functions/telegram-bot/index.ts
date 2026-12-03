@@ -49,6 +49,11 @@ async function telegram(method: string, payload: Record<string, unknown>) {
   });
   return { status: res.status, body: await res.json().catch(() => null) as { ok?: boolean; result?: Record<string, unknown>; description?: string } | null };
 }
+/** Result card image with the text as caption; falls back to plain text if Telegram rejects it. */
+async function sendCard(chatId: number | string, id: string, text: string) {
+  const r = await telegram("sendPhoto", { chat_id: chatId, photo: `${APP_URL}/card/signal/${id}?v=1`, caption: text, parse_mode: "HTML" });
+  return r.body?.ok ? r : send(chatId, text);
+}
 const send = (chatId: number | string, text: string) =>
   telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true });
 
@@ -212,13 +217,16 @@ async function broadcast(type: "new" | "closed" | "expired", id: string) {
   if (!s || s.source !== "live") return { sent: 0 };
   const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s, await journeyFor(s.id)) : formatExpired(s);
   const channels: Record<string, boolean> = {};
-  if (CHANNEL_ID) channels.private = Boolean((await send(CHANNEL_ID, text)).body?.ok);
-  if (PUBLIC_CHANNEL_ID && type === "closed") channels.public = Boolean((await send(PUBLIC_CHANNEL_ID, text)).body?.ok);
+  // Profitable results go out as the share card image, everything else as text.
+  const card = type === "closed" && Number(s.result_r ?? 0) > 0;
+  const post = (chat: number | string) => card ? sendCard(chat, s.id, text) : send(chat, text);
+  if (CHANNEL_ID) channels.private = Boolean((await post(CHANNEL_ID)).body?.ok);
+  if (PUBLIC_CHANNEL_ID && type === "closed") channels.public = Boolean((await post(PUBLIC_CHANNEL_ID)).body?.ok);
   if (type === "expired") return { sent: 0, channels };
   const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
   let sent = 0;
   for (const { chat_id } of recipients) {
-    const r = await send(chat_id, text);
+    const r = await post(chat_id);
     if (r.body?.ok) sent++;
     // 403 = user blocked the bot: stop sending to that chat.
     else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);

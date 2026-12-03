@@ -25,7 +25,6 @@ const nextConfig: NextConfig = {
       { source: "/alerts", destination: "/signals", permanent: true },
       { source: "/performance", destination: "/journal", permanent: true },
       { source: "/tools", destination: "/risk", permanent: true },
-      { source: "/signals/:id", destination: "/signals", permanent: true },
     ];
   },
 };
