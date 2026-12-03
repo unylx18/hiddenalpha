@@ -41,14 +41,14 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
         if (!payload || typeof payload !== "object") throw new Error("Invalid ticker response");
         const data = payload as Record<string, unknown>;
         if (!res.ok || data.success !== true || !data.ticker || typeof data.ticker !== "object") {
-          throw new Error("Bybit ticker temporarily unavailable");
+          throw new Error("Harga sementara tidak tersedia");
         }
         const ticker = data.ticker as Record<string, unknown>;
         const price = ticker.lastPrice;
         const change = ticker.price24hChange;
         if (ticker.symbol !== symbol || typeof price !== "number" || !Number.isFinite(price) ||
             price <= 0 || typeof change !== "number" || !Number.isFinite(change)) {
-          throw new Error("Invalid Bybit market quote");
+          throw new Error("Data harga tidak valid");
         }
         if (!active) return;
         setNow(Date.now());
@@ -152,7 +152,7 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
   }
 
   if (!state || state.symbol !== symbol) {
-    return <div className="text-right text-[11px] text-[#8eb2c5]">Loading Bybit quote...</div>;
+    return <div className="text-right text-[11px] text-[#8eb2c5]">Memuat harga…</div>;
   }
   if (!state.value) {
     return <div className="text-right">
@@ -169,8 +169,8 @@ export default function LiveMarketQuote({ symbol }: { symbol: SymbolKey }) {
     <div className={"text-[12px] font-semibold " +
       (q.change24h === null ? "text-[#8eb2c5]" : q.change24h >= 0 ? "text-[#1fc47f]" : "text-[#f0505c]")}>
       {!fresh ? "Last quote is stale" : q.change24h === null ? "24h change unavailable" :
-        (q.change24h >= 0 ? "+" : "") + q.change24h.toFixed(2) + "% · Bybit 24h"}
+        (q.change24h >= 0 ? "+" : "") + q.change24h.toFixed(2) + "% · 24 jam"}
     </div>
-    <div className="text-[9px] text-[#8eb2c5]">{!fresh?"Stale "+(q.source==="WEBSOCKET"?"socket":"REST")+" quote":q.source === "WEBSOCKET" ? "Live Bybit ticker" : "Bybit snapshot"} · {new Date(q.fetchedAt).toLocaleTimeString()}</div>
+    <div className="text-[9px] text-[#8eb2c5]">{!fresh?"Stale "+(q.source==="WEBSOCKET"?"socket":"REST")+" quote":q.source === "WEBSOCKET" ? "Harga live" : "Harga terbaru"} · {new Date(q.fetchedAt).toLocaleTimeString()}</div>
   </div>;
 }

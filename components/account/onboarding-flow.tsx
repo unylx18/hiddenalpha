@@ -80,7 +80,7 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
         <div>
           <h2 className="mb-2.5 flex items-center gap-2 text-[13px] font-bold"><Target size={15} className="text-[var(--ha-cyan)]"/> Apa yang kamu trade?</h2>
           <div className="grid gap-2">
-            <Choice value="crypto" current={markets} onPick={setMarkets} title="Crypto perpetual" hint="BTC, ETH, SOL dan 9 lainnya di Bybit. Sinyal mencakup semua ini."/>
+            <Choice value="crypto" current={markets} onPick={setMarkets} title="Crypto perpetual" hint="BTC, ETH, SOL dan ratusan koin lain. Sinyal memantau 29 koin utama."/>
             <Choice value="forex" current={markets} onPick={setMarkets} title="Forex & emas" hint="Chart dan analisis XAUUSD, EURUSD, GBPUSD."/>
             <Choice value="both" current={markets} onPick={setMarkets} title="Keduanya" hint="Ganti market dari bar atas."/>
           </div>

@@ -8,6 +8,8 @@ export type Account = {
   onboarded: boolean;
   subscription: SubscriptionRow | null;
   access: AccessState;
+  /** The analyst (Hidden Alpha team). UI hint only; the database enforces it with ha_is_admin(). */
+  isAdmin: boolean;
 };
 
 /** Server-only: the signed-in user's profile and plan, or null for guests. */
@@ -16,9 +18,10 @@ export async function getAccount(): Promise<Account | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: subscription }] = await Promise.all([
+  const [{ data: profile }, { data: subscription }, { data: admin }] = await Promise.all([
     supabase.from("profiles").select("display_name,onboarded_at").eq("id", user.id).maybeSingle(),
     supabase.from("subscriptions").select("plan,status,trial_ends_at,current_period_end").eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("ha_is_admin"),
   ]);
   const sub = (subscription as SubscriptionRow | null) ?? null;
   return {
@@ -28,9 +31,10 @@ export async function getAccount(): Promise<Account | null> {
     onboarded: Boolean(profile?.onboarded_at),
     subscription: sub,
     access: accessFromSubscription(sub),
+    isAdmin: admin === true,
   };
 }
 
 /** Fields safe to hand to client components. */
-export type AccountSummary = Pick<Account, "email" | "displayName" | "access">;
-export const summarize = (a: Account): AccountSummary => ({ email: a.email, displayName: a.displayName, access: a.access });
+export type AccountSummary = Pick<Account, "userId" | "email" | "displayName" | "access" | "isAdmin">;
+export const summarize = (a: Account): AccountSummary => ({ userId: a.userId, email: a.email, displayName: a.displayName, access: a.access, isAdmin: a.isAdmin });

@@ -258,7 +258,7 @@ export default function V2Portfolio() {
                   hint={form.symbol==="XAUUSD"?"Troy ounces":form.symbol==="EURUSD"||form.symbol==="GBPUSD"?"Base currency units":"Base crypto units"}/>
                 <Input label="Average cost per unit (USD)" value={form.costPerUnitUsd} onChange={v=>update("costPerUnitUsd",v)}/>
                 <Input label="Current manual mark / unit (USD)" value={form.markPerUnitUsd} onChange={v=>update("markPerUnitUsd",v)}
-                  hint="This is your input, not a TradingView or Bybit live quote."/>
+                  hint="This is your input, not a live exchange quote."/>
               </div>
               <button type="submit" disabled={Boolean(parsed.error)}
                 className="w-full rounded-lg border border-[#1d4a66] bg-[#0d2638] px-4 py-3 text-[12px] font-bold disabled:opacity-40">{editingId?"Update manual holding":"Save manual holding"}</button>

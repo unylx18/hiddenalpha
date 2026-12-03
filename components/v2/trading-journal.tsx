@@ -228,7 +228,7 @@ export default function V2TradingJournal() {
 
       <div className="flex items-start gap-3 rounded-lg border border-[#14364d] bg-[#0a2647] px-4 py-3 text-[11px] leading-5 text-[#8eb2c5]">
         <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#22c8f5]"/>
-        <div><strong>Local browser storage only — not encrypted or cloud-backed.</strong> Entries stay on this browser profile, may be lost if site data is cleared, and are accessible to scripts with access to this origin. Avoid shared devices and export CSV backups regularly. No Supabase, OANDA, Bybit account connection or orders.</div>
+        <div><strong>Local browser storage only — not encrypted or cloud-backed.</strong> Entries stay on this browser profile, may be lost if site data is cleared, and are accessible to scripts with access to this origin. Avoid shared devices and export CSV backups regularly. No exchange or broker account connection or orders.</div>
       </div>
 
       {decoded.storageError && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}

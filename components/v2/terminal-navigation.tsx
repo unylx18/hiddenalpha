@@ -4,7 +4,7 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {useEffect,useRef} from "react";
 import {
-  BellRing,BookOpen,CreditCard,LayoutDashboard,LogOut,Radar,ShieldCheck,Wallet,X,
+  BellRing,BookOpen,CreditCard,GraduationCap,LayoutDashboard,LogOut,MessageCircle,Radar,ShieldCheck,Telescope,Wallet,X,
 } from "lucide-react";
 import {Logo as BrandLogo} from "./logo-mark";
 import {useAccount} from "@/components/account/account-context";
@@ -14,6 +14,11 @@ const workspaceLinks=[
   {name:"Radar Pasar",href:"/radar",icon:Radar},
   {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
   {name:"Sinyal",href:"/signals",icon:BellRing},
+  {name:"Outlook",href:"/outlook",icon:Telescope},
+] as const;
+const learnLinks=[
+  {name:"Private Analyst",href:"/analyst",icon:MessageCircle},
+  {name:"Course",href:"/course",icon:GraduationCap},
 ] as const;
 const toolLinks=[
   {name:"Jurnal Trading",href:"/journal",icon:BookOpen},
@@ -36,6 +41,10 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
     <div>
       <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Pasar</div>
       <div className="space-y-0.5">{workspaceLinks.map(item=>makeLink(item))}</div>
+    </div>
+    <div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Analyst & belajar</div>
+      <div className="space-y-0.5">{learnLinks.map(item=>makeLink(item))}</div>
     </div>
     <div>
       <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Alat</div>

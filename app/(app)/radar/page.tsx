@@ -3,7 +3,7 @@ import MarketRadar from "@/components/v2/market-radar";
 
 export const metadata: Metadata = {
   title: "Radar Pasar",
-  description: "Semua perpetual USDT Bybit dalam satu layar: heatmap, top movers, funding dan open interest.",
+  description: "Ratusan pasar crypto futures dalam satu layar: heatmap, top movers, funding dan open interest.",
 };
 
 export default function RadarPage() {

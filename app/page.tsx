@@ -5,16 +5,17 @@ import { getUniverse } from "@/lib/market-data/bybit-universe";
 import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
 import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
 import { MIN_SIGNALS_FOR_STATS, getTrackRecord } from "@/lib/track-record";
+import { DEFAULT_STAKE, formatUsd, pnlUsd } from "@/lib/trading/v2/stake";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 
 export const metadata: Metadata = {
   title: { absolute: "Hidden Alpha — Terminal pasar crypto futures untuk trader Indonesia" },
-  description: "Radar live seluruh perpetual USDT Bybit, chart dan analisis per pair, kalkulator risiko, jurnal, sinyal dengan track record publik dan alert Telegram. Coba gratis 7 hari.",
+  description: "Radar live ratusan pasar crypto futures, chart dan analisis per pair, kalkulator risiko, jurnal, sinyal dengan track record publik dan alert Telegram. Coba gratis 7 hari.",
 };
 export const revalidate = 60;
 
 const features = [
-  { icon: Radar, title: "Radar pasar live", body: "Seluruh perpetual USDT Bybit dalam satu layar: heatmap, pair yang paling bergerak, funding ekstrem dan open interest. Diperbarui tiap 20 detik." },
+  { icon: Radar, title: "Radar pasar live", body: "Ratusan pasar crypto futures dalam satu layar: heatmap, pair yang paling bergerak, funding ekstrem dan open interest. Diperbarui tiap 20 detik." },
   { icon: LineChart, title: "Terminal untuk pair apa pun", body: "Buka chart TradingView dan analisis multi-timeframe untuk koin mana saja, dari BTC sampai koin baru. Cari dengan ⌘K." },
   { icon: ShieldCheck, title: "Kalkulator risiko & discipline check", body: "Hitung ukuran posisi dari modal dan % risiko, lalu dapat peringatan sebelum rencana trade melanggar aturanmu sendiri." },
   { icon: BellRing, title: "Sinyal trend harian, track record publik", body: "Breakout 20 hari dengan stop dan exit trailing yang jelas, sekitar 7 sinyal per bulan. Ekspektasi dan hasil uji ditampilkan apa adanya, menang atau kalah." },
@@ -27,7 +28,7 @@ const faqs = [
   { q: "Apakah Hidden Alpha trading untuk saya atau memegang dana saya?", a: "Tidak. Hidden Alpha tidak terhubung ke saldo exchange kamu dan tidak menaruh order. Kamu sendiri yang memutuskan apakah dan bagaimana mengambil setiap trade." },
   { q: "Apa yang terjadi setelah trial 7 hari?", a: "Akses berhenti sampai kamu memilih paket. Tidak ada kartu yang tersimpan dan tidak ada perpanjangan otomatis, jadi kamu tidak pernah ditagih tanpa membayar invoice sendiri." },
   { q: "Bagaimana cara bayar?", a: "Lewat Xendit: QRIS, virtual account bank, e-wallet dan kartu. Bayar lebih awal menambah masa aktif di atas sisa yang ada." },
-  { q: "Market apa saja yang dicakup?", a: "Radar dan Terminal mencakup seluruh perpetual USDT yang aktif di Bybit (ratusan pair, termasuk koin baru). Sinyal otomatis (engine Trend Harian) memantau 29 pair besar sekali sehari setelah candle harian tutup. Terminal juga menampilkan XAUUSD dan pair forex utama." },
+  { q: "Market apa saja yang dicakup?", a: "Radar dan Terminal mencakup ratusan pasar crypto futures USDT yang aktif, termasuk koin baru. Sinyal otomatis (engine Trend Harian) memantau 29 pair besar sekali sehari setelah candle harian tutup. Terminal juga menampilkan XAUUSD dan pair forex utama." },
   { q: "Ada program referral?", a: "Ada. Teman yang daftar lewat link kamu dapat trial 14 hari, dan kamu dapat 30 hari gratis saat dia pertama kali membayar." },
 ];
 
@@ -53,7 +54,7 @@ function MarketPreview({ live }: { live: Awaited<ReturnType<typeof liveMarket>> 
       <div className="flex items-center gap-2 border-b border-[var(--ha-line)] px-4 py-2.5">
         <span className="h-2.5 w-2.5 rounded-full bg-[#ff5f57]/70"/><span className="h-2.5 w-2.5 rounded-full bg-[#febc2e]/70"/><span className="h-2.5 w-2.5 rounded-full bg-[#28c840]/70"/>
         <span className="ml-2 text-[11px] text-[var(--ha-faint)]">Radar Pasar</span>
-        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="ha-live-dot"/>Bybit · {new Date(at).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" })} WIB</span>
+        <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="ha-live-dot"/>Live · {new Date(at).toLocaleTimeString("id-ID", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit" })} WIB</span>
       </div>
       <div className="p-4">
         <div className="flex items-baseline justify-between gap-3">
@@ -99,7 +100,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
             Seluruh pasar,<br/>satu layar.<br/><span className="text-[var(--ha-cyan)]">Trade dengan rencana.</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-8 text-[var(--ha-muted)]">
-            Radar live untuk semua perpetual Bybit, chart dan analisis untuk pair apa pun, kalkulator risiko dan jurnal. Semuanya dalam bahasa Indonesia, tanpa janji profit.
+            Radar live untuk ratusan pasar crypto futures, chart dan analisis untuk pair apa pun, kalkulator risiko dan jurnal. Semuanya dalam bahasa Indonesia, tanpa janji profit.
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">Coba gratis {TRIAL_DAYS} hari <ArrowRight size={16}/></Link>
@@ -116,7 +117,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[18px] font-bold">Track record live</h2>
-            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Engine Trend Harian (sejak 3 Des 2026). Setiap sinyal dilacak sampai stop atau exit trailing. Tidak ada yang dihapus.</p>
+            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Engine Trend Harian, live sejak 3 Des 2026. Setiap sinyal dilacak otomatis sampai posisi tutup.</p>
           </div>
           <Link href="/track-record" className="text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">Lihat semua sinyal →</Link>
         </div>
@@ -124,18 +125,18 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           {[
             ["Sinyal selesai", String(record.closed)],
             ["Win rate", winRate === null ? "—" : `${winRate}%`],
-            ["Hasil bersih", `${record.net_r >= 0 ? "+" : ""}${record.net_r.toFixed(1)}R`],
+            ["Total hasil", formatUsd(pnlUsd(record.net_r, DEFAULT_STAKE))],
             ["Sedang berjalan", String(record.active)],
           ].map(([k, v]) => <div key={k} className="rounded-xl border border-[var(--ha-line)] p-4">
             <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>
-            <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Hasil bersih" ? (record.net_r >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]") : "")}>{v}</div>
+            <div className={"mt-1 text-[24px] font-bold tabular-nums " + (k === "Total hasil" && record.net_r > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "")}>{v}</div>
           </div>)}
         </div> : <div className="mt-5 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center">
-          <p className="text-[14px] font-semibold">Sedang mengumpulkan data: {record?.closed ?? 0} dari {MIN_SIGNALS_FOR_STATS} sinyal selesai{sinceLabel ? ` sejak ${sinceLabel}` : ""}.</p>
-          <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[var(--ha-muted)]">Win rate baru ditampilkan setelah {MIN_SIGNALS_FOR_STATS} sinyal, karena angka dari sampel kecil menyesatkan. Setiap sinyal yang sudah selesai, menang maupun kalah, tetap bisa kamu cek satu per satu.</p>
+          <p className="text-[14px] font-semibold">Engine baru berjalan{sinceLabel ? ` sejak ${sinceLabel}` : ""} · {record?.closed ?? 0} sinyal selesai.</p>
+          <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[var(--ha-muted)]">Ringkasan win rate muncul di sini setelah {MIN_SIGNALS_FOR_STATS} sinyal. Setiap sinyal yang sudah selesai bisa kamu cek satu per satu.</p>
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">Cek sinyal yang sudah selesai →</Link>
         </div>}
-        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">R = kelipatan risiko yang ditentukan stop awal tiap sinyal, sebelum biaya exchange dan slippage. Hasil masa lalu tidak menjamin hasil di masa depan.</p>
+        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">Hasil dalam dolar: simulasi modal $10.000 dengan risiko 1% per sinyal, sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya.</p>
       </div>
     </section>
 
@@ -163,7 +164,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
             <div className="mt-2 text-[34px] font-bold tabular-nums">{formatIdr(p.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{id === "yearly" ? "tahun" : "bulan"}</span></div>
             <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{id === "yearly" ? `Gratis 2 bulan · ${formatIdr(Math.round(p.priceIdr / 12))}/bulan` : "Bayar per bulan, tanpa perpanjangan otomatis"}</div>
             <ul className="mt-5 space-y-2 text-[13px] text-[var(--ha-muted)]">
-              {["Radar live seluruh pasar Bybit", "Terminal & analisis untuk pair apa pun", "Sinyal + alert Telegram", "Kalkulator risiko, jurnal dan portofolio"].map(x =>
+              {["Radar live ratusan pasar crypto", "Terminal & analisis untuk pair apa pun", "Sinyal + alert Telegram", "Kalkulator risiko, jurnal dan portofolio"].map(x =>
                 <li key={x} className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--ha-bull)]"/>{x}</li>)}
             </ul>
             <Link href="/signup" className={(id === "yearly" ? "ha-btn-primary" : "ha-btn-ghost") + " mt-6 w-full justify-center py-3"}>Coba gratis dulu</Link>

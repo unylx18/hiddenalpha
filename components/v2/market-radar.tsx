@@ -212,7 +212,7 @@ export default function MarketRadar() {
     <header className="sticky top-14 z-30 flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
         <h1 className="text-[18px] font-semibold tracking-tight">Radar Pasar</h1>
-        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} perpetual USDT di Bybit, diperbarui tiap 20 detik` : "Memuat seluruh pasar Bybit…"}</p>
+        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} pasar crypto futures, diperbarui tiap 20 detik` : "Memuat pasar…"}</p>
       </div>
       <button type="button" onClick={() => void u.reload()} title="Muat ulang" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
     </header>

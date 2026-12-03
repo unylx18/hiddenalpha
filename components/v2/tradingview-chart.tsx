@@ -9,7 +9,7 @@ import type { SymbolKey } from "./instruments";
  * TradingView's iframe, logo and attribution must not be removed or obscured.
  */
 const FOREX_CHART: Record<string, string> = { XAUUSD: "OANDA:XAUUSD", EURUSD: "OANDA:EURUSD", GBPUSD: "OANDA:GBPUSD" };
-/** TradingView symbol for any Bybit USDT perpetual or chart-only forex pair. */
+/** TradingView symbol for any USDT perpetual or chart-only forex pair. */
 const chartSymbol = (symbol: SymbolKey) => FOREX_CHART[symbol] ?? `BYBIT:${symbol}.P`;
 
 const tvIntervals: Record<string, string> = {
@@ -26,10 +26,13 @@ export default function TradingViewChart({
   symbol,
   timeframe,
   focus=false,
+  className,
 }: {
   symbol: SymbolKey;
   timeframe: string;
   focus?: boolean;
+  /** Height classes; defaults to the classic terminal sizes. */
+  className?: string;
 }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const widgetSymbol = chartSymbol(symbol);
@@ -83,7 +86,7 @@ export default function TradingViewChart({
       timezone: "Asia/Makassar",
       theme: "dark",
       style: "1",
-      locale: "en",
+      locale: "id",
       allow_symbol_change: false,
       save_image: false,
       hide_top_toolbar: false,
@@ -94,7 +97,7 @@ export default function TradingViewChart({
       calendar: false,
       hotlist: false,
       support_host: "https://www.tradingview.com",
-      backgroundColor: "#071723",
+      backgroundColor: "#050e17",
       gridColor: "rgba(41,95,124,0.12)",
       withdateranges: true,
       studies: [],
@@ -107,7 +110,7 @@ export default function TradingViewChart({
   }, [widgetSymbol, interval]);
 
   return (
-    <div className={focus?"relative h-[min(74vh,860px)] min-h-[450px] w-full":"relative h-[365px] w-full md:h-[400px] 2xl:h-[410px]"}>
+    <div className={className ?? (focus?"relative h-[min(74vh,860px)] min-h-[450px] w-full":"relative h-[365px] w-full md:h-[400px] 2xl:h-[410px]")}>
       <div ref={hostRef} className="absolute inset-0" aria-label={"TradingView chart " + widgetSymbol}/>
       <noscript>JavaScript is required to display the TradingView chart.</noscript>
     </div>

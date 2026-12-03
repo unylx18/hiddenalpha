@@ -18,7 +18,7 @@ export default function RiskDisclosurePage() {
     <ul>
       <li>Sinyal adalah hasil aturan yang diterapkan pada data harga masa lalu. Pasar berubah, dan aturan yang dulu berhasil bisa berhenti berhasil.</li>
       <li>Rentetan kalah itu normal. Beberapa stop loss berturut-turut bukan tanda kerusakan.</li>
-      <li>Hasil yang kami publikasikan diukur dalam R (kelipatan jarak stop loss) dan belum termasuk biaya exchange, funding dan slippage. Hasil nyatamu akan berbeda, dan sering lebih buruk.</li>
+      <li>Hasil yang kami publikasikan dalam dolar adalah simulasi untuk modal dan risiko per sinyal tertentu, dan belum termasuk biaya exchange, funding dan slippage. Hasil nyatamu akan berbeda, dan bisa lebih buruk.</li>
       <li>Hasil masa lalu, termasuk track record live yang kami tampilkan, tidak menjamin hasil di masa depan.</li>
     </ul>
 
@@ -26,7 +26,7 @@ export default function RiskDisclosurePage() {
     <p>Leverage yang disarankan dihitung supaya stop loss berada jauh sebelum harga likuidasi. Itu batas atas, bukan target. Leverage lebih tinggi tidak mengubah seberapa jauh harga harus bergerak melawanmu sampai kena stop loss; yang berubah adalah berapa banyak uang yang hilang saat itu terjadi. Banyak trader rugi karena memakai leverage yang terlalu besar untuk modalnya.</p>
 
     <h2>Risiko data dan teknis</h2>
-    <p>Data pasar berasal dari pihak ketiga seperti Bybit dan bisa terlambat, salah atau tidak tersedia. Alert, termasuk lewat Telegram, bisa terlambat atau tidak terkirim. Selalu cek harga live di exchange sebelum trading.</p>
+    <p>Data pasar berasal dari penyedia data pihak ketiga dan bisa terlambat, salah atau tidak tersedia. Alert, termasuk lewat Telegram, bisa terlambat atau tidak terkirim. Selalu cek harga live di exchange sebelum trading.</p>
 
     <h2>Tanggung jawabmu</h2>
     <ul>

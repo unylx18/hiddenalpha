@@ -102,15 +102,21 @@ export function formatNew(s: Signal) {
   return lines.filter((line): line is string => line !== null).join("\n");
 }
 
+/** Result in dollars for the reference stake shown on the site: $10,000 capital, 1% risk per signal. */
+const usd = (r: number) => {
+  const v = r * 100, a = Math.abs(v);
+  return `${v > 0 ? "+" : v < 0 ? "-" : ""}$${a.toLocaleString("en-US", { maximumFractionDigits: a >= 100 ? 0 : 2 })}`;
+};
+
 export function formatClosed(s: Signal) {
   const r = s.result_r === null ? null : Number(s.result_r);
-  const head = s.exit_reason === "channel" ? ((s.result_r ?? 0) > 0 ? "✅ Exit trailing" : "↩️ Exit trailing")
-    : s.exit_reason === "stop" ? "❌ Stop kena"
-    : s.status === "WIN" ? "✅ Take profit" : s.status === "LOSS" ? "❌ Stop loss" : "⏱ Ditutup (waktu habis)";
+  const win = (r ?? 0) > 0;
+  const head = win ? "🟢💰 PROFIT" : s.exit_reason === "channel" ? "↩️ Exit trailing" : "⛔ Stop loss";
   return [
-    `${head}: <b>${s.side} ${esc(s.symbol)}</b> · ${esc(s.timeframe)}`,
-    r === null ? "" : `Hasil: <b>${r >= 0 ? "+" : ""}${r.toFixed(2)}R</b>`,
+    `${head}: <b>${s.side} ${esc(s.symbol)}</b>`,
+    r === null ? "" : win ? `Hasil: <b>${usd(r)}</b> 🚀` : `Hasil: ${usd(r)}`,
     `Dibuka ${wib(s.signal_at)} · ditutup ${wib(s.closed_at)}`,
+    "<i>Simulasi modal $10.000, risiko 1% per sinyal.</i>",
   ].filter(Boolean).join("\n");
 }
 
@@ -138,6 +144,27 @@ async function handleUpdate(update: Record<string, unknown>) {
     return;
   }
   await send(chatId, "Perintah: /stop untuk berhenti menerima alert.");
+}
+
+/** Private Analyst: forward a chat message to the other side's Telegram. */
+async function relayChat(id: string) {
+  const rows = await (await rest(`ha_chat_messages?id=eq.${encodeURIComponent(id)}&select=id,user_id,sender,body`)).json() as { user_id: string; sender: string; body: string }[];
+  const m = rows[0];
+  if (!m) return { sent: 0 };
+  const preview = esc(m.body.length > 900 ? m.body.slice(0, 900) + "…" : m.body);
+  let chats: number[] = [], text: string;
+  if (m.sender === "user") {
+    chats = (await rpc("ha_admin_telegram_chats", {}) as { chat_id: number }[]).map(x => x.chat_id);
+    const who = await (await rest(`profiles?id=eq.${m.user_id}&select=email,display_name`)).json() as { email: string | null; display_name: string | null }[];
+    text = `💬 <b>Pesan baru · Private Analyst</b>\nDari: ${esc(who[0]?.display_name || who[0]?.email || "pelanggan")}\n\n${preview}\n\nBalas di ${APP_URL}/analyst?u=${m.user_id}`;
+  } else {
+    const link = await (await rest(`telegram_links?user_id=eq.${m.user_id}&select=chat_id`)).json() as { chat_id: number }[];
+    chats = link.map(x => x.chat_id);
+    text = `💬 <b>Balasan dari analyst Hidden Alpha</b>\n\n${preview}\n\nLanjutkan obrolan: ${APP_URL}/analyst`;
+  }
+  let sent = 0;
+  for (const chat of chats) if ((await send(chat, text)).body?.ok) sent++;
+  return { sent };
 }
 
 async function broadcast(type: "new" | "closed", id: string) {
@@ -179,6 +206,10 @@ Deno.serve(async (req) => {
     });
     const me = await telegram("getMe", {});
     return Response.json({ ok: Boolean(hook.body?.ok), webhook: hook.body?.description, username: me.body?.result?.username ?? null });
+  }
+  if (body.type === "chat" && typeof body.id === "string") {
+    try { return Response.json({ ok: true, ...(await relayChat(body.id)) }); }
+    catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 502 }); }
   }
   if ((body.type === "new" || body.type === "closed") && typeof body.id === "string") {
     try { return Response.json({ ok: true, ...(await broadcast(body.type, body.id)) }); }

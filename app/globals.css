@@ -147,6 +147,14 @@ button { cursor: pointer; }
 .ha-btn-ghost:hover { background: var(--ha-cyan-soft); border-color: rgba(34, 200, 245, .35); }
 .ha-btn-primary:focus-visible, .ha-btn-ghost:focus-visible { outline: 2px solid var(--ha-cyan); outline-offset: 2px; }
 
+/* form fields */
+.ha-input {
+  border-radius: 10px; border: 1px solid var(--ha-line-strong); background: var(--ha-bg);
+  padding: 9px 12px; font-size: 14px; color: var(--ha-ink); outline: none; transition: border-color .15s ease;
+}
+.ha-input::placeholder { color: var(--ha-faint); }
+.ha-input:focus { border-color: var(--ha-cyan); }
+
 /* segmented control */
 .ha-seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; border: 1px solid var(--ha-line); background: var(--ha-bg); }
 .ha-seg > button { border-radius: 7px; padding: 6px 11px; font-size: 12px; font-weight: 600; color: var(--ha-muted); transition: color .12s, background-color .12s; white-space: nowrap; }
