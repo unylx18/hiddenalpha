@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, SIGNAL_UNIVERSE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
@@ -101,15 +101,14 @@ function SignalHeatmap({ items, sym, onPick }: { items: FeedSignal[]; sym: strin
     for (const s of items) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
     return m;
   }, [items]);
-  // Top 30 by volume, plus any coin with an active signal that is not already in it.
+  // Only the coins the engines scan, so every tile can carry a signal.
   const rows = useMemo(() => {
-    const top = [...u.rows].sort((x, y) => y.turnover24h - x.turnover24h).slice(0, 30);
-    const have = new Set(top.map(r => r.symbol));
-    return [...top, ...u.rows.filter(r => marks.has(r.symbol) && !have.has(r.symbol))].sort((x, y) => y.turnover24h - x.turnover24h);
+    const scanned = new Set([...SIGNAL_UNIVERSE, ...marks.keys()]);
+    return u.rows.filter(r => scanned.has(r.symbol)).sort((x, y) => y.turnover24h - x.turnover24h);
   }, [u.rows, marks]);
   return <section className="ha-panel p-3 md:p-4">
     <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-      <h2 className="text-[14px] font-semibold">Pasar sekarang</h2>
+      <h2 className="text-[14px] font-semibold">Koin yang dipantau engine</h2>
       <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>ada sinyal aktif ({marks.size})</span>
       <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">
         <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(-6) }}/>−6%

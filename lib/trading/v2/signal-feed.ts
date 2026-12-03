@@ -37,6 +37,10 @@ export const ENGINES: Record<string, EngineInfo> = {
   "intraday-15m": { name: "Intraday 15m", short: "Intraday", tf: "15m", perDay: "± 5–10 / hari", style: "Entry limit saat harga balik ke VWAP, target 2× risiko, selesai dalam jam." },
   "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", tf: "1J", perDay: "-", style: "Engine lama, sudah pensiun.", retired: "2026-12-03" },
 };
+/** Coins the signal engines scan (Swing 4J universe; Intraday uses the first 12 of these plus SUI). */
+export const SIGNAL_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
+  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
+  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
 export const isLiveEngine = (e: string) => (LIVE_ENGINES as readonly string[]).includes(e);
 
 /** How long a published signal stays actionable (enforced in the database). */
