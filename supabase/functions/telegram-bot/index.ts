@@ -17,6 +17,9 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
+// Optional signal channel: "@username" for a public channel or the numeric id ("-100…") for a private one.
+// The bot must be an admin of the channel with permission to post.
+const CHANNEL_ID = Deno.env.get("TELEGRAM_CHANNEL_ID") ?? "";
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
 
 type Signal = {
@@ -42,7 +45,7 @@ async function telegram(method: string, payload: Record<string, unknown>) {
   });
   return { status: res.status, body: await res.json().catch(() => null) as { ok?: boolean; result?: Record<string, unknown>; description?: string } | null };
 }
-const send = (chatId: number, text: string) =>
+const send = (chatId: number | string, text: string) =>
   telegram("sendMessage", { chat_id: chatId, text, parse_mode: "HTML", disable_web_page_preview: true });
 
 function constantTimeEqual(a: string, b: string) {
@@ -176,7 +179,8 @@ async function broadcast(type: "new" | "closed", id: string) {
   if (!s || s.source !== "live") return { sent: 0 };
   const text = type === "new" ? formatNew(s) : formatClosed(s);
   const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
-  let sent = 0;
+  let sent = 0, channel = false;
+  if (CHANNEL_ID) channel = Boolean((await send(CHANNEL_ID, text)).body?.ok);
   for (const { chat_id } of recipients) {
     const r = await send(chat_id, text);
     if (r.body?.ok) sent++;
@@ -184,7 +188,7 @@ async function broadcast(type: "new" | "closed", id: string) {
     else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);
     await new Promise(res => setTimeout(res, 40)); // stay well under Telegram's 30 msg/s
   }
-  return { sent, recipients: recipients.length };
+  return { sent, recipients: recipients.length, channel };
 }
 
 Deno.serve(async (req) => {
