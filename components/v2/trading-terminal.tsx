@@ -49,6 +49,35 @@ const WORD: Record<string, string> = {
   BULLISH: "naik", BEARISH: "turun", NEUTRAL: "datar", UP: "naik", DOWN: "turun", SIDEWAYS: "datar", STRONG: "kuat", WEAK: "lemah",
   HIGH: "tinggi", LOW: "rendah", NORMAL: "normal", ELEVATED: "ramai", EXTREME: "ekstrem", MODERATE: "sedang",
 };
+/** Plain-Indonesian wording for the engine's reasons. */
+const REASON: [RegExp, string | ((m: RegExpMatchArray) => string)][] = [
+  [/^Price is above EMA20$/, "Harga di atas rata-rata 20 candle (EMA20)"],
+  [/^Price is below EMA20$/, "Harga di bawah rata-rata 20 candle (EMA20)"],
+  [/^EMA20 is above EMA50$/, "EMA20 di atas EMA50: tren jangka pendek menguat"],
+  [/^EMA20 is below EMA50$/, "EMA20 di bawah EMA50: tren jangka pendek melemah"],
+  [/^RSI supports bullish momentum$/, "RSI mendukung momentum naik"],
+  [/^RSI supports bearish momentum$/, "RSI mendukung momentum turun"],
+  [/^RSI is strongly bullish but overbought$/, "RSI sangat kuat tapi sudah jenuh beli"],
+  [/^RSI is strongly bearish but oversold$/, "RSI sangat lemah tapi sudah jenuh jual"],
+  [/^RSI is in a neutral momentum zone$/, "RSI di zona netral"],
+  [/^Market structure is bullish$/, "Struktur pasar naik (higher high / higher low)"],
+  [/^Market structure is bearish$/, "Struktur pasar turun (lower high / lower low)"],
+  [/^Market structure is ranging$/, "Struktur pasar sideways"],
+  [/^Latest structure swing is (\w+)$/, m => `Swing terakhir: ${m[1]}`],
+  [/^(\w+) (bullish|bearish) structure break$/, m => `${m[1]} ${m[2] === "bullish" ? "naik" : "turun"}: struktur ditembus`],
+  [/^Volume is weak at ([\d.]+)x average$/, m => `Volume lemah, ${m[1]}× rata-rata`],
+  [/^Volume strongly confirms the move at ([\d.]+)x average$/, m => `Volume kuat mengonfirmasi, ${m[1]}× rata-rata`],
+  [/^Volume is at ([\d.]+)x average$/, m => `Volume ${m[1]}× rata-rata`],
+  [/^High volatility increases trade risk$/, "Volatilitas tinggi, risiko trade lebih besar"],
+  [/^Market volatility is relatively low$/, "Volatilitas relatif rendah"],
+  [/^Market volatility is relatively high$/, "Volatilitas relatif tinggi"],
+  [/^Market volatility is within a normal range$/, "Volatilitas normal"],
+];
+function reasonId(r: string) {
+  for (const [re, out] of REASON) { const m = r.match(re); if (m) return typeof out === "string" ? out : out(m); }
+  return r;
+}
+
 /** Forex quotes use pip precision (5 decimals, 3 for yen pairs). */
 const fxPrice = (v: number) => v.toFixed(v >= 20 ? 3 : 5);
 const word = (v: string) => WORD[v.toUpperCase()] ?? v.toLowerCase().replace(/_/g, " ");
@@ -210,7 +239,7 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
 
     {a && a.reasons.length > 0 && <section className="ha-panel p-4">
       <div className="mb-2 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Kenapa begitu</div>
-      <ul className="space-y-1.5 text-[12px] leading-5 text-[var(--ha-muted)]">{a.reasons.slice(0, 5).map(r => <li key={r} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--ha-cyan)]"/>{r}</li>)}</ul>
+      <ul className="space-y-1.5 text-[12px] leading-5 text-[var(--ha-muted)]">{a.reasons.slice(0, 5).map(r => <li key={r} className="flex gap-2"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--ha-cyan)]"/>{reasonId(r)}</li>)}</ul>
     </section>}
 
     <div className="grid grid-cols-2 gap-2">
@@ -400,7 +429,7 @@ export default function TradingTerminal() {
       <div className={focus ? "grid gap-3" : "grid gap-3 xl:grid-cols-[minmax(0,1fr)_370px]"}>
         <section className="ha-panel min-w-0 overflow-hidden">
           <TradingViewChart symbol={symbol} timeframe={timeframe} focus={focus}
-            className={focus ? "relative h-[calc(100dvh-210px)] min-h-[480px] w-full" : "relative h-[min(72vh,760px)] min-h-[460px] w-full"}/>
+            className={focus ? "relative h-[calc(100dvh-210px)] min-h-[480px] w-full" : "relative h-[440px] w-full md:h-[min(72vh,760px)] md:min-h-[460px]"}/>
         </section>
         {!focus && <InsightRail symbol={symbol} timeframe={timeframe} analysis={analysis} price={price} forex={forex} onRetry={() => setNonce(n => n + 1)}/>}
       </div>
