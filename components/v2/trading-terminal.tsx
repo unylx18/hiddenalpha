@@ -14,9 +14,30 @@ import { TERMINAL_PREFS_KEY, parseTerminalPrefs, decodeTerminalLink } from "@/li
 import { decodeScannerChartLink } from "@/lib/trading/v2/market-scanner-model";
 import { compactUsd, formatPrice, funding8h, EXTREME_FUNDING_8H, type RadarRow } from "@/lib/trading/v2/market-pulse";
 
-const FOREX: { id: SymbolKey; name: string }[] = [
-  { id: "XAUUSD", name: "Emas / USD" }, { id: "EURUSD", name: "Euro / USD" }, { id: "GBPUSD", name: "Pound / USD" },
+/** Forex & metals tab. Gold and silver trade as USDT perpetuals (live volume); currency pairs use free public candles. */
+const FX_TAB: { id: SymbolKey; name: string }[] = [
+  { id: "XAUUSDT", name: "Emas (XAU/USD)" }, { id: "XAGUSDT", name: "Perak (XAG/USD)" },
+  { id: "EURUSD", name: "Euro / Dolar AS" }, { id: "GBPUSD", name: "Pound / Dolar AS" }, { id: "USDJPY", name: "Dolar AS / Yen" },
+  { id: "AUDUSD", name: "Dolar Australia / Dolar AS" }, { id: "USDCAD", name: "Dolar AS / Dolar Kanada" }, { id: "USDCHF", name: "Dolar AS / Franc Swiss" },
+  { id: "NZDUSD", name: "Dolar NZ / Dolar AS" }, { id: "EURJPY", name: "Euro / Yen" }, { id: "GBPJPY", name: "Pound / Yen" },
 ];
+const ALIAS: Record<string, string> = { XAUUSD: "XAUUSDT" };
+type FxQuote = { symbol: string; price: number; change24h: number | null; high24h: number | null; low24h: number | null };
+
+/** Forex prices from the server (refreshes every 15 s while the forex tab is open). */
+function useFxQuotes(enabled: boolean) {
+  const [quotes, setQuotes] = useState<Record<string, FxQuote>>({});
+  useEffect(() => {
+    if (!enabled) return;
+    let alive = true;
+    const get = () => fetch("/api/v2/forex/quote", { cache: "no-store" }).then(r => r.json())
+      .then(j => { if (alive && j.success) setQuotes(Object.fromEntries((j.quotes as FxQuote[]).map(q => [q.symbol, q]))); }).catch(() => null);
+    void get();
+    const t = window.setInterval(() => { if (document.visibilityState === "visible") void get(); }, 15_000);
+    return () => { alive = false; window.clearInterval(t); };
+  }, [enabled]);
+  return quotes;
+}
 const MTF = ["15m", "1h", "4h", "1d"] as const;
 const FAV_KEY = "hiddenalpha:favorites";
 const BIAS_UI = {
@@ -28,6 +49,8 @@ const WORD: Record<string, string> = {
   BULLISH: "naik", BEARISH: "turun", NEUTRAL: "datar", UP: "naik", DOWN: "turun", SIDEWAYS: "datar", STRONG: "kuat", WEAK: "lemah",
   HIGH: "tinggi", LOW: "rendah", NORMAL: "normal", ELEVATED: "ramai", EXTREME: "ekstrem", MODERATE: "sedang",
 };
+/** Forex quotes use pip precision (5 decimals, 3 for yen pairs). */
+const fxPrice = (v: number) => v.toFixed(v >= 20 ? 3 : 5);
 const word = (v: string) => WORD[v.toUpperCase()] ?? v.toLowerCase().replace(/_/g, " ");
 
 function readAlpha(input: unknown): VerifiedAlpha | null {
@@ -52,7 +75,7 @@ function useAnalysis(symbol: SymbolKey, frames: readonly string[], forex: boolea
       fetch(url, { cache: "no-store", signal: ctrl.signal }).then(r => r.json().then(j => ({ ok: r.ok, j })))
         .then(({ ok, j }) => {
           const data = ok && j?.success ? readAlpha(j.alpha) : null;
-          setState(s => ({ ...s, [tf]: { data, loading: false, error: data ? "" : forex ? "forex" : "Analisis belum tersedia" } }));
+          setState(s => ({ ...s, [tf]: { data, loading: false, error: data ? "" : typeof j?.error === "string" ? j.error : "Analisis belum tersedia" } }));
         })
         .catch(e => { if (!ctrl.signal.aborted) setState(s => ({ ...s, [tf]: { data: null, loading: false, error: String(e) } })); });
     }
@@ -115,7 +138,7 @@ function Meter({ label, value, pct, icon: Icon }: { label: string; value: string
   </div>;
 }
 
-function LevelLadder({ alpha, price }: { alpha: VerifiedAlpha; price: number }) {
+function LevelLadder({ alpha, price, fmt }: { alpha: VerifiedAlpha; price: number; fmt: (v: number) => string }) {
   const k = alpha.keyLevels;
   const all: [string, number | null, "bear" | "bull" | "now"][] = [["R2", k.r2, "bear"], ["R1", k.r1, "bear"], ["Harga", price, "now"], ["S1", k.s1, "bull"], ["S2", k.s2, "bull"]];
   const rows = all.filter((r): r is [string, number, "bear" | "bull" | "now"] => r[1] !== null && Number.isFinite(r[1]));
@@ -124,7 +147,7 @@ function LevelLadder({ alpha, price }: { alpha: VerifiedAlpha; price: number }) 
       const dist = kind === "now" ? null : ((v - price) / price) * 100;
       return <div key={name} className={"flex items-center gap-2 rounded-lg px-3 py-1.5 text-[12px] " + (kind === "now" ? "border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" : "bg-[var(--ha-bg)]")}>
         <span className={"w-12 font-semibold " + (kind === "bear" ? "text-[var(--ha-bear)]" : kind === "bull" ? "text-[var(--ha-bull)]" : "text-[var(--ha-cyan)]")}>{name}</span>
-        <span className="flex-1 font-semibold tabular-nums">{formatPrice(v)}</span>
+        <span className="flex-1 font-semibold tabular-nums">{fmt(v)}</span>
         {dist !== null && <span className="tabular-nums text-[var(--ha-faint)]">{dist > 0 ? "+" : ""}{dist.toFixed(2)}%</span>}
       </div>;
     })}
@@ -145,9 +168,9 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
       </div>
       <div className="p-4">
         {cur?.loading ? <div className="flex items-center gap-3"><Loader2 size={18} className="animate-spin text-[var(--ha-cyan)]"/><span className="text-[13px] text-[var(--ha-muted)]">Membaca chart {symbol.replace(/USDT$/, "")}…</span></div>
-          : !a || !ui ? <div className="text-[13px] leading-6 text-[var(--ha-muted)]">{forex
-              ? <>Pembacaan otomatis untuk forex & emas sedang disiapkan. Chart tetap bisa dipakai penuh, dan kamu bisa minta analisis langsung di <Link href="/analyst" className="text-[var(--ha-cyan)] hover:underline">Private Analyst</Link>.</>
-              : "Analisis belum tersedia untuk pair ini. Coba timeframe lain atau muat ulang."}</div>
+          : !a || !ui ? <div className="text-[13px] leading-6 text-[var(--ha-muted)]">{cur?.error && /tutup/i.test(cur.error)
+              ? <>{cur.error} Pembacaan muncul lagi saat pasar buka. Chart tetap bisa dipakai.</>
+              : <>Analisis belum tersedia untuk {forex ? "pair" : "pasar"} ini di timeframe {timeframe.toUpperCase()}. Coba timeframe lain, atau tanya langsung di <Link href="/analyst" className="text-[var(--ha-cyan)] hover:underline">Private Analyst</Link>.</>}</div>
           : <>
             <div className="flex items-center gap-3">
               <ScoreGauge score={a.market.score} bias={a.market.bias}/>
@@ -160,7 +183,7 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
             <div className="mt-4 grid grid-cols-2 gap-2">
               <Meter label="Tren" value={word(a.trend.direction)} pct={a.trend.strength} icon={a.market.bias === "BEARISH" ? TrendingDown : TrendingUp}/>
               <Meter label="Momentum" value={word(a.momentum.direction)} pct={a.momentum.strength} icon={Activity}/>
-              <Meter label="Volume" value={word(a.volume.condition)} pct={Math.min(100, a.volume.ratio * 50)} icon={Waves}/>
+              <Meter label={forex ? "Aktivitas" : "Volume"} value={word(a.volume.condition)} pct={Math.min(100, a.volume.ratio * 50)} icon={Waves}/>
               <Meter label="Volatilitas" value={word(a.volatility.level)} pct={Math.min(100, (a.volatility.percentage ?? 1) * 25)} icon={Gauge}/>
             </div>
           </>}
@@ -182,7 +205,7 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
 
     {a && price !== null && <section className="ha-panel p-4">
       <div className="mb-2 text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Level penting</div>
-      <LevelLadder alpha={a} price={price}/>
+      <LevelLadder alpha={a} price={price} fmt={forex ? fxPrice : formatPrice}/>
     </section>}
 
     {a && a.reasons.length > 0 && <section className="ha-panel p-4">
@@ -236,10 +259,13 @@ export default function TradingTerminal() {
   const { fav, toggle } = useFavorites();
   const market: Market = getInstrument(symbol).market;
   const forex = market === "forex";
+  const fxTab = forex || FX_TAB.some(f => f.id === symbol);
+  const fxQuotes = useFxQuotes(fxTab);
+  const fxq = forex ? fxQuotes[symbol] ?? null : null;
   const row = universe.rows.find(r => r.symbol === symbol) ?? null;
   const live = useLivePrice(symbol, !forex);
-  const price = live?.price ?? row?.price ?? null;
-  const change = live?.change ?? row?.change24h ?? null;
+  const price = live?.price ?? row?.price ?? fxq?.price ?? null;
+  const change = live?.change ?? row?.change24h ?? fxq?.change24h ?? null;
   const frames = useMemo(() => Array.from(new Set([timeframe, ...MTF])), [timeframe]);
   const analysis = useAnalysis(symbol, frames, forex, nonce);
   const f8 = row ? funding8h(row) : null;
@@ -249,7 +275,7 @@ export default function TradingTerminal() {
       let saved = null;
       try { saved = parseTerminalPrefs(window.localStorage.getItem(TERMINAL_PREFS_KEY)); } catch { /* ignore */ }
       const next = decodeTerminalLink(window.location.search) ?? decodeScannerChartLink(window.location.search) ?? saved;
-      if (next) { setSymbol(next.symbol); setTimeframe(next.timeframe); }
+      if (next) { setSymbol(ALIAS[next.symbol] ?? next.symbol); setTimeframe(next.timeframe); }
       setReady(true);
     }, 0);
     return () => window.clearTimeout(t);
@@ -276,7 +302,7 @@ export default function TradingTerminal() {
   type Match = { id: string; row: RadarRow | null; name?: string };
   const matches = useMemo((): Match[] => {
     if (!q) return [];
-    const fx = FOREX.filter(f => f.id.includes(q) || f.name.toUpperCase().includes(q)).map((f): Match => ({ id: f.id, row: null, name: f.name }));
+    const fx = FX_TAB.filter(f => !f.id.endsWith("USDT") && (f.id.includes(q) || f.name.toUpperCase().includes(q))).map((f): Match => ({ id: f.id, row: null, name: f.name }));
     const c = universe.rows.filter(r => r.base.startsWith(q)).concat(universe.rows.filter(r => !r.base.startsWith(q) && r.base.includes(q))).slice(0, 10).map((r): Match => ({ id: r.symbol, row: r }));
     return [...c, ...fx].slice(0, 10);
   }, [q, universe.rows]);
@@ -313,17 +339,18 @@ export default function TradingTerminal() {
           </div>}
         </div>
         <div className="ha-seg hidden md:inline-flex">
-          <button type="button" aria-pressed={!forex} onClick={() => { if (forex) pick("BTCUSDT"); }}>Crypto</button>
-          <button type="button" aria-pressed={forex} onClick={() => { if (!forex) pick("XAUUSD"); }}>Forex & Emas</button>
+          <button type="button" aria-pressed={!fxTab} onClick={() => { if (fxTab) pick("BTCUSDT"); }}>Crypto</button>
+          <button type="button" aria-pressed={fxTab} onClick={() => { if (!fxTab) pick("XAUUSDT"); }}>Forex & Emas</button>
         </div>
         <div className="ml-auto hidden lg:block"><SignalBell/></div>
       </div>
       <div className="flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
-        {(forex ? FOREX.map(f => f.id) : chips).map(id => {
-          const r = universe.rows.find(x => x.symbol === id);
+        {(fxTab ? FX_TAB.map(f => f.id) : chips).map(id => {
+          const u = universe.rows.find(x => x.symbol === id), fq = fxQuotes[id];
+          const r = u ?? (fq && fq.change24h !== null ? { change24h: fq.change24h } : null);
           return <button key={id} type="button" onClick={() => pick(id)} aria-pressed={id === symbol}
             className={"flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1.5 text-[12px] transition " + (id === symbol ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" : "border-[var(--ha-line)] hover:border-[var(--ha-line-strong)]")}>
-            <CoinIcon symbol={id} size={16}/><span className="font-semibold">{id.replace(/USDT$/, "")}</span>
+            <CoinIcon symbol={id} size={16}/><span className="font-semibold">{id === "XAUUSDT" ? "Emas" : id === "XAGUSDT" ? "Perak" : id.replace(/USDT$/, "")}</span>
             {r && <span className={"tabular-nums " + (r.change24h >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.change24h >= 0 ? "+" : ""}{r.change24h.toFixed(2)}%</span>}
           </button>;
         })}
@@ -341,14 +368,18 @@ export default function TradingTerminal() {
                 <button type="button" onClick={() => toggle(symbol)} aria-pressed={starred} aria-label={starred ? "Hapus dari favorit" : "Tambah ke favorit"}
                   className={"rounded-md p-1 " + (starred ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)] hover:text-[var(--ha-ink)]")}><Star size={16} fill={starred ? "currentColor" : "none"}/></button>
               </div>
-              <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{forex ? FOREX.find(f => f.id === symbol)?.name : "Perpetual USDT"}</div>
+              <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{FX_TAB.find(f => f.id === symbol)?.name ?? "Perpetual USDT"}</div>
             </div>
           </div>
           {price !== null && <div>
-            <div className={"text-[26px] font-bold leading-none tabular-nums " + ((change ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatPrice(price)}</div>
+            <div className={"text-[26px] font-bold leading-none tabular-nums " + ((change ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{forex ? fxPrice(price) : formatPrice(price)}</div>
             {change !== null && <div className={"mt-1 inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[12px] font-semibold tabular-nums " + (change >= 0 ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>
               {change >= 0 ? <ArrowUpRight size={12}/> : <ArrowDownRight size={12}/>}{change >= 0 ? "+" : ""}{change.toFixed(2)}% · 24 jam</div>}
           </div>}
+          {fxq && !row && <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px]">
+            {[["Tertinggi hari ini", fxq.high24h ? fxPrice(fxq.high24h) : "—"], ["Terendah hari ini", fxq.low24h ? fxPrice(fxq.low24h) : "—"]].map(([k, v]) => <div key={k}>
+              <dt className="text-[10px] uppercase tracking-[.1em] text-[var(--ha-faint)]">{k}</dt><dd className="font-semibold tabular-nums">{v}</dd></div>)}
+          </dl>}
           {row && <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-[12px] sm:grid-cols-4">
             {[["Tertinggi 24j", formatPrice(row.high24h)], ["Terendah 24j", formatPrice(row.low24h)], ["Volume 24j", compactUsd(row.turnover24h)],
               ["Funding / 8j", f8 === null ? "—" : `${(f8 * 100).toFixed(4)}%`]].map(([k, v]) => <div key={k}>
@@ -374,7 +405,7 @@ export default function TradingTerminal() {
         {!focus && <InsightRail symbol={symbol} timeframe={timeframe} analysis={analysis} price={price} forex={forex} onRetry={() => setNonce(n => n + 1)}/>}
       </div>
 
-      {!focus && !forex && universe.rows.length > 0 && <MarketTable rows={universe.rows} onPick={pick} selected={symbol}/>}
+      {!focus && !fxTab && universe.rows.length > 0 && <MarketTable rows={universe.rows} onPick={pick} selected={symbol}/>}
     </div>
   </main>;
 }

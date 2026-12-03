@@ -5,6 +5,7 @@
 //     equal TELEGRAM_WEBHOOK_SECRET. Handles /start <code> (link account) and /stop.
 //  2. The database trigger on ha_signals: header x-cron-secret, checked by the
 //     service-role-only RPC ha_verify_cron_secret. Body {type: "new"|"closed", id}.
+//     Also {type: "chat", id} from the ha_chat_messages trigger (Private Analyst relay).
 //  3. One-time setup, same x-cron-secret: body {action: "setup"} registers the
 //     webhook with Telegram and returns the bot username.
 //

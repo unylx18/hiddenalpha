@@ -18,8 +18,8 @@ export type AnalysisCandle = {
   volume: number;
 };
 
-export type AnalysisProvider = "bybit" | "oanda";
-export type VolumeKind = "traded_contracts" | "price_updates";
+export type AnalysisProvider = "bybit" | "oanda" | "yahoo";
+export type VolumeKind = "traded_contracts" | "price_updates" | "range_proxy";
 export type AnalysisPayload = {
   provider: AnalysisProvider;
   architecture: "stateless-on-demand";

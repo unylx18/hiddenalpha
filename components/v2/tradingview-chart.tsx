@@ -8,7 +8,7 @@ import type { SymbolKey } from "./instruments";
  * It is deliberately NEVER used as a market-data API for Hidden Alpha's engine.
  * TradingView's iframe, logo and attribution must not be removed or obscured.
  */
-const FOREX_CHART: Record<string, string> = { XAUUSD: "OANDA:XAUUSD", EURUSD: "OANDA:EURUSD", GBPUSD: "OANDA:GBPUSD" };
+const FOREX_CHART: Record<string, string> = Object.fromEntries(["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "AUDUSD", "USDCAD", "USDCHF", "NZDUSD", "EURJPY", "GBPJPY"].map(s => [s, `OANDA:${s}`]));
 /** TradingView symbol for any USDT perpetual or chart-only forex pair. */
 const chartSymbol = (symbol: SymbolKey) => FOREX_CHART[symbol] ?? `BYBIT:${symbol}.P`;
 
