@@ -32,12 +32,13 @@ records that a user is taking the trade; the feed shows the follower count via
 `PENDING`/`OPEN` and the user has access.
 
 ## Shadow forward test
-`pg_cron` job `hiddenalpha-shadow-scan` (minute 2 of every hour) calls the
-`shadow-scan` Edge Function. It runs candidate rules F1 (funding fade, 1h) and D2
-(daily breakout + BTC regime) on live data and writes to `public.ha_shadow_signals`,
-which customers cannot read. Admins see progress on `/admin` (`ha_shadow_summary()`).
-A rule is only promoted to live signals after ≥ 50 closed shadow trades with a
-positive average net R (after fees and funding).
+Candidate rules run live but hidden in `public.ha_shadow_signals` (service role only); admins
+see progress on `/admin` (`ha_shadow_summary()`: closed, average net R, profit factor, t).
+`shadow-scan` runs in two modes: `hiddenalpha-shadow-scan` (minute 2 hourly, `slow`: SW4 swing
+4h) and `hiddenalpha-shadow-fast` (every 5 minutes, `fast`: SC5 scalp 5m and IN15 intraday
+15m). Rules and the promotion gate are pre-registered in `docs/signal-engine-replay.md`
+(round 6). Nothing from shadow mode reaches customers until a rule passes the gate and the
+owner approves the promotion.
 
 ## Privileged API routes
 Signal writes require `Authorization: Bearer <CRON_SECRET>` or an administrator session listed in `HIDDENALPHA_ADMIN_USER_IDS`.

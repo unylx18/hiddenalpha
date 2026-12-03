@@ -25,24 +25,33 @@ export default async function AdminPage() {
     supabase.rpc("ha_list_promo_codes"),
     supabase.rpc("ha_shadow_summary"),
   ]);
-  const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; open_now: number; first_signal: string | null }[];
-  const ruleName: Record<string, string> = { F1: "F1 · melawan funding ekstrem (1h)", D2: "D2 · breakout harian + rezim BTC" };
+  const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; profit_factor: number | null;
+    t_stat: number | null; open_now: number; first_signal: string | null }[];
+  const ruleName: Record<string, string> = {
+    SW4: "Swing 4 jam · breakout 55 bar, trailing 3 ATR",
+    IN15: "Intraday 15m · pullback ke VWAP searah tren 1 jam",
+    SC5: "Scalp 5m · pullback ke VWAP searah tren 1 jam",
+  };
+  const passes = (r: (typeof rows)[number]) => r.closed >= 50 && (r.avg_net_r ?? 0) > 0 && (r.profit_factor ?? 0) >= 1.1;
   return <AuthShell wide title="Admin" subtitle="Kode premium dan forward test sinyal.">
     <section className="ha-panel mb-6 overflow-x-auto p-5">
       <h2 className="text-[15px] font-bold">Forward test (mode bayangan)</h2>
-      <p className="mt-1 text-[12px] leading-5 text-[var(--ha-muted)]">Aturan kandidat berjalan live tapi tidak terlihat pelanggan. Layak dipromosikan ke sinyal live hanya jika ≥ 50 trade selesai dan rata-rata R bersih (setelah biaya &amp; funding) tetap positif.</p>
+      <p className="mt-1 text-[12px] leading-5 text-[var(--ha-muted)]">Aturan kandidat berjalan live tapi tidak terlihat pelanggan. Syarat naik ke sinyal live (ditetapkan 3 Des 2026, sebelum hasil terlihat): ≥ 50 trade selesai, rata-rata R bersih &gt; 0 dan profit factor ≥ 1,1 setelah biaya &amp; funding. Backtest memperkirakan Scalp 5m dan Intraday 15m rugi, dan Swing 4 jam sekitar impas, jadi jangan berharap banyak yang lolos. t ≥ 2 berarti hasilnya kecil kemungkinan cuma kebetulan.</p>
       <table className="mt-4 w-full min-w-[620px] text-left text-[13px]">
-        <thead className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]"><tr>{["Aturan", "Selesai", "Menang", "Rata-rata R bersih", "Total R bersih", "Terbuka", "Sejak"].map(h => <th key={h} className="py-2 pr-4">{h}</th>)}</tr></thead>
+        <thead className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]"><tr>{["Aturan", "Selesai", "Menang", "Rata-rata R bersih", "Total R bersih", "PF", "t", "Terbuka", "Sejak", "Status"].map(h => <th key={h} className="py-2 pr-4">{h}</th>)}</tr></thead>
         <tbody>
-          {rows.length === 0 && <tr><td colSpan={7} className="py-4 text-[var(--ha-muted)]">Belum ada sinyal bayangan. Muncul otomatis saat kondisinya terpenuhi.</td></tr>}
+          {rows.length === 0 && <tr><td colSpan={10} className="py-4 text-[var(--ha-muted)]">Belum ada sinyal bayangan. Muncul otomatis saat kondisinya terpenuhi.</td></tr>}
           {rows.map(r => <tr key={r.rule} className="border-t border-[var(--ha-line)]">
             <td className="py-2.5 pr-4 font-semibold">{ruleName[r.rule] ?? r.rule}</td>
             <td className="py-2.5 pr-4 tabular-nums">{r.closed}/50</td>
             <td className="py-2.5 pr-4 tabular-nums">{r.wins}</td>
             <td className={"py-2.5 pr-4 tabular-nums " + ((r.avg_net_r ?? 0) > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.avg_net_r === null ? "—" : `${r.avg_net_r > 0 ? "+" : ""}${Number(r.avg_net_r).toFixed(3)}R`}</td>
             <td className="py-2.5 pr-4 tabular-nums">{Number(r.net_r).toFixed(2)}R</td>
+            <td className="py-2.5 pr-4 tabular-nums">{r.profit_factor === null ? "—" : Number(r.profit_factor).toFixed(2)}</td>
+            <td className="py-2.5 pr-4 tabular-nums">{r.t_stat === null ? "—" : Number(r.t_stat).toFixed(1)}</td>
             <td className="py-2.5 pr-4 tabular-nums">{r.open_now}</td>
             <td className="py-2.5 pr-4 text-[var(--ha-muted)]">{r.first_signal ? new Date(r.first_signal).toLocaleDateString("id-ID") : "—"}</td>
+            <td className={"py-2.5 pr-4 font-medium " + (passes(r) ? "text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{passes(r) ? "Lolos syarat" : r.closed >= 50 ? "Tidak lolos" : "Mengumpulkan data"}</td>
           </tr>)}
         </tbody>
       </table>

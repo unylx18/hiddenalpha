@@ -1,33 +1,40 @@
-// Supabase Edge Function `shadow-scan` (verify_jwt = false, called hourly by pg_cron
-// with x-cron-secret). Forward-tests candidate rules on live data WITHOUT showing
-// them to customers: rows go to public.ha_shadow_signals (service role only).
+// Supabase Edge Function `shadow-scan` (verify_jwt = false; pg_cron with x-cron-secret).
+// Forward test round 6: candidate rules run on live Bybit data WITHOUT being shown to customers.
+// Rows go to public.ha_shadow_signals (service role only); admins see results on /admin.
 //
-// Rules are copied 1:1 from scripts/research-signals.ts (round 2 D2, round 4 F1):
-//  F1  1h: funding z-score (vs previous 90 settlements) >= 2 and the 1h close
-//      crosses below its EMA20 -> SHORT (mirror for z <= -2). Stop 1.5 x ATR14(4h), TP 2R.
-//      Entry window 3h, max hold 48h.
-//  D2  daily (00:00 UTC): close above the prior 20-day high, above EMA200, BTC above
-//      its daily EMA50 -> LONG (mirror). Stop 2 x ATR14(1d), TP 2R. Entry window 1 day,
-//      max hold 20 days.
-// Max one open trade per symbol per rule and two per side per rule.
-// Costs: taker 0.055% entry/stop/timeout (+0.02% slippage on stops), maker 0.02%
-// take-profit, and every funding settlement while the trade is open.
+//   body {mode: "slow"}  hourly at :02  -> SW4 (swing 4h)
+//   body {mode: "fast"}  every 5 minutes -> SC5 (scalp 5m) and IN15 (intraday 15m)
+//
+// Rules are copied 1:1 from the research harnesses (docs/signal-engine-replay.md):
+//  SW4 = round 5 T4 (scripts/research-trend.ts): at a 4h close, close above the highest high of
+//        the prior 55 4h bars -> LONG (mirror SHORT). Entry at the next 1h open (+0.02% slippage),
+//        stop 3 x ATR14(4h), chandelier trail: at every 4h close the stop moves to
+//        extreme since entry - 3 x ATR14(4h), never backwards. Stop checked on 1h candles; a gap
+//        through the stop fills at the open. 29 symbols, one trade per symbol, max 5 per side.
+//  SC5 / IN15 = round 3 G2 (scripts/research-scalp.ts) on 5m / 15m: inside a 1h EMA50 trend
+//        (slope over 5 h1 bars beyond +-0.2%) the bar holds above (below) the day's VWAP within
+//        0.5 ATR -> limit entry at VWAP valid 3 bars; stop max(0.7% of price, 1.5 ATR), take-profit
+//        2R (resting limit), timeout 36 bars. Stop and target in one bar = LOSS; in the fill bar
+//        only the stop counts. 12 symbols, one trade per symbol per rule.
+// Costs: taker 0.055%, maker 0.02%, +0.02% slippage on stops; every funding settlement while open.
+// Promotion gate (pre-registered): >= 50 closed, avg net R > 0, profit factor >= 1.1.
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BYBIT = "https://api.bybit.id";
-const SYMBOLS = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
-const H = 3_600_000, DAY = 86_400_000;
+const MIN = 60_000, H = 3_600_000, H4 = 4 * H, DAY = 86_400_000;
 const TAKER = 0.00055, MAKER = 0.0002, SLIP = 0.0002;
+const SWING_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
+  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
+  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
+const FAST_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
+const SWING_MAX_PER_SIDE = 5;
 type Side = "LONG" | "SHORT";
-type K = { t: number; o: number; h: number; l: number; c: number };
-type Rule = "F1" | "D2";
-const RULES: Record<Rule, { entryMs: number; holdMs: number; resolveInterval: string; resolveMs: number }> = {
-  F1: { entryMs: 3 * H, holdMs: 48 * H, resolveInterval: "15", resolveMs: 15 * 60_000 },
-  D2: { entryMs: DAY, holdMs: 20 * DAY, resolveInterval: "60", resolveMs: H },
-};
+type K = { t: number; o: number; h: number; l: number; c: number; v: number };
+type FastRule = "SC5" | "IN15";
+const FAST: Record<FastRule, { tf: string; ms: number }> = { SC5: { tf: "5", ms: 5 * MIN }, IN15: { tf: "15", ms: 15 * MIN } };
 
 // ---------- IO ----------
 async function rest(path: string, init: RequestInit = {}) {
@@ -37,6 +44,9 @@ async function rest(path: string, init: RequestInit = {}) {
   if (!res.ok) throw new Error(`PostgREST ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res;
 }
+const select = async <T>(path: string) => (await rest(path, { headers: { Prefer: "" } })).json() as Promise<T>;
+const patch = (id: string, body: Record<string, unknown>) => rest(`ha_shadow_signals?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(body) });
+
 async function bybit(path: string) {
   for (let attempt = 0; ; attempt++) {
     try {
@@ -48,19 +58,22 @@ async function bybit(path: string) {
   }
 }
 /** Closed candles only, oldest first. */
-async function klines(symbol: string, interval: string, limit: number, now: number, start?: number): Promise<K[]> {
-  const ms = interval === "D" ? DAY : Number(interval) * 60_000;
-  const q = `/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}${start ? `&start=${start}` : ""}`;
-  const rows = (await bybit(q)) as string[][];
-  return rows.map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4] }))
+async function klines(symbol: string, interval: string, limit: number, now: number, start?: number, end?: number): Promise<K[]> {
+  const ms = interval === "D" ? DAY : Number(interval) * MIN;
+  const rows = (await bybit(`/v5/market/kline?category=linear&symbol=${symbol}&interval=${interval}&limit=${limit}${start ? `&start=${start}` : ""}${end ? `&end=${end}` : ""}`)) as string[][];
+  return rows.map(r => ({ t: +r[0], o: +r[1], h: +r[2], l: +r[3], c: +r[4], v: +r[5] }))
     .filter(k => k.t + ms <= now).sort((a, b) => a.t - b.t);
 }
-async function funding(symbol: string): Promise<{ t: number; r: number }[]> {
-  const rows = (await bybit(`/v5/market/funding/history?category=linear&symbol=${symbol}&limit=200`)) as { fundingRate: string; fundingRateTimestamp: string }[];
-  return rows.map(x => ({ t: +x.fundingRateTimestamp, r: +x.fundingRate })).sort((a, b) => a.t - b.t);
+async function fundingCost(symbol: string, side: Side, entry: number, from: number, to: number) {
+  const rows = (await bybit(`/v5/market/funding/history?category=linear&symbol=${symbol}&limit=200&startTime=${from}&endTime=${to}`)) as { fundingRate: string; fundingRateTimestamp: string }[];
+  const dir = side === "LONG" ? 1 : -1;
+  return rows.filter(x => +x.fundingRateTimestamp > from && +x.fundingRateTimestamp <= to).reduce((s, x) => s + dir * +x.fundingRate * entry, 0);
+}
+async function inBatches<T>(items: T[], size: number, fn: (x: T) => Promise<void>) {
+  for (let i = 0; i < items.length; i += size) await Promise.all(items.slice(i, i + size).map(x => fn(x).catch(e => console.error(String(e)))));
 }
 
-// ---------- indicators (same formulas as the research harness) ----------
+// ---------- indicators (same formulas as the research harnesses) ----------
 const ema = (v: number[], p: number) => { const k = 2 / (p + 1), o: number[] = []; v.forEach((x, i) => o.push(i ? x * k + o[i - 1] * (1 - k) : x)); return o; };
 function atr(c: K[], p = 14) {
   const o: number[] = [];
@@ -70,131 +83,182 @@ function atr(c: K[], p = 14) {
   });
   return o;
 }
-function fundingZ(f: { r: number }[]) {
-  const i = f.length - 1; if (i < 90) return NaN;
-  const w = f.slice(i - 90, i).map(x => x.r), m = w.reduce((a, b) => a + b, 0) / 90;
-  const sd = Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / 90);
-  return sd > 0 ? (f[i].r - m) / sd : 0;
-}
-const bracket = (side: Side, entry: number, dist: number, tpR: number) =>
-  side === "LONG" ? { side, entry, stop: entry - dist, take_profit: entry + tpR * dist } : { side, entry, stop: entry + dist, take_profit: entry - tpR * dist };
-
-// ---------- rules ----------
-async function f1(symbol: string, now: number) {
-  const [h1, h4, f] = await Promise.all([klines(symbol, "60", 220, now), klines(symbol, "240", 60, now), funding(symbol)]);
-  const settled = f.filter(x => x.t <= now);
-  if (h1.length < 50 || h4.length < 20 || settled.length < 91) return null;
-  const z = fundingZ(settled), e = ema(h1.map(k => k.c), 20), i = h1.length - 1, a4 = atr(h4).at(-1)!;
-  const close = h1[i].c, prev = h1[i - 1].c;
-  const signalAt = h1[i].t + H;
-  if (now - signalAt > H) return null; // only act on the candle that just closed
-  const ctx = { funding: settled.at(-1)!.r, z: Number(z.toFixed(2)) };
-  if (z >= 2 && prev >= e[i - 1] && close < e[i]) return { ...bracket("SHORT", close, 1.5 * a4, 2), signal_at: signalAt, ctx };
-  if (z <= -2 && prev <= e[i - 1] && close > e[i]) return { ...bracket("LONG", close, 1.5 * a4, 2), signal_at: signalAt, ctx };
-  return null;
-}
-async function d2(symbol: string, now: number, btcRegime: Side | null) {
-  const d = await klines(symbol, "D", 260, now);
-  if (d.length < 210 || !btcRegime) return null;
-  const i = d.length - 1, signalAt = d[i].t + DAY;
-  if (now - signalAt > H) return null; // only right after the daily close
-  const prior = d.slice(i - 20, i), hh = Math.max(...prior.map(k => k.h)), ll = Math.min(...prior.map(k => k.l));
-  const e200 = ema(d.map(k => k.c), 200)[i], a = atr(d)[i], close = d[i].c;
-  if (close > hh && close > e200 && btcRegime === "LONG") return { ...bracket("LONG", close, 2 * a, 2), signal_at: signalAt, ctx: { hh, e200 } };
-  if (close < ll && close < e200 && btcRegime === "SHORT") return { ...bracket("SHORT", close, 2 * a, 2), signal_at: signalAt, ctx: { ll, e200 } };
-  return null;
-}
-
-// ---------- lifecycle (conservative, same as resolveSignal) ----------
-type Row = { id: string; rule: Rule; symbol: string; side: Side; entry: string; stop: string; take_profit: string; signal_at: string; status: string };
-async function resolve(row: Row, now: number) {
-  const spec = RULES[row.rule];
-  const signalAt = Date.parse(row.signal_at), entry = +row.entry, stop = +row.stop, tp = +row.take_profit;
-  const long = row.side === "LONG";
-  const candles = await klines(row.symbol, spec.resolveInterval, 1000, now, signalAt);
-  let filledAt: number | null = null;
-  const done = (status: string, exit: number | null, closedAt: number | null) => ({ status, filledAt, exit, closedAt });
-  for (const c of candles) {
-    if (c.t < signalAt) continue;
-    const sHit = long ? c.l <= stop : c.h >= stop, tHit = long ? c.h >= tp : c.l <= tp;
-    if (filledAt === null) {
-      if (c.t >= signalAt + spec.entryMs) return done("EXPIRED", null, signalAt + spec.entryMs);
-      if (c.l <= entry && entry <= c.h) { filledAt = c.t; if (sHit) return done("LOSS", stop, c.t); }
-      continue;
-    }
-    if (filledAt + spec.holdMs <= c.t) return done("TIMEOUT", c.c, c.t);
-    if (sHit) return done("LOSS", stop, c.t);
-    if (tHit) return done("WIN", tp, c.t);
+function aggregate(rows: K[], from: number, to: number): K[] {
+  const out: K[] = []; const need = to / from; let cur: K | null = null, n = 0;
+  for (const r of rows) {
+    const b = Math.floor(r.t / to) * to;
+    if (!cur || cur.t !== b) { if (cur && n === need) out.push(cur); cur = { ...r, t: b }; n = 1; }
+    else { cur.h = Math.max(cur.h, r.h); cur.l = Math.min(cur.l, r.l); cur.c = r.c; cur.v += r.v; n++; }
   }
-  if (filledAt !== null) return done("OPEN", null, null);
-  if (now >= signalAt + spec.entryMs) return done("EXPIRED", null, signalAt + spec.entryMs);
-  return done("PENDING", null, null);
+  if (cur && n === need) out.push(cur);
+  return out;
 }
+const iso = (t: number) => new Date(t).toISOString();
 
-async function settle(rows: Row[], now: number) {
-  let changed = 0;
-  for (const row of rows) {
-    try {
-      const r = await resolve(row, now);
-      if (r.status === row.status && r.status === "PENDING") continue;
-      const patch: Record<string, unknown> = { status: r.status, filled_at: r.filledAt ? new Date(r.filledAt).toISOString() : null };
-      if (["WIN", "LOSS", "TIMEOUT"].includes(r.status) && r.exit !== null && r.filledAt !== null && r.closedAt !== null) {
-        const entry = +row.entry, risk = Math.abs(entry - +row.stop), dir = row.side === "LONG" ? 1 : -1;
-        const fee = TAKER * entry + (r.status === "WIN" ? MAKER : TAKER + (r.status === "LOSS" ? SLIP : 0)) * r.exit;
-        const fr = (await funding(row.symbol)).filter(x => x.t > r.filledAt! && x.t <= r.closedAt!);
-        const fundingCost = fr.reduce((s, x) => s + dir * x.r * entry, 0);
-        Object.assign(patch, {
-          closed_at: new Date(r.closedAt).toISOString(), exit_price: r.exit,
-          result_r: Number((((r.exit - entry) * dir) / risk).toFixed(4)),
-          fee_r: Number((fee / risk).toFixed(4)), funding_r: Number((fundingCost / risk).toFixed(4)),
-        });
-      } else if (r.status === "EXPIRED") {
-        patch.closed_at = r.closedAt ? new Date(r.closedAt).toISOString() : null;
-      }
-      await rest(`ha_shadow_signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify(patch) });
-      changed++;
-    } catch (e) { console.error("settle", row.id, String(e)); }
-  }
-  return changed;
-}
+// ---------- SW4: swing 4h breakout with chandelier trail ----------
+type SwingRow = { id: string; symbol: string; side: Side; entry: string; stop: string; signal_at: string; status: "PENDING" | "OPEN";
+  filled_at: string | null; stop_current: string | null; extreme: string | null; checked_until: string | null; context: { stopDist: number } };
 
-async function run(now: number) {
-  const active = await (await rest("ha_shadow_signals?select=id,rule,symbol,side,entry,stop,take_profit,signal_at,status&status=in.(PENDING,OPEN)&limit=200",
-    { headers: { Prefer: "" } })).json() as Row[];
-  const changed = await settle(active, now);
-  const stillOpen = await (await rest("ha_shadow_signals?select=rule,symbol,side&status=in.(PENDING,OPEN)&limit=200", { headers: { Prefer: "" } })).json() as { rule: Rule; symbol: string; side: Side }[];
-
-  const daily = now % DAY < H; // first run after 00:00 UTC
-  let btcRegime: Side | null = null;
-  if (daily) {
-    const b = await klines("BTCUSDT", "D", 120, now);
-    const e50 = ema(b.map(k => k.c), 50).at(-1)!, c = b.at(-1)!.c;
-    btcRegime = c > e50 ? "LONG" : c < e50 ? "SHORT" : null;
-  }
+async function swingScan(now: number, open: SwingRow[]) {
+  const signalAt = Math.floor(now / H4) * H4;
+  if (now - signalAt >= H) return 0; // only in the first run after a 4h close
+  const busy = new Set(open.map(r => r.symbol));
+  const perSide = (s: Side) => open.filter(r => r.side === s).length;
+  const found = new Map<string, Record<string, unknown>>();
+  await inBatches(SWING_UNIVERSE.filter(s => !busy.has(s)), 6, async symbol => {
+    const b = await klines(symbol, "240", 400, now);
+    const i = b.length - 1;
+    if (i < 300 || b[i].t + H4 !== signalAt) return;
+    let hh = -Infinity, ll = Infinity;
+    for (let j = i - 55; j < i; j++) { hh = Math.max(hh, b[j].h); ll = Math.min(ll, b[j].l); }
+    const c = b[i].c, side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
+    if (!side) return;
+    const stopDist = 3 * atr(b)[i], dir = side === "LONG" ? 1 : -1;
+    found.set(symbol, { rule: "SW4", timeframe: "4h", symbol, side, entry: c, stop: c - dir * stopDist, take_profit: null,
+      signal_at: iso(signalAt), context: { stopDist, channel: side === "LONG" ? hh : ll, close: c } });
+  });
   const inserts: Record<string, unknown>[] = [];
-  const count = (rule: Rule, side: Side) => stillOpen.filter(x => x.rule === rule && x.side === side).length + inserts.filter(x => x.rule === rule && x.side === side).length;
-  for (const symbol of SYMBOLS) {
-    for (const rule of (daily ? ["F1", "D2"] : ["F1"]) as Rule[]) {
-      if (stillOpen.some(x => x.rule === rule && x.symbol === symbol)) continue;
-      try {
-        const c = rule === "F1" ? await f1(symbol, now) : await d2(symbol, now, btcRegime);
-        if (!c || count(rule, c.side) >= 2) continue;
-        inserts.push({ rule, symbol, side: c.side, entry: c.entry, stop: c.stop, take_profit: c.take_profit,
-          signal_at: new Date(c.signal_at).toISOString(), context: c.ctx });
-      } catch (e) { console.error("scan", rule, symbol, String(e)); }
-    }
+  for (const symbol of SWING_UNIVERSE) { // fixed order, like the research side cap
+    const row = found.get(symbol);
+    if (!row) continue;
+    const side = row.side as Side;
+    if (perSide(side) + inserts.filter(x => x.side === side).length >= SWING_MAX_PER_SIDE) continue;
+    inserts.push(row);
   }
   if (inserts.length) await rest("ha_shadow_signals?on_conflict=rule,symbol,signal_at", {
-    method: "POST", body: JSON.stringify(inserts), headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    method: "POST", body: JSON.stringify(inserts), headers: { Prefer: "resolution=ignore-duplicates,return=minimal" } });
+  return inserts.length;
+}
+
+async function swingSettle(row: SwingRow, now: number) {
+  const long = row.side === "LONG", dir = long ? 1 : -1;
+  const signalAt = Date.parse(row.signal_at), stopDist = Number(row.context.stopDist);
+  let filledAt = row.filled_at ? Date.parse(row.filled_at) : null;
+  let entry = Number(row.entry), stop = row.stop_current ? Number(row.stop_current) : Number(row.stop);
+  let extreme = row.extreme ? Number(row.extreme) : entry;
+  let from = row.checked_until ? Date.parse(row.checked_until) : signalAt;
+  const [h1, b4] = await Promise.all([klines(row.symbol, "60", 1000, now, from, from + 999 * H), klines(row.symbol, "240", 400, now)]);
+  const a4 = atr(b4), close4 = new Map(b4.map((k, i) => [k.t + H4, { h: k.h, l: k.l, atr: a4[i] }]));
+  for (const k of h1) {
+    if (k.t < from) continue;
+    if (filledAt === null) {
+      if (k.t !== signalAt) return patch(row.id, { status: "EXPIRED", closed_at: iso(k.t), exit_reason: "missing-bar" });
+      entry = k.o * (1 + dir * SLIP); filledAt = k.t; stop = entry - dir * stopDist; extreme = entry;
+    }
+    if (long ? k.l <= stop : k.h >= stop) {
+      const exit = (long ? Math.min(k.o, stop) : Math.max(k.o, stop)) * (1 - dir * SLIP);
+      const r = ((exit - entry) * dir) / stopDist;
+      const fund = await fundingCost(row.symbol, row.side, entry, filledAt, k.t + H);
+      return patch(row.id, { status: r > 0 ? "WIN" : "LOSS", entry, filled_at: iso(filledAt), closed_at: iso(k.t + H), exit_price: exit,
+        exit_reason: "trail", stop_current: stop, extreme, checked_until: iso(k.t + H),
+        result_r: Number(r.toFixed(4)), fee_r: Number(((TAKER * entry + TAKER * exit) / stopDist).toFixed(4)), funding_r: Number((fund / stopDist).toFixed(4)) });
+    }
+    const bar4 = close4.get(k.t + H);
+    if (bar4) {
+      extreme = long ? Math.max(extreme, bar4.h) : Math.min(extreme, bar4.l);
+      const trail = extreme - dir * 3 * bar4.atr;
+      stop = long ? Math.max(stop, trail) : Math.min(stop, trail);
+    }
+    from = k.t + H;
+  }
+  if (filledAt === null) return; // the entry bar has not closed yet
+  return patch(row.id, { status: "OPEN", entry, filled_at: iso(filledAt), stop_current: stop, extreme, checked_until: iso(from) });
+}
+
+// ---------- SC5 / IN15: VWAP pullback in the 1h trend ----------
+function g2(c: K[], tfMs: number) {
+  const i = c.length - 1;
+  if (i < 60) return null;
+  let day = -1, pv = 0, vv = 0, vwap = c[i].c;
+  for (const x of c) { const d = Math.floor(x.t / DAY); if (d !== day) { day = d; pv = 0; vv = 0; } const tp = (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; vwap = vv ? pv / vv : x.c; }
+  const h1 = aggregate(c, tfMs, H).filter(x => x.t + H <= c[i].t + tfMs);
+  const j = h1.length - 1;
+  if (j < 55) return null;
+  const e = ema(h1.map(x => x.c), 50), slope = (e[j] - e[j - 5]) / e[j];
+  const k = c[i], a = atr(c)[i];
+  const d = Math.max(vwap * 0.007, a * 1.5);
+  if (slope > 0.002 && k.c > e[j] && k.l > vwap && k.l - vwap < 0.5 * a) return { side: "LONG" as Side, entry: vwap, stop: vwap - d, tp: vwap + 2 * d, ctx: { slope, atr: a } };
+  if (slope < -0.002 && k.c < e[j] && k.h < vwap && vwap - k.h < 0.5 * a) return { side: "SHORT" as Side, entry: vwap, stop: vwap + d, tp: vwap - 2 * d, ctx: { slope, atr: a } };
+  return null;
+}
+
+type FastRow = { id: string; rule: FastRule; symbol: string; side: Side; entry: string; stop: string; take_profit: string; signal_at: string; status: string };
+
+async function fastSettle(row: FastRow, now: number) {
+  const { tf, ms } = FAST[row.rule];
+  const signalAt = Date.parse(row.signal_at), long = row.side === "LONG", dir = long ? 1 : -1;
+  const entry = Number(row.entry), stop = Number(row.stop), tp = Number(row.take_profit), risk = Math.abs(entry - stop);
+  const bars = (await klines(row.symbol, tf, 60, now, signalAt, signalAt + 59 * ms)).filter(k => k.t >= signalAt); // bars after the signal bar's close
+  let filled = -1;
+  for (let j = 0; j < bars.length && j < 3; j++) if (bars[j].l <= entry && entry <= bars[j].h) { filled = j; break; }
+  if (filled < 0) {
+    if (bars.length >= 3) return patch(row.id, { status: "EXPIRED", closed_at: iso(bars[2].t + ms), checked_until: iso(bars[2].t + ms) });
+    return;
+  }
+  let status: "WIN" | "LOSS" | "TIMEOUT" | null = null, exit = 0, k = filled;
+  for (; k < bars.length; k++) {
+    const b = bars[k];
+    if (long ? b.l <= stop : b.h >= stop) { status = "LOSS"; exit = stop; break; }
+    if (k > filled && (long ? b.h >= tp : b.l <= tp)) { status = "WIN"; exit = tp; break; }
+    if (k - filled >= 36) { status = "TIMEOUT"; exit = b.c; break; }
+  }
+  const filledAt = bars[filled].t;
+  if (!status) return row.status === "OPEN" ? undefined : patch(row.id, { status: "OPEN", filled_at: iso(filledAt) });
+  const closedAt = bars[k].t + ms;
+  const fee = MAKER * entry + (status === "WIN" ? MAKER * exit : (TAKER + (status === "LOSS" ? SLIP : 0)) * exit);
+  const fund = await fundingCost(row.symbol, row.side, entry, filledAt, closedAt);
+  return patch(row.id, { status, filled_at: iso(filledAt), closed_at: iso(closedAt), exit_price: exit, exit_reason: status.toLowerCase(),
+    result_r: Number((((exit - entry) * dir) / risk).toFixed(4)), fee_r: Number((fee / risk).toFixed(4)), funding_r: Number((fund / risk).toFixed(4)) });
+}
+
+async function fastScan(rule: FastRule, now: number, busy: Set<string>) {
+  const { tf, ms } = FAST[rule];
+  const barClose = Math.floor(now / ms) * ms;
+  if (now - barClose >= 5 * MIN) return 0; // only right after this timeframe's bar closed
+  const inserts: Record<string, unknown>[] = [];
+  await inBatches(FAST_UNIVERSE.filter(s => !busy.has(`${rule}:${s}`)), 6, async symbol => {
+    // 5m needs two pages so the 1h EMA50 is warmed up like in the research history
+    let c = await klines(symbol, tf, 1000, now);
+    if (rule === "SC5" && c.length) {
+      const older = await klines(symbol, tf, 1000, now, undefined, c[0].t - 1);
+      c = [...older.filter(k => k.t < c[0].t), ...c];
+    }
+    if (!c.length || c.at(-1)!.t + ms !== barClose) return;
+    const o = g2(c, ms);
+    if (!o) return;
+    inserts.push({ rule, timeframe: `${tf}m`, symbol, side: o.side, entry: o.entry, stop: o.stop, take_profit: o.tp,
+      signal_at: iso(barClose), context: o.ctx });
   });
-  return { checked: active.length, changed, inserted: inserts.length, daily };
+  if (inserts.length) await rest("ha_shadow_signals?on_conflict=rule,symbol,signal_at", {
+    method: "POST", body: JSON.stringify(inserts), headers: { Prefer: "resolution=ignore-duplicates,return=minimal" } });
+  return inserts.length;
+}
+
+// ---------- runs ----------
+async function slow(now: number) {
+  const cols = "id,symbol,side,entry,stop,signal_at,status,filled_at,stop_current,extreme,checked_until,context";
+  const active = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.SW4&status=in.(PENDING,OPEN)&limit=200`);
+  await inBatches(active, 5, r => swingSettle(r, now).then(() => undefined));
+  const still = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.SW4&status=in.(PENDING,OPEN)&limit=200`);
+  return { settled: active.length, inserted: await swingScan(now, still) };
+}
+async function fast(now: number) {
+  const cols = "id,rule,symbol,side,entry,stop,take_profit,signal_at,status";
+  const active = await select<FastRow[]>(`ha_shadow_signals?select=${cols}&rule=in.(SC5,IN15)&status=in.(PENDING,OPEN)&limit=200`);
+  await inBatches(active, 6, r => fastSettle(r, now).then(() => undefined));
+  const still = await select<{ rule: string; symbol: string }[]>(`ha_shadow_signals?select=rule,symbol&rule=in.(SC5,IN15)&status=in.(PENDING,OPEN)&limit=200`);
+  const busy = new Set(still.map(r => `${r.rule}:${r.symbol}`));
+  const sc5 = await fastScan("SC5", now, busy), in15 = await fastScan("IN15", now, busy);
+  return { settled: active.length, inserted: { SC5: sc5, IN15: in15 } };
 }
 
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
-  const ok = await (await rest("rpc/ha_verify_cron_secret", { method: "POST", body: JSON.stringify({ p_secret: secret }), headers: { Prefer: "" } })).json().catch(() => false);
+  const ok = await rest("rpc/ha_verify_cron_secret", { method: "POST", body: JSON.stringify({ p_secret: secret }), headers: { Prefer: "" } }).then(r => r.json()).catch(() => false);
   if (ok !== true) return Response.json({ ok: false }, { status: 401 });
-  try { return Response.json({ ok: true, ...(await run(Date.now())) }); }
+  const body = await req.json().catch(() => ({})) as { mode?: string };
+  const now = Date.now();
+  try { return Response.json({ ok: true, mode: body.mode === "fast" ? "fast" : "slow", ...(body.mode === "fast" ? await fast(now) : await slow(now)) }); }
   catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
 });

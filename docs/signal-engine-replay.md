@@ -268,3 +268,26 @@ trend rules that were positive in both train and validation:
 - a candidate may go live only if holdout avg net R > 0 **and** PF > 1.1;
 - if both pass, T1 is chosen (works in both directions; the holdout period is mostly a
   falling market); if neither passes, automatic signals are paused instead of replaced.
+
+## Round 6: forward test of more frequent rules (pre-registration, 3 Dec 2026)
+
+The live engine (trend-d1) gives about 7 signals a month. To find out whether anything more
+frequent can be sold honestly, three rules run live in shadow mode (hidden from customers,
+`public.ha_shadow_signals`, Edge Function `shadow-scan`). The rules are frozen copies of the
+research versions; nothing is tuned on forward data.
+
+| Id | Category | Rule | Backtest (after costs) | Expected frequency |
+|---|---|---|---|---|
+| SW4 | Swing 4 jam | Round 5 T4: 55-bar 4h breakout, stop 3 ATR(4h), chandelier trail 3 ATR, 29 symbols, max 5 per side | train +0.013R, validation +0.033R (≈ break-even) | ~30 / month |
+| IN15 | Intraday 15m | Round 3 G2 on 15m: VWAP pullback in the 1h EMA50 trend, limit entry, stop ≥ 0.7% / 1.5 ATR, 2R, 12 symbols | train −0.040R, validation −0.008R | tens / month |
+| SC5 | Scalp 5m | Round 3 G2 on 5m, same parameters | train −0.097R, validation −0.097R | many / month |
+
+Costs as in the research: taker 0.055%, maker 0.02%, +0.02% slippage on stops, plus every
+funding settlement while open.
+
+**Promotion gate (fixed before any forward data):** a rule may become a customer-facing
+category only after ≥ 50 closed shadow trades with average net R > 0 **and** profit factor
+≥ 1.1. A rule with no edge passes "average > 0 after 50 trades" about half the time by luck,
+which is why the profit-factor bar is added; the admin page also shows the t-statistic
+(t ≥ 2 = unlikely to be luck). Prior from the backtests: SC5 and IN15 are expected to fail,
+SW4 is expected to land near zero.
