@@ -128,7 +128,7 @@ async function handleUpdate(update: Record<string, unknown>) {
     }
     const result = await rpc("ha_telegram_redeem", { p_code: code, p_chat_id: chatId, p_username: message?.from?.username ?? null });
     await send(chatId, result === "linked"
-      ? "✅ Terhubung. Kamu akan menerima setiap sinyal baru dan hasilnya di sini selama langganan atau trial aktif.\n\nKetik /stop untuk berhenti."
+      ? "✅ Terhubung. Kamu akan menerima setiap sinyal baru dan hasilnya, plus alert Radar untuk koin favoritmu, selama langganan atau trial aktif.\n\nAtur alert favorit di halaman Radar. Ketik /stop untuk berhenti."
       : `Link ini sudah kedaluwarsa atau sudah dipakai. Buat link baru di ${APP_URL}/account`);
     return;
   }
