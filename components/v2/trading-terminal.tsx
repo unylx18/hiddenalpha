@@ -273,10 +273,11 @@ export default function TradingTerminal() {
   }, []);
 
   const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  const matches = useMemo(() => {
-    if (!q) return [] as { id: string; row: RadarRow | null; name?: string }[];
-    const fx = FOREX.filter(f => f.id.includes(q) || f.name.toUpperCase().includes(q)).map(f => ({ id: f.id, row: null, name: f.name }));
-    const c = universe.rows.filter(r => r.base.startsWith(q)).concat(universe.rows.filter(r => !r.base.startsWith(q) && r.base.includes(q))).slice(0, 10).map(r => ({ id: r.symbol, row: r as RadarRow | null }));
+  type Match = { id: string; row: RadarRow | null; name?: string };
+  const matches = useMemo((): Match[] => {
+    if (!q) return [];
+    const fx = FOREX.filter(f => f.id.includes(q) || f.name.toUpperCase().includes(q)).map((f): Match => ({ id: f.id, row: null, name: f.name }));
+    const c = universe.rows.filter(r => r.base.startsWith(q)).concat(universe.rows.filter(r => !r.base.startsWith(q) && r.base.includes(q))).slice(0, 10).map((r): Match => ({ id: r.symbol, row: r }));
     return [...c, ...fx].slice(0, 10);
   }, [q, universe.rows]);
   const pick = useCallback((id: string) => { setSymbol(id); setQuery(""); setSearchOpen(false); setHi(0); }, []);
