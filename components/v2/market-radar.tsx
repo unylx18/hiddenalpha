@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, RefreshCw, Search, Star } from "lucide-react";
 import CoinIcon from "./coin-icon";
+import RadarAlertsPanel from "./radar-alerts-panel";
+import { createClient } from "@/lib/supabase/client";
 import { useUniverse } from "./use-universe";
 import { squarify } from "@/lib/trading/v2/treemap";
 import {
@@ -27,19 +29,46 @@ function heat(change: number) {
 }
 const terminalHref = (symbol: string) => `/terminal?symbol=${symbol}&tf=1h`;
 
+const SYMBOL_RE = /^[A-Z0-9]{2,24}USDT$/;
+
+/**
+ * Favourites live in this browser and, when signed in, in the account (ha_watchlist), so they
+ * follow the user across devices and drive the Telegram alerts. First load merges both sides.
+ */
 function useFavorites() {
   const [fav, setFav] = useState<string[]>([]);
+  const userRef = useRef<string | null>(null);
+  const save = (next: string[]) => { try { window.localStorage.setItem(FAV_KEY, JSON.stringify(next)); } catch { /* ignore */ } };
   useEffect(() => {
-    const t = window.setTimeout(() => {
-      try { const v = JSON.parse(window.localStorage.getItem(FAV_KEY) ?? "[]"); if (Array.isArray(v)) setFav(v.filter(x => typeof x === "string").slice(0, 200)); } catch { /* ignore */ }
-    }, 0);
-    return () => window.clearTimeout(t);
+    let alive = true;
+    let local: string[] = [];
+    try { const v = JSON.parse(window.localStorage.getItem(FAV_KEY) ?? "[]"); if (Array.isArray(v)) local = v.filter((x): x is string => typeof x === "string" && SYMBOL_RE.test(x)).slice(0, 200); } catch { /* ignore */ }
+    const t = window.setTimeout(() => { if (alive) setFav(local); }, 0);
+    (async () => {
+      const db = createClient();
+      const { data: { user } } = await db.auth.getUser();
+      if (!user || !alive) return;
+      userRef.current = user.id;
+      const { data } = await db.from("ha_watchlist").select("symbol").order("created_at");
+      if (!alive || !data) return;
+      const remote = data.map(r => r.symbol as string);
+      const missing = local.filter(s => !remote.includes(s));
+      if (missing.length) await db.from("ha_watchlist").upsert(missing.map(symbol => ({ user_id: user.id, symbol })), { onConflict: "user_id,symbol", ignoreDuplicates: true });
+      const merged = [...remote, ...missing].slice(0, 200);
+      if (alive) { setFav(merged); save(merged); }
+    })().catch(() => { /* stays local-only */ });
+    return () => { alive = false; window.clearTimeout(t); };
   }, []);
-  const toggle = (s: string) => setFav(prev => {
-    const next = prev.includes(s) ? prev.filter(x => x !== s) : [...prev, s];
-    try { window.localStorage.setItem(FAV_KEY, JSON.stringify(next)); } catch { /* ignore */ }
-    return next;
-  });
+  const toggle = (s: string) => {
+    const on = !fav.includes(s);
+    const next = on ? [...fav, s] : fav.filter(x => x !== s);
+    setFav(next);
+    save(next);
+    const uid = userRef.current;
+    if (!uid) return;
+    const table = createClient().from("ha_watchlist");
+    void (on ? table.upsert({ user_id: uid, symbol: s }, { onConflict: "user_id,symbol", ignoreDuplicates: true }) : table.delete().eq("user_id", uid).eq("symbol", s));
+  };
   return { fav, toggle };
 }
 
@@ -207,6 +236,8 @@ export default function MarketRadar() {
         </section>
         <section className="ha-panel p-4"><Movers rows={u.rows} onOpen={open}/></section>
       </div>
+
+      <RadarAlertsPanel favorites={fav.length}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">

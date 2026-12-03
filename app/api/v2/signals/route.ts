@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { feedStats, toFeedSignal, type SignalRow } from "@/lib/trading/v2/signal-feed";
+import { ACTIVE_ENGINE, ENGINES, feedStats, toFeedSignal, type SignalRow } from "@/lib/trading/v2/signal-feed";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,11 +12,15 @@ export async function GET(request: Request) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return Response.json({ success: false, error: "Signal database is not configured." }, { status: 503 });
   }
-  const limit = Math.min(Math.max(Number(new URL(request.url).searchParams.get("limit") ?? 100) || 100, 1), 200);
+  const params = new URL(request.url).searchParams;
+  const limit = Math.min(Math.max(Number(params.get("limit") ?? 100) || 100, 1), 200);
+  const wanted = params.get("engine") ?? ACTIVE_ENGINE;
+  const engine = wanted in ENGINES ? wanted : ACTIVE_ENGINE;
   const db = await createClient();
   const { data, error } = await db.from("ha_signals")
-    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until")
+    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason")
     .eq("source", "live")
+    .eq("engine", engine)
     .order("signal_at", { ascending: false })
     .limit(limit);
   if (error) {
@@ -34,6 +38,7 @@ export async function GET(request: Request) {
     const own = new Set(((mine ?? []) as { signal_id: string }[]).map(m => m.signal_id));
     for (const s of items) { s.followers = byId.get(s.id) ?? 0; s.following = own.has(s.id); }
   }
-  return Response.json({ success: true, items, stats: feedStats(items), fetchedAt: new Date().toISOString() },
+  const { data: engines } = await db.rpc("ha_public_engine_stats");
+  return Response.json({ success: true, engine, engines: engines ?? [], items, stats: feedStats(items), fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } });
 }

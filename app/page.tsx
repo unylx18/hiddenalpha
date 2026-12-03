@@ -17,7 +17,7 @@ const features = [
   { icon: Radar, title: "Radar pasar live", body: "Seluruh perpetual USDT Bybit dalam satu layar: heatmap, pair yang paling bergerak, funding ekstrem dan open interest. Diperbarui tiap 20 detik." },
   { icon: LineChart, title: "Terminal untuk pair apa pun", body: "Buka chart TradingView dan analisis multi-timeframe untuk koin mana saja, dari BTC sampai koin baru. Cari dengan ⌘K." },
   { icon: ShieldCheck, title: "Kalkulator risiko & discipline check", body: "Hitung ukuran posisi dari modal dan % risiko, lalu dapat peringatan sebelum rencana trade melanggar aturanmu sendiri." },
-  { icon: BellRing, title: "Sinyal dengan track record publik", body: "Setiap sinyal lengkap dengan entry, TP dan SL, dan dicatat sampai selesai. Menang atau kalah, semua bisa dicek." },
+  { icon: BellRing, title: "Sinyal trend harian, track record publik", body: "Breakout 20 hari dengan stop dan exit trailing yang jelas, sekitar 7 sinyal per bulan. Ekspektasi dan hasil uji ditampilkan apa adanya, menang atau kalah." },
   { icon: Send, title: "Alert ke Telegram", body: "Sinyal baru dan hasil TP/SL langsung masuk ke Telegram, walaupun terminal tidak dibuka." },
   { icon: BookOpen, title: "Jurnal & portofolio", body: "Catat setiap trade dengan rencana dan hasilnya. Lihat win rate, rata-rata R, eksposur dan drawdown." },
 ];
@@ -27,7 +27,7 @@ const faqs = [
   { q: "Apakah Hidden Alpha trading untuk saya atau memegang dana saya?", a: "Tidak. Hidden Alpha tidak terhubung ke saldo exchange kamu dan tidak menaruh order. Kamu sendiri yang memutuskan apakah dan bagaimana mengambil setiap trade." },
   { q: "Apa yang terjadi setelah trial 7 hari?", a: "Akses berhenti sampai kamu memilih paket. Tidak ada kartu yang tersimpan dan tidak ada perpanjangan otomatis, jadi kamu tidak pernah ditagih tanpa membayar invoice sendiri." },
   { q: "Bagaimana cara bayar?", a: "Lewat Xendit: QRIS, virtual account bank, e-wallet dan kartu. Bayar lebih awal menambah masa aktif di atas sisa yang ada." },
-  { q: "Market apa saja yang dicakup?", a: "Radar dan Terminal mencakup seluruh perpetual USDT yang aktif di Bybit (ratusan pair, termasuk koin baru). Sinyal otomatis saat ini memantau 12 pair paling likuid. Terminal juga menampilkan XAUUSD dan pair forex utama." },
+  { q: "Market apa saja yang dicakup?", a: "Radar dan Terminal mencakup seluruh perpetual USDT yang aktif di Bybit (ratusan pair, termasuk koin baru). Sinyal otomatis (engine Trend Harian) memantau 29 pair besar sekali sehari setelah candle harian tutup. Terminal juga menampilkan XAUUSD dan pair forex utama." },
   { q: "Ada program referral?", a: "Ada. Teman yang daftar lewat link kamu dapat trial 14 hari, dan kamu dapat 30 hari gratis saat dia pertama kali membayar." },
 ];
 
@@ -116,7 +116,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[18px] font-bold">Track record live</h2>
-            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Setiap sinyal dari scanner dilacak sampai kena take profit atau stop loss. Tidak ada yang dihapus.</p>
+            <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Engine Trend Harian (sejak 3 Des 2026). Setiap sinyal dilacak sampai stop atau exit trailing. Tidak ada yang dihapus.</p>
           </div>
           <Link href="/track-record" className="text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">Lihat semua sinyal →</Link>
         </div>
@@ -135,7 +135,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[var(--ha-muted)]">Win rate baru ditampilkan setelah {MIN_SIGNALS_FOR_STATS} sinyal, karena angka dari sampel kecil menyesatkan. Setiap sinyal yang sudah selesai, menang maupun kalah, tetap bisa kamu cek satu per satu.</p>
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">Cek sinyal yang sudah selesai →</Link>
         </div>}
-        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">R = kelipatan risiko yang ditentukan stop loss tiap sinyal, sebelum biaya exchange dan slippage. Hasil masa lalu tidak menjamin hasil di masa depan.</p>
+        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">R = kelipatan risiko yang ditentukan stop awal tiap sinyal, sebelum biaya exchange dan slippage. Hasil masa lalu tidak menjamin hasil di masa depan.</p>
       </div>
     </section>
 

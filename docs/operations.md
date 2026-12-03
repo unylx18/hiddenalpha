@@ -42,8 +42,32 @@ positive average net R (after fees and funding).
 ## Privileged API routes
 Signal writes require `Authorization: Bearer <CRON_SECRET>` or an administrator session listed in `HIDDENALPHA_ADMIN_USER_IDS`.
 
-## Signal scanner
-`pg_cron` job `hiddenalpha-signal-scan` calls the `signals-scan` Edge Function every 5 minutes. Its shared secret lives only in `ha_private.settings` and is checked by `ha_verify_cron_secret()`. The old GitHub Actions desk cron has been removed.
+## Signal engines
+Live signals come from one active engine, named in `ha_private.settings` key `signal_engine`
+(currently `trend-d1`). Every `signals` row carries an `engine` tag.
+
+- `trend-d1` (live): `pg_cron` job `hiddenalpha-trend-engine` (minute 5 of every hour) calls the
+  `trend-engine` Edge Function. It opens 20-day breakout trades only in the first hour after
+  00:00 UTC (08:05 WIB), stop 2×ATR14, no fixed target; exits on the daily close beyond the
+  10-day channel or on the stop (checked hourly). Rule and holdout result: `docs/signal-engine-replay.md`.
+- `alpha-v1` (archived): `pg_cron` job `hiddenalpha-signal-scan` still calls `signals-scan` every
+  5 minutes only so its last open trades can resolve. Unschedule it once none are OPEN.
+
+Trigger `ha_private.signal_engine_guard` enforces the split for the service role: new `alpha-v1`
+inserts are dropped, and `trend-d1` rows can only be written by requests that send the header
+`x-engine: trend-d1`. Public track record (`ha_public_track_record`, `ha_public_engine_stats`)
+reports per engine, so the archive never mixes into the live numbers.
+
+Cron secrets live only in `ha_private.settings` and are checked by `ha_verify_cron_secret()`.
+
+## Radar alerts (Telegram)
+`pg_cron` job `hiddenalpha-radar-alerts` (every 10 minutes) calls the `radar-alerts` Edge Function.
+Targets come from `ha_alert_targets()`: Telegram linked and `ha_has_access()`. Favourites sync
+from the Radar star into `public.ha_watchlist`; settings in `public.ha_alert_prefs` (24h move
+threshold, extreme funding, BTC ±5% market alert). Each alert key is claimed in
+`public.ha_alert_log` through `ha_claim_alert()` so it goes out at most once per day per coin and
+direction; the log is trimmed after 14 days by `hiddenalpha-alert-log-cleanup`. Without the
+`TELEGRAM_BOT_TOKEN` secret the function returns `skipped` and sends nothing.
 
 ## Validation
 ```bash

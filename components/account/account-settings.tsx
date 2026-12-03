@@ -64,12 +64,15 @@ export default function AccountSettings(props: {
   async function exportData() {
     setExporting(true);
     const db = createClient();
-    const [profile, subscription, payments, referrals, telegram] = await Promise.all([
+    const [profile, subscription, payments, referrals, telegram, watchlist, alertPrefs, follows] = await Promise.all([
       db.from("profiles").select("*").eq("id", props.userId).maybeSingle(),
       db.from("subscriptions").select("*").eq("user_id", props.userId).maybeSingle(),
       db.from("payments").select("plan,amount,currency,status,paid_at,payment_method,created_at"),
       db.from("referrals").select("created_at,rewarded_at"),
       db.from("telegram_links").select("username,linked_at").eq("user_id", props.userId).maybeSingle(),
+      db.from("ha_watchlist").select("symbol,created_at"),
+      db.from("ha_alert_prefs").select("move_pct,funding_on,market_on,updated_at").maybeSingle(),
+      db.from("signal_follows").select("signal_id,followed_at"),
     ]);
     const local: Record<string, unknown> = {};
     try {
@@ -82,7 +85,8 @@ export default function AccountSettings(props: {
     } catch { /* storage unavailable */ }
     const blob = new Blob([JSON.stringify({
       exportedAt: new Date().toISOString(),
-      account: { profile: profile.data, subscription: subscription.data, payments: payments.data, referrals: referrals.data, telegram: telegram.data },
+      account: { profile: profile.data, subscription: subscription.data, payments: payments.data, referrals: referrals.data, telegram: telegram.data,
+        watchlist: watchlist.data, alertPrefs: alertPrefs.data, followedSignals: follows.data },
       thisBrowser: local,
     }, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -127,7 +131,7 @@ export default function AccountSettings(props: {
           <button onClick={disconnectTelegram} disabled={tgBusy} className="ha-btn-ghost">Putuskan</button>
         </div>
         : <div className="space-y-3">
-          <p className="text-[13px] leading-6 text-[var(--ha-muted)]">Terima setiap sinyal baru (entry, TP, SL, leverage) dan hasilnya langsung di Telegram, walaupun terminal tidak dibuka.</p>
+          <p className="text-[13px] leading-6 text-[var(--ha-muted)]">Terima setiap sinyal baru (entry, stop, ukuran posisi) beserta hasilnya, plus alert Radar untuk koin favoritmu, langsung di Telegram walaupun terminal tidak dibuka.</p>
           <div className="flex flex-wrap gap-2">
             <button onClick={connectTelegram} disabled={tgBusy} className="ha-btn-primary">
               {tgBusy ? <Loader2 size={14} className="animate-spin"/> : <Send size={14}/>} Hubungkan Telegram</button>

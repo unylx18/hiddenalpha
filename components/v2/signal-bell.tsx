@@ -25,7 +25,7 @@ function notify(fresh: FeedSignal[]) {
     notified.add(s.id);
     try {
       new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
-        body: `Entry ${formatPrice(s.entry)} · TP ${formatPrice(s.takeProfit)} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}`
+        body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}`
           + (s.validUntil ? `\nValid sampai ${wibTime(s.validUntil)} WIB` : ""),
         icon: "/icon.svg", tag: s.id,
       });
@@ -97,7 +97,7 @@ export default function SignalBell() {
               <span className="ml-1.5 text-[var(--ha-faint)]">{s.timeframe}</span>
             </div>
             <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
-              Entry {formatPrice(s.entry)} · TP {formatPrice(s.takeProfit)} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
+              Entry {formatPrice(s.entry)} · {s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
             </div>
             {s.status === "PENDING" && s.validUntil && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">Valid sampai {wibTime(s.validUntil)} WIB</div>}
             {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">Running</div>}

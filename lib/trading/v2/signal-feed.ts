@@ -8,7 +8,7 @@ export type SignalRow = {
   side: "LONG" | "SHORT";
   entry: number | string;
   stop: number | string;
-  take_profit: number | string;
+  take_profit: number | string | null;
   take_profit_2: number | string | null;
   leverage: number;
   confidence: number;
@@ -22,6 +22,16 @@ export type SignalRow = {
   ambiguous: boolean;
   source: "live" | "replay";
   valid_until?: string | null;
+  engine?: string;
+  exit_level?: number | string | null;
+  exit_reason?: string | null;
+};
+
+/** Engine currently publishing signals. Older engines stay visible as an archive. */
+export const ACTIVE_ENGINE = "trend-d1";
+export const ENGINES: Record<string, { name: string; short: string; retired?: string }> = {
+  "trend-d1": { name: "Trend Harian", short: "Trend" },
+  "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", retired: "2026-12-03" },
 };
 
 /** How long a published signal stays actionable (enforced in the database). */
@@ -34,7 +44,8 @@ export type FeedSignal = {
   side: "LONG" | "SHORT";
   entry: number;
   stop: number;
-  takeProfit: number;
+  /** Fixed target, or null for trailing-exit engines. */
+  takeProfit: number | null;
   leverage: number;
   confidence: number;
   status: SignalStatus;
@@ -52,6 +63,10 @@ export type FeedSignal = {
   followers: number;
   /** Whether the current user follows it. */
   following: boolean;
+  engine: string;
+  /** Trailing exit level (trend engine): a daily close beyond it ends the trade. */
+  exitLevel: number | null;
+  exitReason: string | null;
 };
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
@@ -59,12 +74,13 @@ const num = (v: number | string | null) => (v === null || v === undefined ? null
 export function toFeedSignal(r: SignalRow): FeedSignal {
   return {
     id: r.id, symbol: r.symbol, timeframe: r.timeframe, side: r.side,
-    entry: Number(r.entry), stop: Number(r.stop), takeProfit: Number(r.take_profit),
+    entry: Number(r.entry), stop: Number(r.stop), takeProfit: num(r.take_profit),
     leverage: r.leverage, confidence: r.confidence, status: r.status,
     signalAt: r.signal_at, filledAt: r.filled_at, closedAt: r.closed_at,
     exitPrice: num(r.exit_price), resultR: num(r.result_r), resultPct: num(r.result_pct),
     ambiguous: r.ambiguous, source: r.source, validUntil: r.valid_until ?? null,
     followers: 0, following: false,
+    engine: r.engine ?? "alpha-v1", exitLevel: num(r.exit_level ?? null), exitReason: r.exit_reason ?? null,
   };
 }
 

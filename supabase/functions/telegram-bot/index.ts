@@ -22,6 +22,7 @@ type Signal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;
   take_profit: number; take_profit_2: number | null; leverage: number | null; status: string;
   signal_at: string; closed_at: string | null; result_r: number | null; source: string; valid_until: string | null;
+  engine?: string; exit_level?: number | null; exit_reason?: string | null;
 };
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -81,16 +82,19 @@ function sizing(s: Signal) {
 
 export function formatNew(s: Signal) {
   const icon = s.side === "LONG" ? "🟢" : "🔴";
+  const trend = s.engine === "trend-d1";
   const lines: (string | null)[] = [
     `${icon} <b>${s.side} ${esc(s.symbol)}</b> · ${esc(s.timeframe)}`,
     "",
     `Entry: <code>${px(s.entry)}</code>`,
-    `TP1: <code>${px(s.take_profit)}</code>`,
+    s.take_profit !== null ? `TP1: <code>${px(s.take_profit)}</code>` : null,
     s.take_profit_2 ? `TP2: <code>${px(s.take_profit_2)}</code>` : null,
     `SL: <code>${px(s.stop)}</code>`,
+    trend ? `Exit: trailing, keluar saat close harian ${s.side === "LONG" ? "di bawah" : "di atas"} <code>${px(s.exit_level ?? null)}</code> (${s.side === "LONG" ? "low" : "high"} 10 hari, ikut bergerak)` : null,
     sizing(s),
     `Waktu: ${wib(s.signal_at)}`,
-    s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
+    trend ? "⏱ Sinyal harian: masuk di sekitar harga entry. Kalau harga sudah lari jauh, lewati." : null,
+    !trend && s.valid_until ? `⏳ <b>Valid sampai ${wibClock(s.valid_until)} WIB</b> (±1 jam). Kalau entry belum tersentuh sampai jam itu, sinyal tidak valid.` : null,
     "",
     "<i>Sinyal berbasis aturan, bukan saran keuangan. Atur ukuran posisi di Risk Manager.</i>",
     `${APP_URL}/signals`,
@@ -100,7 +104,9 @@ export function formatNew(s: Signal) {
 
 export function formatClosed(s: Signal) {
   const r = s.result_r === null ? null : Number(s.result_r);
-  const head = s.status === "WIN" ? "✅ Take profit" : s.status === "LOSS" ? "❌ Stop loss" : "⏱ Ditutup (waktu habis)";
+  const head = s.exit_reason === "channel" ? ((s.result_r ?? 0) > 0 ? "✅ Exit trailing" : "↩️ Exit trailing")
+    : s.exit_reason === "stop" ? "❌ Stop kena"
+    : s.status === "WIN" ? "✅ Take profit" : s.status === "LOSS" ? "❌ Stop loss" : "⏱ Ditutup (waktu habis)";
   return [
     `${head}: <b>${s.side} ${esc(s.symbol)}</b> · ${esc(s.timeframe)}`,
     r === null ? "" : `Hasil: <b>${r >= 0 ? "+" : ""}${r.toFixed(2)}R</b>`,

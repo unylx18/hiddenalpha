@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { FeedSignal, FeedStats } from "@/lib/trading/v2/signal-feed";
 
-export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; error: string; loading: boolean; updatedAt: number | null };
+export type EngineStat = { engine: string; active_engine: boolean; closed: number; wins: number; net_r: number; first_signal: string | null; last_signal: string | null; open_now: number };
+export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; engines: EngineStat[]; error: string; loading: boolean; updatedAt: number | null };
 
 /*
  * One shared poller for every component on the page (bell, feed table, ...):
@@ -11,7 +12,7 @@ export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; error: s
  */
 type Listener = { onState: (s: FeedState) => void; onNew?: (fresh: FeedSignal[]) => void; intervalMs: number };
 const listeners = new Set<Listener>();
-let shared: FeedState = { items: [], stats: null, error: "", loading: true, updatedAt: null };
+let shared: FeedState = { items: [], stats: null, engines: [], error: "", loading: true, updatedAt: null };
 let known: Set<string> | null = null;
 let timer: number | undefined;
 let currentInterval = 0;
@@ -30,7 +31,7 @@ async function fetchFeed() {
         if (fresh.length) listeners.forEach(l => l.onNew?.(fresh));
       }
       known = new Set(items.map(s => s.id));
-      shared = { items, stats: j.stats, error: "", loading: false, updatedAt: Date.now() };
+      shared = { items, stats: j.stats, engines: Array.isArray(j.engines) ? j.engines : [], error: "", loading: false, updatedAt: Date.now() };
     } catch (e) {
       shared = { ...shared, loading: false, error: e instanceof Error ? e.message : "Signal feed unavailable" };
     } finally {
@@ -79,4 +80,12 @@ export function timeAgo(iso: string, now = Date.now()) {
 export function formatPrice(v: number) {
   const d = v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : 6;
   return v.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
+
+/** One-off fetch of a retired engine's signals (archive view). */
+export async function fetchEngineFeed(engine: string): Promise<{ items: FeedSignal[]; stats: FeedStats | null }> {
+  const res = await fetch(`/api/v2/signals?limit=200&engine=${encodeURIComponent(engine)}`, { cache: "no-store" });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.success) throw new Error(j.error ?? "Arsip tidak tersedia");
+  return { items: j.items as FeedSignal[], stats: j.stats as FeedStats };
 }
