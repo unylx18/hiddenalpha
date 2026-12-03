@@ -1,14 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users } from "lucide-react";
+import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
+import MarketHeatmap, { heat } from "./market-heatmap";
+import { useUniverse } from "./use-universe";
 
 type Filter = "all" | "active" | "closed";
 type Cat = "all" | (typeof LIVE_ENGINES)[number];
@@ -63,34 +66,60 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
   const part = closed.reduce((sum, s) => sum + usd(s), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => usd(s) > (b ? usd(b) : 0) ? s : b, null);
   const up = j.pnl > 0;
-  return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5 lg:p-6">
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <div className="text-[11px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Journey {money(JOURNEY.start)} · ikut semua sinyal sejak 3 Des 2026</div>
-        <div className={"mt-1 text-[40px] font-bold leading-none tracking-tight tabular-nums lg:text-[48px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_28px_rgba(31,196,127,.45)]" : "text-[var(--ha-ink)]")}>{money(j.equity)}</div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-[var(--ha-muted)]">
-          {j.curve.length ? <span className={up ? "font-semibold text-[var(--ha-bull)]" : ""}>{formatUsd(j.pnl)} ({j.pct >= 0 ? "+" : ""}{j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%) dari modal awal {money(JOURNEY.start)}</span>
-            : <span>Modal awal {money(JOURNEY.start)} · menunggu sinyal pertama selesai</span>}
-          <span className="inline-flex items-center gap-1.5"><Clock3 size={14} className="text-[var(--ha-cyan)]"/>Scan berikutnya <b className="text-[var(--ha-ink)]">{nextScan(now)}</b></span>
+  return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+      <div className="min-w-0">
+        <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Journey {money(JOURNEY.start)} · ikut semua sinyal</div>
+        <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
+          <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : "text-[var(--ha-ink)]")}>{money(j.equity)}</span>
+          <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{j.curve.length ? `${formatUsd(j.pnl)} (${j.pct >= 0 ? "+" : ""}${j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)` : "mulai 3 Des 2026"}</span>
         </div>
+        {cat !== "all" && closed.length > 0 && <div className="mt-1 text-[12px] text-[var(--ha-muted)]">Kontribusi {ENGINES[cat].name}: <b className={part > 0 ? "text-[var(--ha-bull)]" : ""}>{formatUsd(part)}</b></div>}
       </div>
-      {cat !== "all" && closed.length > 0 && <div className="rounded-xl border border-[var(--ha-line)] bg-[rgba(3,9,15,.45)] px-4 py-2.5 text-right">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Kontribusi {ENGINES[cat].name}</div>
-        <div className={"text-[20px] font-bold tabular-nums " + (part > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{formatUsd(part)}</div>
-      </div>}
+      <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:gap-5">
+        {[
+          { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
+          { k: "Terbesar", v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
+          { k: "Berjalan", v: String(st.active), icon: CircleDot },
+          { k: "Hari ini", v: String(todayWib(items, now)), icon: CalendarDays },
+        ].map(({ k, v, icon: Icon, good }) => <div key={k} className="min-w-0">
+          <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{k}</div>
+          <div className={"mt-0.5 truncate text-[18px] font-bold tabular-nums " + (good ? "text-[var(--ha-bull)]" : "")}>{v}</div>
+        </div>)}
+      </div>
     </div>
-    <div className="mt-4 grid grid-cols-2 gap-2 md:mt-5 md:grid-cols-4 md:gap-3">
-      {[
-        { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, hint: st.closed ? `${st.wins} profit dari ${st.closed}` : "Belum ada sinyal selesai", icon: Trophy },
-        { k: "Profit terbesar", v: best ? formatUsd(usd(best)) : "—", hint: best ? `${base(best.symbol)} ${best.side === "LONG" ? "long" : "short"}` : "Muncul setelah ada profit", icon: Flame, good: Boolean(best) },
-        { k: "Sedang berjalan", v: String(st.active), hint: st.active ? "Posisi terbuka sekarang" : "Tidak ada posisi terbuka", icon: CircleDot },
-        { k: "Sinyal hari ini", v: String(todayWib(items, now)), hint: `${st.closed} sinyal sudah selesai`, icon: CalendarDays },
-      ].map(({ k, v, hint, icon: Icon, good }) => <div key={k} className="rounded-xl border border-[var(--ha-line)] bg-[rgba(3,9,15,.45)] px-4 py-3">
-        <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]"><Icon size={12}/>{k}</div>
-        <div className={"mt-1 text-[22px] font-bold tabular-nums " + (good ? "text-[var(--ha-bull)]" : "")}>{v}</div>
-        <div className="truncate text-[11px] text-[var(--ha-faint)]">{hint}</div>
-      </div>)}
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/>Scan berikutnya <b className="text-[var(--ha-muted)]">{nextScan(now)}</b> · {st.closed} sinyal selesai</div>
+  </section>;
+}
+
+/** Live market map with the coins that have an active signal ringed. */
+function SignalHeatmap({ items, sym, onPick }: { items: FeedSignal[]; sym: string | null; onPick: (s: string | null) => void }) {
+  const router = useRouter();
+  const u = useUniverse(true, 30_000);
+  const marks = useMemo(() => {
+    const m = new Map<string, "LONG" | "SHORT">();
+    for (const s of items) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
+    return m;
+  }, [items]);
+  // Top 30 by volume, plus any coin with an active signal that is not already in it.
+  const rows = useMemo(() => {
+    const top = [...u.rows].sort((x, y) => y.turnover24h - x.turnover24h).slice(0, 30);
+    const have = new Set(top.map(r => r.symbol));
+    return [...top, ...u.rows.filter(r => marks.has(r.symbol) && !have.has(r.symbol))].sort((x, y) => y.turnover24h - x.turnover24h);
+  }, [u.rows, marks]);
+  return <section className="ha-panel p-3 md:p-4">
+    <div className="mb-2.5 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <h2 className="text-[14px] font-semibold">Pasar sekarang</h2>
+      <span className="inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>ada sinyal aktif ({marks.size})</span>
+      <span className="ml-auto flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">
+        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(-6) }}/>−6%
+        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(0) }}/>0
+        <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(6) }}/>+6%
+      </span>
     </div>
+    <MarketHeatmap rows={rows} marks={marks} limit={rows.length || 30} className="h-[250px] md:h-[300px]"
+      onOpen={s => marks.has(s) ? onPick(sym === s ? null : s) : router.push(`/terminal?symbol=${s}&tf=1h`)}/>
+    <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Kotak bergaris = koin yang sedang punya sinyal; ketuk untuk melihat sinyalnya. Koin lain membuka chart.</p>
   </section>;
 }
 
@@ -278,12 +307,13 @@ export default function SignalFeedTable() {
   const [filter, setFilter] = useState<Filter>("all");
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
+  const [sym, setSym] = useState<string | null>(null);
   const [now, setNow] = useState(0);
   useEffect(() => { const tick = () => setNow(Date.now()); const t0 = window.setTimeout(tick, 0); const t = window.setInterval(tick, 30_000); return () => { window.clearTimeout(t0); window.clearInterval(t); }; }, []);
   const j = useMemo(() => journey(feed.items), [feed.items]);
   const usd: Usd = s => j.byId.get(s.id) ?? 0;
   const items = useMemo(() => cat === "all" ? feed.items : feed.items.filter(s => s.engine === cat), [cat, feed.items]);
-  const rows = items.filter(s => side === "all" || s.side === side).filter(s => filter === "all" ? true
+  const rows = items.filter(s => (side === "all" || s.side === side) && (!sym || s.symbol === sym)).filter(s => filter === "all" ? true
     : filter === "active" ? s.status === "PENDING" || s.status === "OPEN"
     : isClosed(s));
   const { loading, error } = feed;
@@ -309,14 +339,15 @@ export default function SignalFeedTable() {
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
+      <SignalHeatmap items={items} sym={sym} onPick={s => { setSym(s); if (s) setFilter("all"); }}/>
       <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
       <WinStrip items={items} usd={usd}/>
-      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={setCat}/>}
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
           <div className="ha-seg">{(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
           <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
+          {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
@@ -360,6 +391,7 @@ export default function SignalFeedTable() {
           </table>
         </div>}
       </section>
+      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={setCat}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
         Kategori diuji terpisah: Trend Harian punya uji historis terpanjang, Swing 4 Jam dan Intraday baru dipublikasikan, hasil masing-masing tercatat apa adanya. Angka dolar adalah simulasi journey: modal awal {money(JOURNEY.start)} yang otomatis mengikuti semua sinyal dengan risiko {JOURNEY.riskPct}% dari saldo per sinyal (profit ikut diputar), sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya. Bukan saran keuangan.
       </p>

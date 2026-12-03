@@ -8,7 +8,7 @@ import CoinIcon from "./coin-icon";
 import RadarAlertsPanel from "./radar-alerts-panel";
 import { createClient } from "@/lib/supabase/client";
 import { useUniverse } from "./use-universe";
-import { squarify } from "@/lib/trading/v2/treemap";
+import MarketHeatmap, { heat } from "./market-heatmap";
 import {
   compactUsd, formatPrice, funding8h, EXTREME_FUNDING_8H, type MarketPulse, type RadarRow,
 } from "@/lib/trading/v2/market-pulse";
@@ -22,11 +22,6 @@ const LIQUID = 5_000_000;
 
 const pct = (v: number, d = 2) => `${v > 0 ? "+" : ""}${v.toFixed(d)}%`;
 const tone = (v: number) => v > 0 ? "text-[var(--ha-bull)]" : v < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-muted)]";
-function heat(change: number) {
-  const m = Math.min(1, Math.abs(change) / 8);
-  if (Math.abs(change) < 0.05) return "hsl(205 30% 14%)";
-  return change > 0 ? `hsl(152 ${45 + 25 * m}% ${13 + 17 * m}%)` : `hsl(355 ${45 + 30 * m}% ${14 + 18 * m}%)`;
-}
 const terminalHref = (symbol: string) => `/terminal?symbol=${symbol}&tf=1h`;
 
 const SYMBOL_RE = /^[A-Z0-9]{2,24}USDT$/;
@@ -119,32 +114,6 @@ function Stat({ label, value, hint, cls = "" }: { label: string; value: string; 
   </div>;
 }
 
-function Heatmap({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => void }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [box, setBox] = useState({ w: 0, h: 0 });
-  useEffect(() => {
-    const el = ref.current; if (!el) return;
-    const ro = new ResizeObserver(([e]) => setBox({ w: e.contentRect.width, h: e.contentRect.height }));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-  const tiles = useMemo(() => squarify(rows.slice(0, 40), r => Math.sqrt(r.turnover24h), { x: 0, y: 0, w: box.w, h: box.h }), [rows, box]);
-  return <div ref={ref} className="relative h-[340px] w-full overflow-hidden rounded-xl md:h-[400px]" role="list" aria-label="Heatmap 40 pair dengan volume terbesar">
-    {!rows.length && <div className="ha-skeleton absolute inset-0"/>}
-    {tiles.map(t => {
-      const big = t.w > 90 && t.h > 56, mid = t.w > 54 && t.h > 34;
-      return <button key={t.item.symbol} type="button" role="listitem" onClick={() => onOpen(t.item.symbol)}
-        title={`${t.item.base}: ${pct(t.item.change24h)} · volume ${compactUsd(t.item.turnover24h)}`}
-        style={{ left: t.x, top: t.y, width: t.w, height: t.h, background: heat(t.item.change24h) }}
-        className="absolute flex flex-col items-center justify-center overflow-hidden border border-[var(--ha-bg)] text-center transition hover:z-10 hover:brightness-125 focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
-        {mid && <span className={"font-semibold leading-tight text-white " + (big ? "text-[15px]" : "text-[11px]")}>{t.item.base}</span>}
-        {mid && <span className={"tabular-nums leading-tight text-white/80 " + (big ? "text-[13px]" : "text-[10px]")}>{pct(t.item.change24h)}</span>}
-        {big && t.h > 84 && <span className="mt-0.5 text-[10px] tabular-nums text-white/55">{compactUsd(t.item.turnover24h)}</span>}
-      </button>;
-    })}
-  </div>;
-}
-
 function Movers({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => void }) {
   const liquid = rows.filter(r => r.turnover24h >= LIQUID);
   const up = [...liquid].sort((a, b) => b.change24h - a.change24h).slice(0, 5);
@@ -221,7 +190,7 @@ export default function MarketRadar() {
       {u.error && !u.rows.length && <p role="alert" className="rounded-xl border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-4 py-3 text-[13px] text-[var(--ha-bear)]">{u.error}</p>}
       <PulseCard pulse={u.pulse} fetchedAt={u.fetchedAt} stale={u.stale}/>
 
-      <div className="order-3 grid gap-4 md:order-none xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="order-2 grid gap-4 md:order-none xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="ha-panel p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[14px] font-semibold">Heatmap · 40 pair teramai</h2>
@@ -231,14 +200,14 @@ export default function MarketRadar() {
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(6) }}/>+6%
             </span>
           </div>
-          <Heatmap rows={u.rows} onOpen={open}/>
+          <MarketHeatmap rows={u.rows} onOpen={open}/>
           <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Ukuran kotak mengikuti volume 24 jam, warna mengikuti perubahan harga 24 jam. Klik untuk membuka chart.</p>
         </section>
         <section className="ha-panel p-4"><Movers rows={u.rows} onOpen={open}/></section>
       </div>
 
 
-      <section className="ha-panel order-2 overflow-hidden md:order-none">
+      <section className="ha-panel order-3 overflow-hidden md:order-none">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-3 py-3 md:px-4">
           <div className="ha-seg ha-no-scrollbar max-w-full overflow-x-auto" role="tablist">
             {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-pressed={tab === id} aria-selected={tab === id} onClick={() => { setTab(id); setLimit(60); }}>
