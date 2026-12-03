@@ -31,7 +31,7 @@ function Viewer({ lesson }: { lesson: Lesson }) {
     if (lesson.file_path) signedUrl(lesson.file_path).then(u => { if (alive) { if (u) setUrl(u); else setFailed(true); } });
     return () => { alive = false; window.clearTimeout(t); };
   }, [lesson.file_path]);
-  const frame = "h-[min(78vh,820px)] w-full rounded-xl border border-[var(--ha-line)] bg-white";
+  const frame = "h-[70vh] w-full rounded-xl border border-[var(--ha-line)] bg-white md:h-[min(78vh,820px)]";
   if (lesson.kind === "video" && lesson.video_url) {
     const e = embedUrl(lesson.video_url);
     return <div className="aspect-video w-full overflow-hidden rounded-xl border border-[var(--ha-line)] bg-black">
@@ -45,8 +45,13 @@ function Viewer({ lesson }: { lesson: Lesson }) {
   const pptx = lesson.kind === "slides" && /\.pptx?$/i.test(lesson.file_path ?? "");
   const src = pptx ? `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(url)}` : `${url}#view=FitH&toolbar=1`;
   return <div>
-    <iframe src={src} title={lesson.title} className={frame} allowFullScreen/>
-    <div className="mt-2 flex justify-end">
+    {!pptx && <a href={url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-3 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-4 md:hidden">
+      <span className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]"><FileText size={22}/></span>
+      <span className="min-w-0 flex-1"><span className="block text-[14px] font-semibold">Baca materi (PDF)</span><span className="block text-[12px] text-[var(--ha-faint)]">Terbuka layar penuh, bisa di-zoom</span></span>
+      <Maximize2 size={16} className="text-[var(--ha-cyan)]"/>
+    </a>}
+    <iframe src={src} title={lesson.title} className={(pptx ? "" : "hidden md:block ") + frame} allowFullScreen/>
+    <div className={"mt-2 justify-end " + (pptx ? "flex" : "hidden md:flex")}>
       <a href={pptx ? src : url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ha-cyan)] hover:underline"><Maximize2 size={13}/>Buka layar penuh</a>
     </div>
   </div>;
@@ -153,7 +158,7 @@ export default function CoursePlayer({ id }: { id: string }) {
     </header>
 
     <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:px-6">
-      <aside className="space-y-2 lg:sticky lg:top-6 lg:self-start">
+      <aside className="order-2 space-y-2 lg:sticky lg:top-6 lg:order-none lg:self-start">
         {course.description && <p className="pb-2 text-[13px] leading-5 text-[var(--ha-muted)]">{course.description}</p>}
         <ol className="space-y-1">
           {lessons.map((l, i) => {
@@ -172,12 +177,12 @@ export default function CoursePlayer({ id }: { id: string }) {
         {admin && <LessonEditor courseId={course.id} nextSort={(lessons.at(-1)?.sort ?? 0) + 10} onDone={() => void load()}/>}
       </aside>
 
-      <section className="min-w-0">
+      <section className="order-1 min-w-0 lg:order-none">
         {lesson ? <article className="space-y-4">
           <div className="flex flex-wrap items-start gap-3">
             <div className="min-w-0 flex-1">
               <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-cyan)]">Materi {idx + 1} dari {lessons.length}</div>
-              <h2 className="mt-1 text-[24px] font-semibold tracking-tight">{lesson.title}</h2>
+              <h2 className="mt-1 text-[20px] font-semibold tracking-tight md:text-[24px]">{lesson.title}</h2>
             </div>
             {admin && <div className="flex gap-2">
               <button type="button" onClick={() => void adminPatch("ha_lessons", lesson.id, { published: !lesson.published })} className="ha-btn-ghost">{lesson.published ? <Eye size={14}/> : <EyeOff size={14}/>}</button>

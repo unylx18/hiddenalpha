@@ -183,6 +183,16 @@ function LevelLadder({ alpha, price, fmt }: { alpha: VerifiedAlpha; price: numbe
   </div>;
 }
 
+/** Opens the risk calculator prefilled: entry at the price, stop at the nearest level on the other side. */
+function riskHref(a: VerifiedAlpha | null, price: number | null) {
+  if (!a || price === null) return "/risk";
+  const short = a.market.bias === "BEARISH", k = a.keyLevels;
+  const stop = short ? k.r1 ?? k.r2 : k.s1 ?? k.s2;
+  const q = new URLSearchParams({ entry: String(price), side: short ? "SHORT" : "LONG" });
+  if (stop) q.set("stop", String(stop));
+  return `/risk?${q}`;
+}
+
 function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { symbol: SymbolKey; timeframe: string; analysis: Record<string, Analysis>; price: number | null; forex: boolean; onRetry: () => void }) {
   const cur = analysis[timeframe];
   const a = cur?.data ?? null;
@@ -243,7 +253,7 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
     </section>}
 
     <div className="grid grid-cols-2 gap-2">
-      <Link href="/risk" className="ha-btn-ghost"><Calculator size={14}/>Ukuran posisi</Link>
+      <Link href={riskHref(a, price)} className="ha-btn-ghost"><Calculator size={14}/>Ukuran posisi</Link>
       <Link href="/analyst" className="ha-btn-primary"><MessageCircle size={14}/>Tanya analyst</Link>
     </div>
     <p className="px-1 text-[11px] leading-5 text-[var(--ha-faint)]">Pembacaan otomatis dari candle yang sudah tutup. Untuk edukasi, bukan saran keuangan.</p>
@@ -354,7 +364,7 @@ export default function TradingTerminal() {
                 else if (e.key === "Enter" && matches.length) { e.preventDefault(); pick(matches[hi]?.id ?? matches[0].id); }
                 else if (e.key === "Escape") { setQuery(""); searchRef.current?.blur(); }
               }}
-              placeholder={universe.rows.length ? `Cari dari ${universe.rows.length} pasar…` : "Cari pasar…"} aria-label="Cari pasar"
+              placeholder="Cari koin atau pair…" aria-label="Cari pasar"
               className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--ha-faint)]"/>
             <kbd className="hidden rounded border border-[var(--ha-line-strong)] px-1.5 text-[10px] text-[var(--ha-faint)] sm:inline">⌘K</kbd>
           </div>
@@ -367,13 +377,13 @@ export default function TradingTerminal() {
             </button>) : <p className="px-3 py-3 text-[12px] text-[var(--ha-muted)]">Tidak ada pasar yang cocok</p>}
           </div>}
         </div>
-        <div className="ha-seg hidden md:inline-flex">
+        <div className="ha-seg shrink-0">
           <button type="button" aria-pressed={!fxTab} onClick={() => { if (fxTab) pick("BTCUSDT"); }}>Crypto</button>
           <button type="button" aria-pressed={fxTab} onClick={() => { if (!fxTab) pick("XAUUSDT"); }}>Forex & Emas</button>
         </div>
         <div className="ml-auto hidden lg:block"><SignalBell/></div>
       </div>
-      <div className="flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
+      <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
         {(fxTab ? FX_TAB.map(f => f.id) : chips).map(id => {
           const u = universe.rows.find(x => x.symbol === id), fq = fxQuotes[id];
           const r = u ?? (fq && fq.change24h !== null ? { change24h: fq.change24h } : null);
@@ -386,9 +396,9 @@ export default function TradingTerminal() {
       </div>
     </header>
 
-    <div className="mx-auto max-w-[1800px] space-y-3 px-3 py-3 lg:px-5 lg:py-4">
+    <div className="mx-auto max-w-[1800px] space-y-3 px-2 py-2 md:px-3 md:py-3 lg:px-5 lg:py-4">
       <section className="ha-panel overflow-hidden">
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-[radial-gradient(80%_140%_at_0%_0%,rgba(34,200,245,.1),transparent_60%)] px-4 py-3.5">
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-3 bg-[radial-gradient(80%_140%_at_0%_0%,rgba(34,200,245,.1),transparent_60%)] px-3 py-3 md:px-4 md:py-3.5">
           <div className="flex items-center gap-3">
             <CoinIcon symbol={symbol} size={40}/>
             <div>
@@ -416,11 +426,11 @@ export default function TradingTerminal() {
               <dd className={"font-semibold tabular-nums " + (k.startsWith("Funding") && f8 !== null && Math.abs(f8) >= EXTREME_FUNDING_8H ? "text-[var(--ha-warn)]" : "")}>{v}</dd>
             </div>)}
           </dl>}
-          <div className="ml-auto flex items-center gap-2">
-            <div role="group" aria-label="Timeframe" className="ha-seg">
-              {timeframes.map(tf => <button key={tf} type="button" aria-pressed={timeframe === tf} onClick={() => setTimeframe(tf)}>{tf.toUpperCase()}</button>)}
+          <div className="flex w-full items-center gap-2 md:ml-auto md:w-auto">
+            <div role="group" aria-label="Timeframe" className="ha-seg ha-no-scrollbar w-full justify-between overflow-x-auto md:w-auto">
+              {timeframes.map(tf => <button key={tf} type="button" aria-pressed={timeframe === tf} onClick={() => setTimeframe(tf)} className="flex-1 md:flex-none">{tf.toUpperCase()}</button>)}
             </div>
-            <button type="button" onClick={() => setFocus(v => !v)} aria-pressed={focus} title="Fokus chart (F)" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]">
+            <button type="button" onClick={() => setFocus(v => !v)} aria-pressed={focus} title="Fokus chart (F)" className="hidden rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)] md:block">
               {focus ? <Minimize2 size={15}/> : <Maximize2 size={15}/>}</button>
           </div>
         </div>

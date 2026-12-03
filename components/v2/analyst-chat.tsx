@@ -117,7 +117,7 @@ function CustomerChat({ userId }: { userId: string }) {
     setMsgs(prev => prev.some(m => m.id === data.id) ? prev : [...prev, data as Msg]);
     return true;
   }, [userId, setMsgs]);
-  return <div className="flex h-[calc(100dvh-56px)] flex-col lg:h-screen">
+  return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] flex-col lg:h-screen">
     <header className="flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:px-6">
       <div className="relative grid h-11 w-11 place-items-center rounded-full border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)]">
         <Mark size={26}/>
@@ -176,7 +176,7 @@ function AnalystInbox() {
   }, [active, setMsgs, load]);
   const unread = threads.reduce((a, t) => a + Number(t.unread), 0);
 
-  return <div className="flex h-[calc(100dvh-56px)] lg:h-screen">
+  return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] lg:h-screen">
     <aside className={"w-full shrink-0 flex-col border-r border-[var(--ha-line)] bg-[var(--ha-panel-2)] md:flex md:w-[320px] " + (active ? "hidden" : "flex")}>
       <div className="border-b border-[var(--ha-line)] px-4 py-4">
         <h1 className="text-[16px] font-semibold">Inbox Private Analyst</h1>

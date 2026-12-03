@@ -1,31 +1,59 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useState } from "react";
-import { Menu } from "lucide-react";
+import { BellRing, LayoutDashboard, Menu, MessageCircle, Radar } from "lucide-react";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { Logo } from "./logo-mark";
 import SignalBell from "./signal-bell";
 
+const TABS = [
+  { href: "/radar", label: "Radar", icon: Radar },
+  { href: "/terminal", label: "Terminal", icon: LayoutDashboard },
+  { href: "/signals", label: "Sinyal", icon: BellRing },
+  { href: "/analyst", label: "Analyst", icon: MessageCircle },
+] as const;
+
+/** Thumb-reach tab bar for phones; everything else lives behind "Lainnya". */
+function BottomTabs({ onMore }: { onMore: () => void }) {
+  const route = usePathname();
+  const inTabs = TABS.some(t => route === t.href || route.startsWith(t.href + "/"));
+  return <nav aria-label="Navigasi utama" className="ha-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ha-line)] bg-[rgba(3,9,15,.94)] backdrop-blur-xl lg:hidden">
+    <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+      {TABS.map(({ href, label, icon: Icon }) => {
+        const on = route === href || route.startsWith(href + "/");
+        return <Link key={href} href={href} aria-current={on ? "page" : undefined}
+          className={"relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition " + (on ? "text-[var(--ha-cyan)]" : "text-[var(--ha-faint)] active:text-[var(--ha-ink)]")}>
+          {on && <span className="absolute top-0 h-[3px] w-8 rounded-b-full bg-[var(--ha-cyan)]"/>}
+          <Icon size={21} strokeWidth={on ? 2.2 : 1.8}/>{label}
+        </Link>;
+      })}
+      <button type="button" onClick={onMore} aria-label="Menu lainnya"
+        className={"flex flex-col items-center justify-center gap-1 text-[11px] font-medium " + (inTabs ? "text-[var(--ha-faint)]" : "text-[var(--ha-cyan)]")}>
+        <Menu size={21} strokeWidth={1.8}/>Lainnya
+      </button>
+    </div>
+  </nav>;
+}
+
 /**
- * One shell for every app page: desktop sidebar, and on mobile a slim top bar
- * (menu, logo, notifications). Page headers sit below it with `top-14 lg:top-0`.
+ * One shell for every app page: desktop sidebar; on phones a slim top bar (logo, notifications)
+ * and a bottom tab bar. Page headers sit below the top bar with `top-14 lg:top-0`.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <TerminalSidebar/>
-    <div className="ha-backdrop min-w-0 flex-1">
+    <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:hidden">
-        <button type="button" aria-label="Buka navigasi" aria-expanded={open} aria-controls="hiddenalpha-v2-mobile-drawer"
-          onClick={() => setOpen(true)}
-          className="rounded-lg border border-[var(--ha-line-strong)] p-2 text-[var(--ha-ink)]"><Menu size={18}/></button>
         <Link href="/radar" aria-label="Hidden Alpha"><Logo size={28}/></Link>
         <div className="ml-auto"><SignalBell/></div>
       </div>
       {children}
     </div>
+    <BottomTabs onMore={() => setOpen(true)}/>
     <MobileTerminalNav open={open} onClose={close}/>
   </div>;
 }

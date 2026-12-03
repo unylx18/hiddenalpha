@@ -40,7 +40,7 @@ function Hero({ items, stake, setStake, now, archive }: { items: FeedSignal[]; s
   const st = feedStats(items);
   const total = closed.reduce((sum, s) => sum + pnlUsd(s.resultR, stake), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => (s.resultR ?? 0) > (b?.resultR ?? 0) ? s : b, null);
-  return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-5 lg:p-6">
+  return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5 lg:p-6">
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">{archive ? "Arsip · total hasil" : "Total hasil untuk modalmu"}</div>
@@ -54,7 +54,7 @@ function Hero({ items, stake, setStake, now, archive }: { items: FeedSignal[]; s
       </div>
       <StakeControl stake={stake} onChange={setStake}/>
     </div>
-    <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
+    <div className="mt-4 grid grid-cols-2 gap-2 md:mt-5 md:grid-cols-4 md:gap-3">
       {[
         { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, hint: st.closed ? `${st.wins} profit dari ${st.closed}` : "Belum ada sinyal selesai", icon: Trophy },
         { k: "Profit terbesar", v: best ? formatUsd(pnlUsd(best.resultR, stake)) : "—", hint: best ? `${base(best.symbol)} ${best.side === "LONG" ? "long" : "short"}` : "Muncul setelah ada profit", icon: Flame, good: Boolean(best) },
@@ -200,6 +200,34 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
   </div>;
 }
 
+/** Phone layout: one card per signal, result first. */
+function MobileSignal({ s, stake, now, follow }: { s: FeedSignal; stake: Stake; now: number; follow: React.ReactNode }) {
+  const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
+  return <li className={"px-3 py-3.5 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
+    <div className="flex items-center gap-2.5">
+      <CoinIcon symbol={s.symbol} size={32}/>
+      <div className="min-w-0 flex-1">
+        <Link href={`/terminal?symbol=${s.symbol}&tf=${s.timeframe === "1d" ? "1d" : "1h"}`} className="flex items-center gap-2">
+          <b className="text-[15px]">{base(s.symbol)}</b>
+          <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
+        </Link>
+        <div className="text-[11px] text-[var(--ha-faint)]">{fmtTime(s.signalAt)}</div>
+      </div>
+      <div className="text-right"><Pnl s={s} stake={stake}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
+    </div>
+    <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
+      <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Entry</dt><dd className="font-semibold tabular-nums">{formatPrice(s.entry)}</dd></div>
+      <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Target</dt>
+        <dd className="font-semibold tabular-nums text-[var(--ha-bull)]">{s.takeProfit !== null ? formatPrice(s.takeProfit) : <span className="text-[var(--ha-cyan)]">Trailing</span>}</dd></div>
+      <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Stop</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(s.stop)}</dd></div>
+    </dl>
+    <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
+      <span>{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, stake.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
+      {follow}
+    </div>
+  </li>;
+}
+
 function HowItWorks() {
   return <details className="group ha-panel px-5 py-4">
     <summary className="flex cursor-pointer list-none items-center gap-2 text-[13px] font-semibold">
@@ -253,7 +281,7 @@ export default function SignalFeedTable() {
       </div>
     </header>
 
-    <div className="mx-auto max-w-[1400px] space-y-4 px-4 py-5 lg:px-6">
+    <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       {view === "archive" && <p className="flex items-start gap-2 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] px-4 py-3 text-[13px] leading-6 text-[var(--ha-muted)]">
         <Archive size={15} className="mt-1 shrink-0 text-[var(--ha-faint)]"/>
         <span><b className="text-[var(--ha-ink)]">Arsip Alpha v1 (sinyal 1 jam).</b> Dihentikan 3 Des 2026 dan diganti engine Trend Harian. Semua datanya tetap disimpan.</span>
@@ -272,7 +300,10 @@ export default function SignalFeedTable() {
           <p className="text-[14px] font-medium">{loading ? "Memuat sinyal…" : view === "active" ? "Belum ada sinyal di sini." : "Tidak ada sinyal di tampilan ini."}</p>
           {!loading && view === "active" && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Engine memeriksa 29 koin setiap pagi pukul 08:05 WIB. Begitu ada sinyal, kamu langsung dapat notifikasi di sini dan di Telegram.</p>}
         </div>}
-        {rows.length > 0 && <div className="overflow-x-auto">
+        {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
+          {rows.map(s => <MobileSignal key={s.id} s={s} stake={stake} now={now} follow={view === "active" ? <Follow s={s} onChange={() => void feed.reload()}/> : null}/>)}
+        </ul>}
+        {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1000px] text-left text-[13px]">
             <thead className="text-[11px] uppercase tracking-[.12em] text-[var(--ha-faint)]">
               <tr className="border-b border-[var(--ha-line)]">

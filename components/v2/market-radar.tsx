@@ -80,7 +80,7 @@ function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fet
     : "border-[var(--ha-line-strong)] bg-[var(--ha-raised)] text-[var(--ha-muted)]";
   const upW = pulse.pairs ? (pulse.advancing / pulse.pairs) * 100 : 0, downW = pulse.pairs ? (pulse.declining / pulse.pairs) * 100 : 0;
   const f = pulse.avgFunding8h;
-  return <section className="ha-panel relative overflow-hidden p-5">
+  return <section className="ha-panel relative overflow-hidden p-4 md:p-5">
     <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(34,200,245,.12),transparent)]"/>
     <div className="relative flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
@@ -88,12 +88,12 @@ function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fet
           <span className={"rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider " + moodStyle}>{pulse.mood === "mixed" ? "Campur" : pulse.mood}</span>
           <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="ha-live-dot"/>{stale ? "Data tertunda" : "Live"}{fetchedAt ? ` · ${new Date(fetchedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}</span>
         </div>
-        <h2 className="mt-2 text-[22px] font-semibold tracking-tight">{pulse.headline}</h2>
+        <h2 className="mt-2 text-[19px] font-semibold tracking-tight md:text-[22px]">{pulse.headline}</h2>
         <p className="mt-1 max-w-3xl text-[13px] leading-6 text-[var(--ha-muted)]">{pulse.detail}.</p>
       </div>
     </div>
-    <div className="relative mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">
-      <div className="col-span-2 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-panel-2)] p-3.5">
+    <div className="relative mt-4 grid grid-cols-3 gap-2 md:mt-5 md:grid-cols-5 md:gap-3">
+      <div className="col-span-3 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-panel-2)] p-3.5">
         <div className="ha-label">Breadth 24 jam</div>
         <div className="mt-2 flex items-baseline justify-between text-[13px] tabular-nums">
           <span className="text-[var(--ha-bull)]">{pulse.advancing} naik</span>
@@ -112,10 +112,10 @@ function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fet
   </section>;
 }
 function Stat({ label, value, hint, cls = "" }: { label: string; value: string; hint?: string; cls?: string }) {
-  return <div className="rounded-xl border border-[var(--ha-line)] bg-[var(--ha-panel-2)] p-3.5">
-    <div className="ha-label">{label}</div>
-    <div className={"mt-1.5 text-[20px] font-semibold tabular-nums tracking-tight " + cls}>{value}</div>
-    {hint && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{hint}</div>}
+  return <div className="min-w-0 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-panel-2)] p-2.5 md:p-3.5">
+    <div className="ha-label truncate">{label}</div>
+    <div className={"mt-1 text-[15px] font-semibold tabular-nums tracking-tight md:mt-1.5 md:text-[20px] " + cls}>{value}</div>
+    {hint && <div className="mt-0.5 hidden text-[11px] text-[var(--ha-faint)] md:block">{hint}</div>}
   </div>;
 }
 
@@ -184,7 +184,7 @@ export default function MarketRadar() {
   const [tab, setTab] = useState<Tab>("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "turnover24h", dir: -1 });
-  const [limit, setLimit] = useState(60);
+  const [limit, setLimit] = useState(40);
   const open = (s: string) => router.push(terminalHref(s));
 
   const rows = useMemo(() => {
@@ -217,11 +217,11 @@ export default function MarketRadar() {
       <button type="button" onClick={() => void u.reload()} title="Muat ulang" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
     </header>
 
-    <div className="mx-auto max-w-[1600px] space-y-4 px-4 py-5 lg:px-6">
+    <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       {u.error && !u.rows.length && <p role="alert" className="rounded-xl border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-4 py-3 text-[13px] text-[var(--ha-bear)]">{u.error}</p>}
       <PulseCard pulse={u.pulse} fetchedAt={u.fetchedAt} stale={u.stale}/>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="order-3 grid gap-4 md:order-none xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="ha-panel p-4">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[14px] font-semibold">Heatmap · 40 pair teramai</h2>
@@ -237,22 +237,43 @@ export default function MarketRadar() {
         <section className="ha-panel p-4"><Movers rows={u.rows} onOpen={open}/></section>
       </div>
 
-      <RadarAlertsPanel favorites={fav.length}/>
 
-      <section className="ha-panel overflow-hidden">
-        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
-          <div className="ha-seg overflow-x-auto" role="tablist">
+      <section className="ha-panel order-2 overflow-hidden md:order-none">
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-3 py-3 md:px-4">
+          <div className="ha-seg ha-no-scrollbar max-w-full overflow-x-auto" role="tablist">
             {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-pressed={tab === id} aria-selected={tab === id} onClick={() => { setTab(id); setLimit(60); }}>
               {label}{id === "fav" && fav.length ? <span className="ml-1 text-[var(--ha-faint)]">{fav.length}</span> : null}
             </button>)}
           </div>
-          <label className="ml-auto flex min-w-[200px] items-center gap-2 rounded-lg border border-[var(--ha-line)] bg-[var(--ha-bg)] px-3 py-2 focus-within:border-[var(--ha-cyan)]">
+          <label className="flex w-full items-center gap-2 rounded-lg md:ml-auto md:w-auto md:min-w-[200px] border border-[var(--ha-line)] bg-[var(--ha-bg)] px-3 py-2 focus-within:border-[var(--ha-cyan)]">
             <Search size={14} className="text-[var(--ha-faint)]"/>
             <input value={q} onChange={e => { setQ(e.target.value); setLimit(60); }} placeholder="Cari koin, mis. PEPE" aria-label="Cari koin"
               className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--ha-faint)]"/>
           </label>
         </div>
-        <div className="overflow-x-auto">
+        <ul className="md:hidden">
+          {!u.rows.length && Array.from({ length: 8 }, (_, i) => <li key={i} className="px-3 py-2"><div className="ha-skeleton h-10"/></li>)}
+          {u.rows.length > 0 && !rows.length && <li className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{tab === "fav" ? "Belum ada favorit. Tekan ☆ untuk menyimpan koin di sini." : "Tidak ada pair yang cocok."}</li>}
+          {rows.slice(0, limit).map(r => {
+            const f = funding8h(r), starred = fav.includes(r.symbol), hot = f !== null && Math.abs(f) >= EXTREME_FUNDING_8H;
+            return <li key={r.symbol} className="flex items-center border-b border-[var(--ha-line)] last:border-b-0">
+              <button type="button" onClick={() => toggle(r.symbol)} aria-pressed={starred} aria-label={starred ? `Hapus ${r.base} dari favorit` : `Simpan ${r.base} ke favorit`}
+                className={"grid h-14 w-11 shrink-0 place-items-center " + (starred ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)]")}><Star size={16} fill={starred ? "currentColor" : "none"}/></button>
+              <Link href={terminalHref(r.symbol)} className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 active:bg-[var(--ha-panel-2)]">
+                <CoinIcon symbol={r.symbol} size={30}/>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-semibold">{r.base}</span>
+                  <span className={"block truncate text-[11px] " + (hot ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)]")}>Vol {compactUsd(r.turnover24h)}{f !== null ? ` · F ${(f * 100).toFixed(3)}%` : ""}</span>
+                </span>
+                <span className="text-right">
+                  <span className="block text-[14px] font-semibold tabular-nums">{formatPrice(r.price)}</span>
+                  <span className={"mt-0.5 inline-block min-w-[68px] rounded-md px-1.5 py-0.5 text-center text-[12px] font-semibold tabular-nums " + (r.change24h >= 0 ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{pct(r.change24h)}</span>
+                </span>
+              </Link>
+            </li>;
+          })}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[860px] text-left text-[13px]">
             <thead className="text-[11px] uppercase tracking-[.08em] text-[var(--ha-faint)]">
               <tr className="border-b border-[var(--ha-line)]">
@@ -306,6 +327,7 @@ export default function MarketRadar() {
           Funding dinormalkan ke periode 8 jam agar kontrak 1, 4 dan 8 jam bisa dibandingkan. Funding positif tinggi berarti posisi long membayar short (pasar ramai long); negatif sebaliknya. Ini data pasar, bukan sinyal beli atau jual.
         </p>
       </section>
+      <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length}/></div>
     </div>
   </main>;
 }

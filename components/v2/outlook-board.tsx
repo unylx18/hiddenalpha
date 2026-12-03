@@ -67,6 +67,24 @@ function MarketNow() {
   </section>;
 }
 
+/** Starter structure for an outlook: what readers look for, in the order they look for it. */
+const TEMPLATE = `# Gambaran besar
+Tulis 2–3 kalimat: arah tren utama dan kenapa. Contoh: BTC masih di bawah EMA200 harian, jadi tren besar turun selama belum close di atas **62.000**.
+
+# Level penting
+- Resistance: **61.500**, lalu **63.000**
+- Support: **58.700**, lalu **56.000**
+
+# Skenario
+- **Bullish:** close 4 jam di atas 61.500 → peluang ke 63.000
+- **Bearish:** gagal bertahan di 58.700 → buka jalan ke 56.000
+
+# Yang perlu dipantau
+- Jadwal data ekonomi (CPI, FOMC) dengan jam WIB
+- Funding / sentimen yang mulai ekstrem
+
+> Rencana: tunggu konfirmasi di level, risiko maksimal 1% per trade.`;
+
 function Editor({ initial, onClose, onSaved }: { initial: Outlook | null; onClose: () => void; onSaved: () => void }) {
   const [title, setTitle] = useState(initial?.title ?? ""), [bias, setBias] = useState<Bias>(initial?.bias ?? "netral"), [horizon, setHorizon] = useState<Horizon>(initial?.horizon ?? "mingguan");
   const [symbols, setSymbols] = useState((initial?.symbols ?? []).map(s => s.replace(/USDT$/, "")).join(", ")), [summary, setSummary] = useState(initial?.summary ?? ""), [body, setBody] = useState(initial?.body ?? "");
@@ -96,6 +114,10 @@ function Editor({ initial, onClose, onSaved }: { initial: Outlook | null; onClos
       </div>
       <input value={symbols} onChange={e => setSymbols(e.target.value)} placeholder="Koin terkait, mis. BTC, ETH, SOL" className="ha-input w-full"/>
       <textarea value={summary} onChange={e => setSummary(e.target.value.slice(0, 400))} rows={2} placeholder="Ringkasan 1–2 kalimat (muncul di kartu)" className="ha-input w-full"/>
+      <div className="flex items-center justify-between gap-2 text-[12px] text-[var(--ha-faint)]">
+        <span>Isi analisis · # judul bagian, - poin, **tebal**</span>
+        <button type="button" onClick={() => setBody(b => b.trim() ? b : TEMPLATE)} disabled={Boolean(body.trim())} className="font-semibold text-[var(--ha-cyan)] disabled:opacity-40">Pakai template</button>
+      </div>
       <textarea value={body} onChange={e => setBody(e.target.value)} rows={12} placeholder={"Isi analisis.\n\n# Judul bagian\n- poin penting\n**tebal** untuk level kunci"} className="ha-input w-full font-mono text-[13px]"/>
       <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-dashed border-[var(--ha-line-strong)] px-3 py-3 text-[12px] text-[var(--ha-muted)] hover:border-[var(--ha-cyan)]">
         <ImagePlus size={15}/>{image ? image.name : initial?.image_path ? "Ganti gambar chart (opsional)" : "Tambah gambar chart (opsional)"}

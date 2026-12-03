@@ -1,9 +1,8 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ArrowLeft, BookOpen, Download, FileUp, Pencil, Plus, ShieldAlert,
+  BookOpen, Download, FileUp, Pencil, Plus, ShieldAlert,
   Trash2, TrendingUp, X, Info,
 } from "lucide-react";
 import { AssetBadge } from "./brand";
@@ -216,33 +215,29 @@ export default function V2TradingJournal() {
   const displayed=showAll?visible:visible.slice(0,25);
   const inputNotes = "Enter completed trades only. Crypto quantity = base units, Forex = currency units, Gold = ounces. Values are USD/USDT-equivalent, not a multi-currency conversion.";
 
-  return <main className="min-w-0 px-4 py-6 font-sans text-[#8fe3fb] md:px-8">
-    <div className="mx-auto max-w-[1420px] space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-3 border-b border-[#14364d] pb-4">
-        <div className="flex items-center gap-3"><div>
-          <h1 className="text-[23px] font-extrabold">Trading Journal</h1>
-          <p className="text-[11px] text-[#8eb2c5]">Closed trades · Manual entry · CSV backup · No broker sync</p>
-        </div></div>
-        <Link href="/terminal" className="inline-flex items-center gap-2 rounded-lg border border-[#1d4a66] bg-[#0a2647] px-4 py-2 text-[12px] font-semibold"><ArrowLeft size={14}/> Trading Terminal</Link>
-      </header>
-
-      <div className="flex items-start gap-3 rounded-lg border border-[#14364d] bg-[#0a2647] px-4 py-3 text-[11px] leading-5 text-[#8eb2c5]">
-        <ShieldAlert size={18} className="mt-0.5 shrink-0 text-[#22c8f5]"/>
-        <div><strong>Local browser storage only — not encrypted or cloud-backed.</strong> Entries stay on this browser profile, may be lost if site data is cleared, and are accessible to scripts with access to this origin. Avoid shared devices and export CSV backups regularly. No exchange or broker account connection or orders.</div>
-      </div>
+  return <main className="min-w-0 font-sans text-[#8fe3fb]">
+    <header className="sticky top-14 z-30 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 text-[var(--ha-ink)] backdrop-blur-xl lg:top-0 lg:px-6">
+      <h1 className="text-[18px] font-semibold tracking-tight">Jurnal Trading</h1>
+      <p className="text-[11px] text-[var(--ha-faint)]">Catat trade yang sudah selesai dan lihat performamu</p>
+    </header>
+    <div className="mx-auto max-w-[1420px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
+      <p className="flex items-start gap-2 text-[11px] leading-5 text-[var(--ha-faint)]">
+        <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[var(--ha-cyan)]"/>
+        Jurnal tersimpan di browser ini saja. Unduh cadangan CSV secara berkala supaya datanya tidak hilang.
+      </p>
 
       {decoded.storageError && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}
       {error && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">{error}</div>}
       {alert && <div role="status" className="rounded border border-[#14364d] bg-[#0a1e2d] p-3 text-[12px] text-[#8fe6bd]">{alert}</div>}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4">
         <SummaryCard label="Total closed trades" value={String(stats.totalTrades)} note={stats.wins+" wins / "+stats.losses+" losses / "+stats.breakeven+" breakeven"}/>
         <SummaryCard label="Net realized P&L" value={usd(stats.netPnlUsdEquivalent)} note="USD/USDT equivalent · net of reported fees"
           color={stats.netPnlUsdEquivalent>=0?"text-[#1fc47f]":"text-[#f0505c]"}/>
         <SummaryCard label="Win rate" value={stats.winRatePercent===null?"—":stats.winRatePercent.toFixed(1)+"%"} note="Winning closed trades / all closed trades"/>
         <SummaryCard label="Profit factor" value={stats.profitFactor===null?"—":stats.profitFactor===Infinity?"∞":stats.profitFactor.toFixed(2)} note="Gross wins / absolute gross losses"/>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-3">
         <SummaryCard label="Max realized drawdown" value={usd(stats.maxRealizedDrawdownUsd)} note="From cumulative closed-trade P&L; not account equity" color="text-[#ff9fa7]"/>
         <SummaryCard label="Total fees recorded" value={usd(stats.totalFeesUsd)} note="No unreported funding or swaps included"/>
         <SummaryCard label="Average R" value={stats.averageR===null?"—":stats.averageR.toFixed(2)+"R"} note={stats.rSamples+" trades with an initial risk USD value"}/>

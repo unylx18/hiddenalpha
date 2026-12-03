@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Geist,
   Geist_Mono,
@@ -16,6 +16,14 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+/** Phones: edge-to-edge under the notch, brand-coloured browser bar, no forced zoom lock. */
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#03090f",
+};
+
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hiddenalpha.vercel.app"),
   title: {
@@ -25,6 +33,7 @@ export const metadata: Metadata = {
   description:
     "Radar live ratusan pasar crypto futures, terminal untuk pair apa pun, kalkulator risiko, jurnal dan sinyal dengan track record publik.",
   applicationName: "Hidden Alpha",
+  appleWebApp: { capable: true, title: "Hidden Alpha", statusBarStyle: "black-translucent" },
   keywords: ["Hidden Alpha", "terminal trading crypto", "radar pasar crypto", "funding rate", "crypto futures", "jurnal trading", "kalkulator risiko"],
   openGraph: {
     type: "website",

@@ -79,6 +79,8 @@ export default function TradingViewChart({
     script.type = "text/javascript";
     script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
     script.async = true;
+    // Phones: drop the drawing toolbar and date ranges so the candles get the width.
+    const phone = window.matchMedia("(max-width: 767px)").matches;
     script.innerHTML = JSON.stringify({
       autosize: true,
       symbol: widgetSymbol,
@@ -90,7 +92,7 @@ export default function TradingViewChart({
       allow_symbol_change: false,
       save_image: false,
       hide_top_toolbar: false,
-      hide_side_toolbar: false,
+      hide_side_toolbar: phone,
       hide_legend: false,
       hide_volume: false,
       details: false,
@@ -99,7 +101,7 @@ export default function TradingViewChart({
       support_host: "https://www.tradingview.com",
       backgroundColor: "#050e17",
       gridColor: "rgba(41,95,124,0.12)",
-      withdateranges: true,
+      withdateranges: !phone,
       studies: [],
     });
     container.appendChild(script);
