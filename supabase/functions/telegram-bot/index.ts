@@ -17,9 +17,13 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
 const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
-// Optional signal channel: "@username" for a public channel or the numeric id ("-100…") for a private one.
-// The bot must be an admin of the channel with permission to post.
+// Signal channels (the bot must be an admin that can post). Ids are "-100…" numbers or "@username".
+//  TELEGRAM_CHANNEL_ID         private subscriber channel: every new signal, result and cancellation
+//  TELEGRAM_PUBLIC_CHANNEL_ID  public promo channel: finished results only
 const CHANNEL_ID = Deno.env.get("TELEGRAM_CHANNEL_ID") ?? "";
+const PUBLIC_CHANNEL_ID = Deno.env.get("TELEGRAM_PUBLIC_CHANNEL_ID") ?? "";
+const CATEGORY: Record<string, string> = { "trend-d1": "Trend Harian", "swing-4h": "Swing 4 Jam", "intraday-15m": "Intraday 15m" };
+const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
 
 type Signal = {
@@ -109,24 +113,53 @@ export function formatNew(s: Signal) {
 }
 
 /** Result in dollars for the reference stake shown on the site: $10,000 capital, 1% risk per signal. */
-const usd = (r: number) => {
-  const v = r * 100, a = Math.abs(v);
+const usd = (v: number) => {
+  const a = Math.abs(v);
   return `${v > 0 ? "+" : v < 0 ? "-" : ""}$${a.toLocaleString("en-US", { maximumFractionDigits: a >= 100 ? 0 : 2 })}`;
 };
 
-export function formatClosed(s: Signal) {
+/** The public $30,000 journey (same rule as the website): 1% of equity at entry, compounding. */
+async function journeyFor(id: string) {
+  const engines = Object.keys(CATEGORY).join(",");
+  const rows = await (await rest(`ha_signals?select=id,result_r,signal_at,filled_at,closed_at&source=eq.live&engine=in.(${engines})&status=in.(WIN,LOSS,TIMEOUT)&order=closed_at.asc&limit=5000`)).json() as
+    { id: string; result_r: number | null; signal_at: string; filled_at: string | null; closed_at: string | null }[];
+  const done: { at: number; pnl: number }[] = [];
+  let equity = JOURNEY_START, mine = 0;
+  for (const t of rows) {
+    if (t.result_r === null || !t.closed_at) continue;
+    const entered = Date.parse(t.filled_at ?? t.signal_at);
+    const base = JOURNEY_START + done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), 0);
+    const pnl = Number(t.result_r) * Math.max(0, base) * JOURNEY_RISK;
+    done.push({ at: Date.parse(t.closed_at), pnl });
+    equity += pnl;
+    if (t.id === id) mine = pnl;
+  }
+  return { pnl: mine, equity };
+}
+
+export function formatClosed(s: Signal, j: { pnl: number; equity: number }) {
   const r = s.result_r === null ? null : Number(s.result_r);
   const win = (r ?? 0) > 0;
-  const head = win ? "🟢💰 PROFIT" : s.exit_reason === "channel" ? "↩️ Exit trailing" : "⛔ Stop loss";
+  const head = win ? "🟢💰 PROFIT" : s.exit_reason === "channel" || s.exit_reason === "trail" ? "↩️ Exit trailing" : s.exit_reason === "time" ? "⏱ Waktu habis" : "⛔ Stop loss";
+  const cat = CATEGORY[s.engine ?? ""] ?? esc(s.timeframe);
   return [
-    `${head}: <b>${s.side} ${esc(s.symbol)}</b>`,
-    r === null ? "" : win ? `Hasil: <b>${usd(r)}</b> 🚀` : `Hasil: ${usd(r)}`,
+    `${head}: <b>${s.side} ${esc(s.symbol)}</b> · ${cat}`,
+    r === null ? "" : win ? `Hasil: <b>${usd(j.pnl)}</b> 🚀` : `Hasil: ${usd(j.pnl)}`,
     `Dibuka ${wib(s.signal_at)} · ditutup ${wib(s.closed_at)}`,
-    "<i>Simulasi modal $10.000, risiko 1% per sinyal.</i>",
+    `Saldo journey: <b>$${Math.round(j.equity).toLocaleString("en-US")}</b> (modal awal $30.000)`,
+    "<i>Simulasi: risiko 1% dari saldo per sinyal, sebelum biaya.</i>",
   ].filter(Boolean).join("\n");
 }
 
+export function formatExpired(s: Signal) {
+  return `⚪️ Batal: <b>${s.side} ${esc(s.symbol)}</b> · ${CATEGORY[s.engine ?? ""] ?? esc(s.timeframe)}\nHarga entry tidak tersentuh sampai batas waktu, sinyal tidak dieksekusi.`;
+}
+
 async function handleUpdate(update: Record<string, unknown>) {
+  // Channel setup: when the bot is added to a channel or something is posted there, log its id so
+  // the operator can set TELEGRAM_CHANNEL_ID / TELEGRAM_PUBLIC_CHANNEL_ID.
+  const ch = ((update.channel_post ?? update.my_chat_member) as { chat?: { id: number; title?: string; type?: string; username?: string } } | undefined)?.chat;
+  if (ch && ch.type === "channel") console.log("telegram channel", JSON.stringify({ id: ch.id, title: ch.title, username: ch.username ?? null }));
   const message = update.message as { chat?: { id: number; type?: string }; from?: { username?: string }; text?: string } | undefined;
   const chatId = message?.chat?.id;
   const text = (message?.text ?? "").trim();
@@ -173,14 +206,17 @@ async function relayChat(id: string) {
   return { sent };
 }
 
-async function broadcast(type: "new" | "closed", id: string) {
+async function broadcast(type: "new" | "closed" | "expired", id: string) {
   const rows = await (await rest(`ha_signals?id=eq.${encodeURIComponent(id)}&select=*`)).json() as Signal[];
   const s = rows[0];
   if (!s || s.source !== "live") return { sent: 0 };
-  const text = type === "new" ? formatNew(s) : formatClosed(s);
+  const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s, await journeyFor(s.id)) : formatExpired(s);
+  const channels: Record<string, boolean> = {};
+  if (CHANNEL_ID) channels.private = Boolean((await send(CHANNEL_ID, text)).body?.ok);
+  if (PUBLIC_CHANNEL_ID && type === "closed") channels.public = Boolean((await send(PUBLIC_CHANNEL_ID, text)).body?.ok);
+  if (type === "expired") return { sent: 0, channels };
   const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
-  let sent = 0, channel = false;
-  if (CHANNEL_ID) channel = Boolean((await send(CHANNEL_ID, text)).body?.ok);
+  let sent = 0;
   for (const { chat_id } of recipients) {
     const r = await send(chat_id, text);
     if (r.body?.ok) sent++;
@@ -188,7 +224,7 @@ async function broadcast(type: "new" | "closed", id: string) {
     else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);
     await new Promise(res => setTimeout(res, 40)); // stay well under Telegram's 30 msg/s
   }
-  return { sent, recipients: recipients.length, channel };
+  return { sent, recipients: recipients.length, channels };
 }
 
 Deno.serve(async (req) => {
@@ -209,7 +245,7 @@ Deno.serve(async (req) => {
     if (WEBHOOK_SECRET.length < 32) return Response.json({ ok: false, error: "TELEGRAM_WEBHOOK_SECRET must be at least 32 characters" }, { status: 400 });
     const hook = await telegram("setWebhook", {
       url: `${SUPABASE_URL}/functions/v1/telegram-bot`, secret_token: WEBHOOK_SECRET,
-      allowed_updates: ["message"], drop_pending_updates: true,
+      allowed_updates: ["message", "channel_post", "my_chat_member"], drop_pending_updates: true,
     });
     const me = await telegram("getMe", {});
     return Response.json({ ok: Boolean(hook.body?.ok), webhook: hook.body?.description, username: me.body?.result?.username ?? null });
@@ -218,7 +254,7 @@ Deno.serve(async (req) => {
     try { return Response.json({ ok: true, ...(await relayChat(body.id)) }); }
     catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 502 }); }
   }
-  if ((body.type === "new" || body.type === "closed") && typeof body.id === "string") {
+  if ((body.type === "new" || body.type === "closed" || body.type === "expired") && typeof body.id === "string") {
     try { return Response.json({ ok: true, ...(await broadcast(body.type, body.id)) }); }
     catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 502 }); }
   }
