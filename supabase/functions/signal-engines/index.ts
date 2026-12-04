@@ -1,8 +1,11 @@
 // Supabase Edge Function `signal-engines` (verify_jwt = false; pg_cron with x-cron-secret).
 // Publishes the two frequent signal categories to customers (rows in public.ha_signals):
 //
-//   body {mode: "slow"}  hourly at :03   -> "swing-4h"
-//   body {mode: "fast"}  every 5 minutes -> "intraday-15m"
+//   body {mode: "publish-swing"}  1 min after each 4h close -> new swing entries
+//   body {mode: "publish-intra"}  1 min after each 15m close -> new intraday entries
+//   body {mode: "watch"}          every minute -> 1m candles manage open stops
+//   body {mode: "slow"|"fast"}    old crons: settle and publish (kept so a deploy
+//                                 before the cron migration still manages trades)
 //
 // Entries are unchanged (4h breakout, 15m VWAP pullback). Exits are lib/trading/v2/exit-policy.ts:
 // breakeven at +1R, 50% off at +1.5R, the rest trailed at 2× ATR, and a time stop when +1R
@@ -122,18 +125,22 @@ function exitPatch(engine: string, id: string, state: ExitState, close: { price:
   });
 }
 
-async function swingSettle(row: SwingRow, now: number) {
+async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" = "hour") {
   const dir = row.side === "LONG" ? 1 : -1;
   const signalAt = Date.parse(row.signal_at);
   const publishedDist = Math.abs(+row.entry - +row.stop);
   const profile = EXIT_PROFILES[SWING];
+  const stepMs = pace === "minute" ? MIN : H;
   let filledAt = row.filled_at ? Date.parse(row.filled_at) : null;
   let entry = +row.entry;
   let initialStop = +row.stop;
   // Resume from the last candle this job already consumed, so a new rule cannot
   // invent a fill in candles the previous stop already survived.
-  let from = filledAt && row.last_checked_at ? Math.floor(Date.parse(row.last_checked_at) / H) * H : signalAt;
-  const [h1, b4] = await Promise.all([klines(row.symbol, "60", 1000, now, from, from + 999 * H), klines(row.symbol, "240", 400, now)]);
+  let from = filledAt && row.last_checked_at ? Math.floor(Date.parse(row.last_checked_at) / stepMs) * stepMs : signalAt;
+  const paceBars = pace === "minute"
+    ? klines(row.symbol, "1", 180, now, from)
+    : klines(row.symbol, "60", 1000, now, from, from + 999 * H);
+  const [h1, b4] = await Promise.all([paceBars, klines(row.symbol, "240", 400, now)]);
   const a4 = atr(b4);
   let state: ExitState | null = null;
   if (filledAt !== null) {
@@ -157,10 +164,10 @@ async function swingSettle(row: SwingRow, now: number) {
       };
     }
     if (!state) return;
-    const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: H }, atrAsOf(b4, a4, k.t + H, H4), profile, null);
+    const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: stepMs }, atrAsOf(b4, a4, k.t + stepMs, H4), profile, null);
     state = step.state;
-    if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + H }, profile, dir, true);
-    from = k.t + H;
+    if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + stepMs }, profile, dir, true);
+    from = k.t + stepMs;
   }
   if (filledAt === null || !state) return;
   return patch(SWING, row.id, {
@@ -289,6 +296,75 @@ async function slow(now: number) {
   const still = await select<SwingRow[]>(SWING, q);
   return { settled: active.length, inserted: await swingScan(now, still) };
 }
+async function publishSwing(now: number) {
+  const q = `ha_signals?select=id,symbol,side,entry,stop,signal_at,status&engine=eq.${SWING}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
+  const open = await select<SwingRow[]>(SWING, q);
+  return { inserted: await swingScan(now, open) };
+}
+async function publishIntra(now: number) {
+  const q = `ha_signals?select=symbol&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
+  const open = await select<{ symbol: string }[]>(INTRA, q);
+  return { inserted: await intraScan(now, new Set(open.map(r => r.symbol))) };
+}
+
+type WatchRow = { id: string; symbol: string; side: Side; entry: string; stop: string; take_profit?: string | null;
+  filled_at: string | null; last_checked_at: string | null; current_stop: string | null; stop_phase: ExitState["phase"] | null;
+  partial_price: string | null; extreme: string | null; reached_1r: boolean | null };
+
+/** Move stops off the last closed 1-minute candles. Does not publish entries. */
+async function minuteManage(engine: string, row: WatchRow, now: number, profile: (typeof EXIT_PROFILES)["intraday-15m"], target: number | null, atrInterval: string, atrMs: number) {
+  if (!row.filled_at) return;
+  const dir = row.side === "LONG" ? 1 : -1;
+  const from = Date.parse(row.last_checked_at ?? row.filled_at);
+  const [mins, higher] = await Promise.all([
+    klines(row.symbol, "1", 180, now, from),
+    atrInterval ? klines(row.symbol, atrInterval, 200, now) : Promise.resolve([] as K[]),
+  ]);
+  const a = atr(higher);
+  let state: ExitState = {
+    side: row.side, entry: +row.entry, initialStop: +row.stop,
+    stop: num(row.current_stop) ?? +row.stop, phase: row.stop_phase ?? "initial",
+    extreme: num(row.extreme) ?? +row.entry, partialPrice: num(row.partial_price),
+    reached1R: row.reached_1r === true, filledAt: Date.parse(row.filled_at),
+  };
+  let cursor = from;
+  for (const k of mins) {
+    if (k.t + MIN <= from) continue;
+    const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: MIN }, higher.length ? atrAsOf(higher, a, k.t + MIN, atrMs) : 0, profile, target);
+    state = step.state;
+    if (step.close) return exitPatch(engine, row.id, state, { ...step.close, at: k.t + MIN }, profile, dir, true);
+    cursor = k.t + MIN;
+  }
+  if (cursor === from) return;
+  const body: Record<string, unknown> = {
+    status: "OPEN", current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
+    partial_price: state.partialPrice == null ? null : round(state.partialPrice),
+    partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
+    reached_1r: state.reached1R, last_checked_at: iso(cursor),
+  };
+  // Trend uses exit_level for the daily channel, not the protective stop.
+  if (engine !== "trend-d1") body.exit_level = round(state.stop);
+  if (state.stop !== (num(row.current_stop) ?? +row.stop)) body.stop_updated_at = iso(cursor);
+  return patch(engine, row.id, body);
+}
+
+async function watch(now: number) {
+  const swingQ = `ha_signals?select=id,symbol,side,entry,stop,signal_at,status,filled_at,exit_level,extreme,last_checked_at,current_stop,stop_phase,partial_price,reached_1r&engine=eq.${SWING}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
+  const intraQ = `ha_signals?select=id,symbol,side,entry,stop,take_profit,signal_at,status,filled_at,last_checked_at,current_stop,stop_phase,partial_price,extreme,reached_1r&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
+  const trendQ = `ha_signals?select=id,symbol,side,entry,stop,filled_at,last_checked_at,current_stop,stop_phase,partial_price,extreme,reached_1r&engine=eq.trend-d1&source=eq.live&status=eq.OPEN&limit=100`;
+  const [swing, intra, trend] = await Promise.all([
+    select<SwingRow[]>(SWING, swingQ),
+    select<IntraRow[]>(INTRA, intraQ),
+    select<WatchRow[]>("trend-d1", trendQ),
+  ]);
+  await inBatches(swing, 4, r => swingSettle(r, now, "minute"));
+  await inBatches(intra, 4, r => r.filled_at
+    ? minuteManage(INTRA, r, now, EXIT_PROFILES[INTRA], num(r.take_profit), "15", M15)
+    : intraSettle(r, now));
+  await inBatches(trend, 4, r => minuteManage("trend-d1", r, now, EXIT_PROFILES["trend-d1"], null, "60", H));
+  return { watch: { swing: swing.length, intra: intra.length, trend: trend.length } };
+}
+
 async function fast(now: number) {
   const q = `ha_signals?select=id,symbol,side,entry,stop,take_profit,signal_at,status,filled_at,last_checked_at,current_stop,stop_phase,partial_price,extreme,reached_1r&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
   const active = await select<IntraRow[]>(INTRA, q);
@@ -304,6 +380,13 @@ Deno.serve(async (req) => {
   if (ok !== true) return Response.json({ ok: false }, { status: 401 });
   const body = await req.json().catch(() => ({})) as { mode?: string };
   const now = Date.now();
-  try { return Response.json({ ok: true, mode: body.mode === "fast" ? "fast" : "slow", ...(body.mode === "fast" ? await fast(now) : await slow(now)) }); }
-  catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
+  const mode = body.mode ?? "slow";
+  try {
+    const ran = mode === "fast" ? await fast(now)
+      : mode === "watch" ? await watch(now)
+      : mode === "publish-swing" ? await publishSwing(now)
+      : mode === "publish-intra" ? await publishIntra(now)
+      : await slow(now);
+    return Response.json({ ok: true, mode, ...ran });
+  } catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
 });

@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
 /**
- * Manual/backup trigger for the signal job. The primary scheduler is the
- * Supabase Edge Function `signals-scan` (pg_cron, every 5 minutes); both run
- * the same `runSignalScan` engine.
+ * Manual backup of the retired alpha-v1 scanner (`runSignalScan`).
+ * Live Trend, Swing and Intraday signals are not produced here. Supabase
+ * pg_cron calls the `signal-engines` and `trend-engine` Edge Functions.
+ * See docs/operations.md.
  */
 async function run(request: NextRequest) {
   if (!hasValidBearer(request.headers.get("authorization"), process.env.CRON_SECRET)) {

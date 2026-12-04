@@ -44,15 +44,32 @@ owner approves the promotion.
 Signal writes require `Authorization: Bearer <CRON_SECRET>` or an administrator session listed in `HIDDENALPHA_ADMIN_USER_IDS`.
 
 ## Signal engines
-Live signals come from one active engine, named in `ha_private.settings` key `signal_engine`
-(currently `trend-d1`). Every `signals` row carries an `engine` tag.
+Live signals are three engines, listed in `ha_private.settings` key `signal_engines`
+(`trend-d1,swing-4h,intraday-15m`). Customers see all three. Nothing here is started by
+GitHub Actions. The workflow that used to call `/api/cron/desk` is not on this branch;
+`/api/cron/signals` is only a manual backup of the retired alpha-v1 scanner.
 
-- `trend-d1` (live): `pg_cron` job `hiddenalpha-trend-engine` (minute 5 of every hour) calls the
-  `trend-engine` Edge Function. It opens 20-day breakout trades only in the first hour after
-  00:00 UTC (08:05 WIB), stop 2×ATR14, no fixed target; exits on the daily close beyond the
-  10-day channel or on the stop (checked hourly). Rule and holdout result: `docs/signal-engine-replay.md`.
-- `alpha-v1` (archived): `pg_cron` job `hiddenalpha-signal-scan` still calls `signals-scan` every
-  5 minutes only so its last open trades can resolve. Unschedule it once none are OPEN.
+Supabase `pg_cron` calls Edge Functions (`ha_private.trigger_*` → `pg_net`). After
+migration `20261204120000_ha_candle_close_watch.sql`:
+
+| Job | When (UTC) | What |
+|---|---|---|
+| `hiddenalpha-signals-swing` | 00:01, 04:01, 08:01, 12:01, 16:01, 20:01 | Publish Swing 4 Jam entries on the closed 4h candle |
+| `hiddenalpha-signals-intra` | minute 1, 16, 31, 46 | Publish Intraday entries on the closed 15m candle |
+| `hiddenalpha-signals-watch` | every minute | 1-minute candles: fill, stop, breakeven, partial, trail |
+| `hiddenalpha-trend-engine` | minute 5 of every hour | Daily channel exit, and new Trend entries in the first hour after 00:00 UTC |
+
+A websocket cannot stay open on Vercel or inside a cron-invoked Edge Function. The
+minute job reads the last closed 1-minute candle (high and low), so a stop is filled
+at the stop price once that minute has closed, not at the next 4h scan. A wick that
+prints and recovers inside the same second can still be missed; a always-on worker
+would be required to do better, and this repo does not add one.
+
+- `trend-d1`: 20-day breakout, stop 2×ATR14, breakeven after +1R, exit on the daily
+  close beyond the 10-day channel. Rule: `docs/signal-engine-replay.md`.
+- `swing-4h` / `intraday-15m`: entries as before; exits in `lib/trading/v2/exit-policy.ts`.
+- `alpha-v1` (archived): unschedule `hiddenalpha-signal-scan` once none of its rows are OPEN.
+  It is not what moves Swing stops.
 
 Trigger `ha_private.signal_engine_guard` enforces the split for the service role: new `alpha-v1`
 inserts are dropped, and `trend-d1` rows can only be written by requests that send the header

@@ -121,6 +121,14 @@ async function settle(row: Row, now: number) {
     }
     checked = end;
   }
+  // Channel exit does not depend on the 1h cursor. The minute watcher advances
+  // last_checked_at, which would otherwise skip the candle that closes the day.
+  const lastDaily = daily.length ? daily[daily.length - 1] : null;
+  if (lastDaily && lastDaily.t + DAY > Date.parse(row.filled_at) && daily.length >= 11) {
+    const i = daily.length - 1;
+    const { hh, ll } = channel(daily, i, 10);
+    if (long ? lastDaily.c < ll : lastDaily.c > hh) return close(lastDaily.t + DAY, lastDaily.c, "channel");
+  }
   // Level that ends the trade at the next daily close (shown to users as the trailing exit).
   const last = daily.length - 1;
   let exitLevel: number | null = null;

@@ -44,10 +44,13 @@ Users redeem them on `/billing` or `/account`.
 
 ## Signals
 
-A Supabase Edge Function (`signals-scan`) runs every 5 minutes via `pg_cron`
-and writes to `ha_signals`. Rules and the 30-day replay are in
-[`docs/signal-engine-replay.md`](docs/signal-engine-replay.md). The replay shows
-**no proven edge yet**; do not market signals as profitable.
+Live signals are written by Supabase Edge Functions on `pg_cron`, not by
+GitHub Actions and not by `/api/cron/signals` (that route is only a backup of
+the retired scanner). Swing entries run one minute after each 4h close,
+intraday entries one minute after each 15m close, and a minute job watches
+stops on the last closed 1-minute candle. See [`docs/operations.md`](docs/operations.md).
+The research replay in [`docs/signal-engine-replay.md`](docs/signal-engine-replay.md)
+shows **no proven edge yet**; do not market signals as profitable.
 
 ## Local development
 
