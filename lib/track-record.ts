@@ -7,7 +7,7 @@ export type ClosedSignal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;
   take_profit: number | null; take_profit_2: number | null; leverage: number | null; status: "WIN" | "LOSS" | "TIMEOUT";
   signal_at: string; closed_at: string | null; exit_price: number | null; result_r: number | null;
-  engine?: string; exit_reason?: string | null;
+  result_pct?: number | null; engine?: string; exit_reason?: string | null;
 };
 
 function anonClient() {

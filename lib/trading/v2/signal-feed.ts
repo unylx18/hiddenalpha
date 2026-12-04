@@ -1,4 +1,5 @@
 /** Shared types and mapping for the public signal feed (server and client). */
+import { isClosedStatus } from "./closed-trade.ts";
 import type { SignalStatus } from "./signal-lifecycle";
 
 export type SignalRow = {
@@ -100,7 +101,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
 export type FeedStats = { closed: number; wins: number; losses: number; winRate: number | null; totalR: number; active: number };
 
 export function feedStats(items: readonly FeedSignal[]): FeedStats {
-  const closed = items.filter(s => s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT");
+  const closed = items.filter(s => isClosedStatus(s.status));
   const wins = closed.filter(s => (s.resultR ?? 0) > 0).length;
   const losses = closed.length - wins;
   return {

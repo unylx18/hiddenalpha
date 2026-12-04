@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
@@ -19,8 +20,8 @@ type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
 type SideF = "all" | "LONG" | "SHORT";
 const FILTER_LABEL: Record<Filter, string> = { all: "Semua", active: "Berjalan", closed: "Hasil" };
-const CLOSED = new Set(["WIN", "LOSS", "TIMEOUT"]);
-const isClosed = (s: FeedSignal) => CLOSED.has(s.status) && s.resultR !== null;
+/** Same rule as the public track record: WIN, LOSS or TIMEOUT, even if R was not stored. */
+const isClosed = (s: FeedSignal) => isClosedStatus(s.status);
 const base = (sym: string) => sym.replace(/USDT$/, "");
 /** How long the trade was open: "5 jam", "3 hari". */
 const days = (s: FeedSignal) => {
@@ -175,13 +176,15 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
 }
 
 function Pnl({ s, usd }: { s: FeedSignal; usd: Usd }) {
-  if (!isClosed(s)) return <span className="text-[var(--ha-faint)]">—</span>;
+  if (!isClosed(s) || s.resultR === null) return <span className="text-[var(--ha-faint)]">—</span>;
   const v = usd(s);
-  if (v > 0) return <span className="inline-flex flex-col">
-    <span className="text-[17px] font-bold tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_14px_rgba(31,196,127,.45)]">{formatUsd(v)}</span>
-    {s.resultPct !== null && <span className="text-[11px] tabular-nums text-[var(--ha-bull)] opacity-80">+{s.resultPct.toFixed(2)}%</span>}
+  const tone = v > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)] opacity-70";
+  const weight = v > 0 ? "text-[17px] font-bold [text-shadow:0_0_14px_rgba(31,196,127,.45)]" : "text-[13px]";
+  return <span className="inline-flex flex-col items-end md:items-start">
+    <span className={"tabular-nums " + weight + " " + tone}>{formatUsd(v)}</span>
+    <span className={"text-[11px] tabular-nums " + tone}>{formatR(s.resultR)}{s.resultPct !== null ? ` · ${s.resultPct > 0 ? "+" : ""}${s.resultPct.toFixed(2)}%` : ""}</span>
+    <span className="text-[11px] tabular-nums text-[var(--ha-faint)]">Exit {s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"}{s.closedAt ? ` · ${fmtTime(s.closedAt)}` : ""}</span>
   </span>;
-  return <span className="text-[13px] tabular-nums text-[var(--ha-bear)] opacity-70">{formatUsd(v)}</span>;
 }
 
 /** Position size for the chosen risk, with the leverage that needs (never above MAX_LEVERAGE). */

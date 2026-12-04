@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
+import { formatR } from "@/lib/trading/v2/closed-trade";
 import { getClosedSignals, summarize, type ClosedSignal } from "@/lib/track-record";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import { ENGINES, LIVE_ENGINES, isLiveEngine } from "@/lib/trading/v2/signal-feed";
@@ -10,7 +11,8 @@ export const metadata: Metadata = {
   title: "Track record",
   description: "Setiap sinyal Hidden Alpha yang sudah selesai: entry, stop loss, target, hasil dalam dolar dan waktunya.",
 };
-export const revalidate = 120;
+/** Always read the database. A cached page was able to keep saying "0 sinyal selesai" after closes had already landed. */
+export const dynamic = "force-dynamic";
 
 const px = (v: number | null) => {
   if (v === null || v === undefined) return "—";
@@ -62,15 +64,18 @@ function SignalTable({ rows, usd }: { rows: ClosedSignal[]; usd: Usd }) {
           <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{when(r.signal_at)} → {when(r.closed_at)}</div>
           <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">Entry {px(r.entry)} · exit {px(r.exit_price)}</div>
         </div>
-        {win ? <span className="text-[17px] font-bold tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_14px_rgba(31,196,127,.45)]">{formatUsd(v)}</span>
-          : <span className="text-[13px] tabular-nums text-[var(--ha-bear)]">{formatUsd(v)}</span>}
+        <span className="text-right">
+          {win ? <span className="block text-[17px] font-bold tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_14px_rgba(31,196,127,.45)]">{formatUsd(v)}</span>
+            : <span className="block text-[13px] tabular-nums text-[var(--ha-bear)]">{formatUsd(v)}</span>}
+          <span className={"block text-[11px] tabular-nums " + (win ? "text-[var(--ha-bull)]" : "text-[var(--ha-faint)]")}>{formatR(r.result_r === null ? null : Number(r.result_r))}</span>
+        </span>
       </li>;
     })}
   </ul>
   <div className="ha-panel mt-5 hidden overflow-x-auto md:block">
     <table className="w-full min-w-[860px] text-left text-[13px]">
       <thead className="border-b border-[var(--ha-line)] text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">
-        <tr>{["Sinyal (WIB)", "Pair", "Posisi", "Entry", "Stop loss", "Target", "Exit", "Ditutup", "Hasil"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
+        <tr>{["Sinyal (WIB)", "Pair", "Posisi", "Entry", "Stop loss", "Target", "Exit", "Ditutup", "Hasil $ · R"].map(h => <th key={h} className="px-4 py-3 font-semibold">{h}</th>)}</tr>
       </thead>
       <tbody>
         {rows.length === 0 && <tr><td colSpan={9} className="px-4 py-8 text-center text-[var(--ha-muted)]">Belum ada sinyal yang selesai.</td></tr>}
@@ -87,7 +92,9 @@ function SignalTable({ rows, usd }: { rows: ClosedSignal[]; usd: Usd }) {
             <td className="whitespace-nowrap px-4 py-3 text-[var(--ha-muted)]">{when(r.closed_at)}</td>
             <td className="whitespace-nowrap px-4 py-3">{win
               ? <span className="text-[16px] font-bold tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_14px_rgba(31,196,127,.45)]">{formatUsd(v)}</span>
-              : <span className="tabular-nums text-[var(--ha-bear)] opacity-70">{formatUsd(v)}</span>}</td>
+              : <span className="tabular-nums text-[var(--ha-bear)] opacity-70">{formatUsd(v)}</span>}
+              <span className={"block text-[11px] tabular-nums " + (win ? "text-[var(--ha-bull)]" : "text-[var(--ha-faint)]")}>{formatR(r.result_r === null ? null : Number(r.result_r))}</span>
+            </td>
           </tr>;
         })}
       </tbody>
@@ -126,7 +133,7 @@ export default async function TrackRecordPage() {
     <main className="mx-auto max-w-6xl px-4 py-8 md:px-5 md:py-12">
       <h1 className="text-[26px] font-bold tracking-tight md:text-[30px]">Track record</h1>
       <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--ha-muted)]">
-        Setiap sinyal yang sudah selesai, persis seperti yang dikirim ke pelanggan. Sinyal yang masih berjalan hanya terlihat oleh pelanggan.
+        Setiap sinyal yang sudah selesai (menang, kalah, atau waktu habis), sama dengan baris tertutup di halaman Sinyal: harga keluar, waktu keluar, hasil dalam R dan dolar. Sinyal yang masih berjalan, dan yang tidak tereksekusi, tidak masuk ke sini.
       </p>
       <div className="mt-6 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-5 text-[13px] leading-6 text-[var(--ha-muted)]">
         <b className="text-[var(--ha-ink)]">Tiga kategori sinyal, dicatat terpisah.</b> {LIVE_ENGINES.map(id => `${ENGINES[id].name} (${ENGINES[id].perDay})`).join(", ")}. Trend Harian live sejak 3 Des 2026 dan punya uji historis terpanjang; Swing 4 Jam dan Intraday dipublikasikan setelahnya. Angka di bawah gabungan semua kategori, lalu per kategori.
