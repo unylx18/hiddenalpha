@@ -7,7 +7,6 @@ import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trop
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
-import { lifecycleStats } from "@/lib/trading/v2/feed-lifecycle";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
@@ -65,7 +64,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Journey {money(JOURNEY.start)} · ikut semua sinyal</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={`Simulasi modal awal ${money(JOURNEY.start)}, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya exchange`}>Execution Account <span className="tracking-normal normal-case">· Simulated</span></div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : "text-[var(--ha-ink)]")}>{money(j.equity)}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{j.curve.length ? `${formatUsd(j.pnl)} (${j.pct >= 0 ? "+" : ""}${j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)` : "mulai 3 Des 2026"}</span>
@@ -76,7 +75,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
         {[
           { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
           { k: "Terbesar", v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
-          { k: "Berjalan", v: String(st.active), icon: CircleDot },
+          { k: "Berjalan", v: String(items.filter(s => s.status === "OPEN").length), icon: CircleDot },
           { k: "Hari ini", v: String(todayWib(items, now)), icon: CalendarDays },
         ].map(({ k, v, icon: Icon, good }) => <div key={k} className="min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{k}</div>
@@ -307,33 +306,10 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
   </section>;
 }
 
-function LifecycleMetrics({ items, windowSize }: { items: FeedSignal[]; windowSize: number }) {
-  const m = lifecycleStats(items);
-  const pct = (v: number | null) => v === null ? "—" : `${v.toLocaleString("id-ID")}%`;
-  return <section className="ha-panel p-4">
-    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-      <h2 className="text-[14px] font-semibold">Statistik sinyal</h2>
-      <span className="text-[11px] text-[var(--ha-faint)]">Dalam feed terbaru ({windowSize} sinyal, maks. 200) · kategori terpilih</span>
-    </div>
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {[
-        { label: "Total sinyal", value: String(m.total), hint: `${m.pending} menunggu · ${m.active} berjalan` },
-        { label: "Execution rate", value: pct(m.executionRate), hint: `${m.executed}/${m.total} tereksekusi` },
-        { label: "Cancellation rate", value: pct(m.cancellationRate), hint: `${m.cancelled}/${m.total} batal` },
-        { label: "Win rate", value: pct(m.winRate), hint: `${m.wins}/${m.closed} posisi selesai` },
-      ].map(x => <div key={x.label} className="rounded-lg border border-[var(--ha-line)] p-3">
-        <div className="text-[11px] text-[var(--ha-muted)]">{x.label}</div>
-        <div className="mt-1 text-[22px] font-semibold tabular-nums">{x.value}</div>
-        <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{x.hint}</div>
-      </div>)}
-    </div>
-    <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Pending belum termasuk eksekusi. Sinyal batal tidak dihitung sebagai loss atau bagian dari win rate.</p>
-  </section>;
-}
-
 export default function SignalFeedTable() {
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
+  const [expanded, setExpanded] = useState(false);
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
@@ -355,6 +331,7 @@ export default function SignalFeedTable() {
     : filter === "active" ? s.status === "OPEN"
     : filter === "cancelled" ? s.status === "EXPIRED"
     : isClosed(s));
+  const visibleRows = expanded ? rows : rows.slice(0, 20);
   const { loading, error } = feed;
 
   return <main className="min-w-0">
@@ -370,7 +347,7 @@ export default function SignalFeedTable() {
     </header>
 
     <nav aria-label="Kategori sinyal" className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
-      {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => setCat(c)} aria-current={cat === c ? "page" : undefined}
+      {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-current={cat === c ? "page" : undefined}
         className={"shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition " + (cat === c ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
         {c === "all" ? "Semua" : ENGINES[c].name}
         {c !== "all" && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{feed.items.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length || ""}</span>}
@@ -379,14 +356,14 @@ export default function SignalFeedTable() {
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
-      <LifecycleMetrics items={items} windowSize={feed.items.length}/>
+      <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
-          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
-          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
-          {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
-          <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
+          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setExpanded(false); }}>{FILTER_LABEL[f]}</button>)}</div>
+          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => { setSide(f); setExpanded(false); }}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
+          {sym && <button type="button" onClick={() => { setSym(null); setExpanded(false); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
+          <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{visibleRows.length}/{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
         {error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
@@ -395,7 +372,7 @@ export default function SignalFeedTable() {
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Entry baru muncul setelah candle 15 menit, 4 jam, atau harian ditutup. Stop posisi yang sudah jalan dipantau tiap menit.</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {visibleRows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
@@ -405,7 +382,7 @@ export default function SignalFeedTable() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(s => {
+              {visibleRows.map(s => {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
                 return <tr key={s.id} onClick={() => router.push(`/signals/${s.id}`)} className={"cursor-pointer border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
@@ -428,11 +405,14 @@ export default function SignalFeedTable() {
             </tbody>
           </table>
         </div>}
+        {rows.length > 20 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="flex w-full items-center justify-center gap-2 border-t border-[var(--ha-line)] px-4 py-3 text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-panel-2)]">
+          {expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${rows.length - 20} sinyal lainnya`}
+          <span aria-hidden="true" className={"transition-transform " + (expanded ? "rotate-180" : "")}>⌄</span>
+        </button>}
       </section>
-      <WinStrip items={items} usd={usd}/>
-      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={setCat}/>}
+      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={c => { setCat(c); setExpanded(false); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        Kategori diuji terpisah: Trend Harian punya uji historis terpanjang, Swing 4 Jam dan Intraday baru dipublikasikan, hasil masing-masing tercatat apa adanya. Angka dolar adalah simulasi journey: modal awal {money(JOURNEY.start)} yang otomatis mengikuti semua sinyal dengan risiko {JOURNEY.riskPct}% dari saldo per sinyal (profit ikut diputar), sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya. Bukan saran keuangan.
+        Not financial advice.
       </p>
     </div>
   </main>;
