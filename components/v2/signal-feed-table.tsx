@@ -7,6 +7,7 @@ import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trop
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { lifecycleStats } from "@/lib/trading/v2/feed-lifecycle";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
@@ -15,13 +16,13 @@ import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
 
-type Filter = "all" | "active" | "closed";
+type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 type Cat = "all" | (typeof LIVE_ENGINES)[number];
 /** Dollar result of one signal inside the journey account. */
 type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
 type SideF = "all" | "LONG" | "SHORT";
-const FILTER_LABEL: Record<Filter, string> = { all: "Semua", active: "Berjalan", closed: "Hasil" };
+const FILTER_LABEL: Record<Filter, string> = { all: "Semua", pending: "Menunggu entry", active: "Berjalan", closed: "Hasil", cancelled: "Batal" };
 /** Same rule as the public track record: WIN, LOSS or TIMEOUT, even if R was not stored. */
 const isClosed = (s: FeedSignal) => isClosedStatus(s.status);
 const base = (sym: string) => sym.replace(/USDT$/, "");
@@ -255,6 +256,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
         </Link>
         <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><EngineTag engine={s.engine}/>{fmtTime(s.signalAt)}</div>
+        {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">Batal {fmtTime(s.closedAt)} WIB</div>}
       </div>
       <div className="text-right"><Pnl s={s} usd={usd} price={price} equity={equity}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
     </div>
@@ -290,10 +292,33 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
   </section>;
 }
 
+function LifecycleMetrics({ items, windowSize }: { items: FeedSignal[]; windowSize: number }) {
+  const m = lifecycleStats(items);
+  const pct = (v: number | null) => v === null ? "—" : `${v.toLocaleString("id-ID")}%`;
+  return <section className="ha-panel p-4">
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+      <h2 className="text-[14px] font-semibold">Statistik sinyal</h2>
+      <span className="text-[11px] text-[var(--ha-faint)]">Dalam feed terbaru ({windowSize} sinyal, maks. 200) · kategori terpilih</span>
+    </div>
+    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {[
+        { label: "Total sinyal", value: String(m.total), hint: `${m.pending} menunggu · ${m.active} berjalan` },
+        { label: "Execution rate", value: pct(m.executionRate), hint: `${m.executed}/${m.total} tereksekusi` },
+        { label: "Cancellation rate", value: pct(m.cancellationRate), hint: `${m.cancelled}/${m.total} batal` },
+        { label: "Win rate", value: pct(m.winRate), hint: `${m.wins}/${m.closed} posisi selesai` },
+      ].map(x => <div key={x.label} className="rounded-lg border border-[var(--ha-line)] p-3">
+        <div className="text-[11px] text-[var(--ha-muted)]">{x.label}</div>
+        <div className="mt-1 text-[22px] font-semibold tabular-nums">{x.value}</div>
+        <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{x.hint}</div>
+      </div>)}
+    </div>
+    <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Pending belum termasuk eksekusi. Sinyal batal tidak dihitung sebagai loss atau bagian dari win rate.</p>
+  </section>;
+}
+
 export default function SignalFeedTable() {
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
-  const [showMissed, setShowMissed] = useState(false);
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
@@ -310,10 +335,11 @@ export default function SignalFeedTable() {
   const j = useMemo(() => journey(feed.items), [feed.items]);
   const usd: Usd = s => j.byId.get(s.id) ?? 0;
   const items = useMemo(() => cat === "all" ? feed.items : feed.items.filter(s => s.engine === cat), [cat, feed.items]);
-  const missed = items.filter(s => s.status === "EXPIRED").length;
   const rows = items.filter(s => (side === "all" || s.side === side) && (!sym || s.symbol === sym)).filter(s => filter === "all" ? true
-    : filter === "active" ? s.status === "PENDING" || s.status === "OPEN"
-    : isClosed(s)).filter(s => showMissed || s.status !== "EXPIRED");
+    : filter === "pending" ? s.status === "PENDING"
+    : filter === "active" ? s.status === "OPEN"
+    : filter === "cancelled" ? s.status === "EXPIRED"
+    : isClosed(s));
   const { loading, error } = feed;
 
   return <main className="min-w-0">
@@ -338,14 +364,14 @@ export default function SignalFeedTable() {
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
+      <LifecycleMetrics items={items} windowSize={feed.items.length}/>
       <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
-          <div className="ha-seg">{(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
+          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
           <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
           {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
-          {missed > 0 && <button type="button" onClick={() => setShowMissed(v => !v)} className="text-[12px] font-semibold text-[var(--ha-faint)] hover:text-[var(--ha-ink)]">{showMissed ? "Sembunyikan" : "Tampilkan"} {missed} batal</button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
