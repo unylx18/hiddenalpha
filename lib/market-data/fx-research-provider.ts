@@ -1,8 +1,8 @@
-import { parseCalendar, parseCandles, RESEARCH_INSTRUMENTS, researchSetup, newsGate, type Calendar } from "@/lib/trading/v2/fx-research";
+import { parseCalendar, parseCandles, RESEARCH_INSTRUMENTS, researchSetup, newsGate, officialScheduleSnapshot, type Calendar } from "@/lib/trading/v2/fx-research";
 const MIN=60_000;
 let calendarCache:Calendar|null=null;
 let calendarFlight:Promise<Calendar>|null=null;
-const unavailable=():Calendar=>({source:"Trading Economics",status:"unavailable",fetchedAt:null,events:[]});
+const unavailable=():Calendar=>officialScheduleSnapshot(Date.now());
 async function loadCalendar():Promise<Calendar>{
   const key=process.env.TRADING_ECONOMICS_API_KEY;
   if(!key) return unavailable();
@@ -16,7 +16,7 @@ async function loadCalendar():Promise<Calendar>{
     if(!res.ok) return unavailable();
     const events=parseCalendar(await res.json());
     // A nonempty response is not proof of complete upstream coverage.
-    return {source:"Trading Economics",status:events.length?"available":"partial",fetchedAt:new Date().toISOString(),events};
+    return {source:"Trading Economics",status:["USD","EUR","GBP","JPY"].every(c=>events.some(e=>e.currency===c))?"available":"partial",fetchedAt:new Date().toISOString(),events};
   }catch{return unavailable();}
 }
 export async function getCalendar():Promise<Calendar>{
@@ -38,9 +38,11 @@ export async function scanResearch(calendar:Calendar){
       if(!res.ok) return {...base,status:"unavailable",reason:"Data OANDA tidak tersedia",gate};
       const data=await res.json();
       if(data.instrument!==instrument.provider||data.granularity!=="M15")return {...base,status:"unavailable",reason:"Instrument / timeframe mismatch",gate};
-      const setup=researchSetup(parseCandles(data.candles,Date.now()),Date.now());
-      if(!gate.allowed&&setup.status==="candidate")return {...base,status:"blocked",reason:gate.reason,gate};
-      return {...base,...setup,gate};
+      const now=Date.now();
+      const setup=researchSetup(parseCandles(data.candles,now),now);
+      const currentGate=newsGate(instrument,calendar,now);
+      if(!currentGate.allowed&&setup.status==="candidate")return {...base,status:"blocked",reason:currentGate.reason,gate:currentGate};
+      return {...base,...setup,gate:currentGate};
     }catch{return {...base,status:"unavailable",reason:"Data market tidak dapat diverifikasi",gate};}
   }));
 }
