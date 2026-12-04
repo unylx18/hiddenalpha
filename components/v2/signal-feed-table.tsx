@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
-import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
+import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
@@ -83,7 +83,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{now ? nextCandleLabel(cat, now) : "Live"}</b> · {st.closed} sinyal selesai</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">Pemantauan market otomatis</b> · {st.closed} sinyal selesai</div>
   </section>;
 }
 
