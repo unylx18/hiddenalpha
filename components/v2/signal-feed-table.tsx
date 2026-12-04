@@ -6,7 +6,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
-import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
@@ -155,7 +156,7 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
     const left = minutesLeft(s.validUntil, now);
     return <span className="inline-flex flex-col text-[var(--ha-warn)]">
       <span className="inline-flex items-center gap-1.5"><CircleDot size={12}/>Menunggu entry</span>
-      {s.validUntil && <span className="text-[11px] tabular-nums opacity-90">s/d {wibTime(s.validUntil)} WIB{left !== null ? ` · ${left} mnt` : ""}</span>}
+      <span className="text-[11px] tabular-nums opacity-90">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}{left !== null ? ` · ${left} mnt` : ""}</span>
     </span>;
   }
   if (s.status === "OPEN") return <span className="inline-flex flex-col text-[var(--ha-cyan)]">
@@ -163,7 +164,7 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
     {s.exitLevel !== null && s.engine === "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">Exit jika close harian {s.side === "LONG" ? "<" : ">"} {formatPrice(s.exitLevel)}</span>}
     {s.engine !== "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">{stopPhaseLabel(s.stopPhase)} {formatPrice(liveStop(s))}</span>}
   </span>;
-  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak tereksekusi<span className="block text-[11px] font-normal">Harga tidak menyentuh entry sebelum batas waktu</span></span>;
+  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</span>;
   const win = (s.resultR ?? 0) > 0;
   const label = win ? (s.exitReason === "target" || (s.status === "WIN" && s.takeProfit !== null) ? "Target tercapai" : "Profit diamankan")
     : s.exitReason === "channel" || s.exitReason === "trail" ? "Exit trailing" : s.exitReason === "time" ? "Waktu habis" : "Stop loss";
@@ -344,7 +345,7 @@ export default function SignalFeedTable() {
           <div className="ha-seg">{(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
           <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
           {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
-          {missed > 0 && <button type="button" onClick={() => setShowMissed(v => !v)} className="text-[12px] font-semibold text-[var(--ha-faint)] hover:text-[var(--ha-ink)]">{showMissed ? "Sembunyikan" : "Tampilkan"} {missed} tidak tereksekusi</button>}
+          {missed > 0 && <button type="button" onClick={() => setShowMissed(v => !v)} className="text-[12px] font-semibold text-[var(--ha-faint)] hover:text-[var(--ha-ink)]">{showMissed ? "Sembunyikan" : "Tampilkan"} {missed} batal</button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}

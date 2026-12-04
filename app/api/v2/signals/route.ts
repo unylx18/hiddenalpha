@@ -21,7 +21,7 @@ export async function GET(request: Request) {
   const id = params.get("id");
   const db = await createClient();
   let query = db.from("ha_signals")
-    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason,current_stop,stop_phase,stop_updated_at,partial_price,partial_fraction,reasons")
+    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason,current_stop,stop_phase,stop_updated_at,partial_price,partial_fraction,cancel_reason,reasons")
     .eq("source", "live");
   // ?id=<uuid> returns that one signal (detail page); otherwise the latest of the chosen engines.
   query = id && /^[0-9a-f-]{36}$/i.test(id) ? query.eq("id", id) : query.in("engine", wantedEngines);

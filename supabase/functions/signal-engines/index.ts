@@ -17,6 +17,7 @@ import {
 } from "../../../lib/trading/v2/exit-policy.ts";
 import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
 import { correlationAllows } from "../../../lib/trading/v2/correlation-cap.ts";
+import { clockExpired, stepPending, timeCapCandlesFor } from "../../../lib/trading/v2/pending-validity.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -156,8 +157,11 @@ async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" =
   for (const k of h1) {
     if (k.t < from) continue;
     if (filledAt === null) {
-      if (k.t !== signalAt) return patch(SWING, row.id, { status: "EXPIRED", closed_at: iso(k.t) });
-      entry = k.o * (1 + dir * SLIP);
+      const published = +row.entry;
+      // Stay pending until the published entry actually trades. Cancellation is
+      // the 1-minute validity pass, not "the first candle was not the signal bar".
+      if (!(k.l <= published && published <= k.h)) { from = k.t + stepMs; continue; }
+      entry = published * (1 + dir * SLIP);
       filledAt = k.t;
       initialStop = entry - dir * publishedDist;
       state = {
@@ -171,7 +175,7 @@ async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" =
     if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + stepMs }, profile, dir, true);
     from = k.t + stepMs;
   }
-  if (filledAt === null || !state) return;
+  if (filledAt === null || !state) return patch(SWING, row.id, {});
   return patch(SWING, row.id, {
     status: "OPEN", entry: round(state.entry), stop: round(state.initialStop), filled_at: iso(filledAt),
     exit_level: round(state.stop), current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
@@ -201,7 +205,7 @@ async function swingScan(now: number, open: SwingRow[]) {
     const stopPct = (chosen.distance / c) * 100;
     found.set(symbol, { engine: SWING, source: "live", symbol, timeframe: "4h", side, entry: c, stop, take_profit: null,
       exit_level: stop, current_stop: stop, stop_phase: "initial", leverage: leverageFor(c, stop), confidence: 50, status: "PENDING",
-      signal_at: iso(signalAt), bar_time: iso(b[i].t), valid_until: iso(signalAt + H),
+      signal_at: iso(signalAt), bar_time: iso(b[i].t), valid_until: iso(signalAt + timeCapCandlesFor(SWING)! * H4),
       reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
@@ -252,10 +256,11 @@ async function intraSettle(row: IntraRow, now: number) {
   const bars = (await klines(row.symbol, "15", 80, now, signalAt, signalAt + 79 * M15)).filter(k => k.t >= signalAt);
   const a = atr(bars.length ? bars : []);
   let filled = row.filled_at ? bars.findIndex(b => b.t === Date.parse(row.filled_at!)) : -1;
+  const cap = timeCapCandlesFor(INTRA)!;
   if (filled < 0 && !row.filled_at) {
-    for (let j = 0; j < bars.length && j < 3; j++) if (bars[j].l <= entry && entry <= bars[j].h) { filled = j; break; }
+    for (let j = 0; j < bars.length && j < cap; j++) if (bars[j].l <= entry && entry <= bars[j].h) { filled = j; break; }
   }
-  if (filled < 0) return bars.length >= 3 ? patch(INTRA, row.id, { status: "EXPIRED", closed_at: iso((bars[2] ?? bars.at(-1)!).t + M15) }) : undefined;
+  if (filled < 0) return bars.length >= cap ? patch(INTRA, row.id, { status: "EXPIRED", cancel_reason: "EXPIRED", closed_at: iso((bars[cap - 1] ?? bars.at(-1)!).t + M15) }) : undefined;
   const filledAt = bars[filled].t;
   // First run has no cursor: walk the whole short life (at most ~9h). Later runs resume.
   const cursor = row.last_checked_at ? Date.parse(row.last_checked_at) : filledAt;
@@ -293,7 +298,7 @@ async function intraScan(now: number, busy: Set<string>) {
     if (!o) return;
     rows.push({ engine: INTRA, source: "live", symbol, timeframe: "15m", side: o.side, entry: o.entry, stop: o.stop, take_profit: o.tp,
       current_stop: o.stop, stop_phase: "initial", leverage: leverageFor(o.entry, o.stop), confidence: 50, status: "PENDING", signal_at: iso(barClose), bar_time: iso(barClose - M15),
-      valid_until: iso(barClose + 3 * M15),
+      valid_until: iso(barClose + timeCapCandlesFor(INTRA)! * M15),
       reasons: [`Pullback ke VWAP harian searah tren 1 jam (${o.side === "LONG" ? "naik" : "turun"})`, "Entry limit di VWAP. Breakeven di +1R, 50% di +1,5R, sisanya trailing atau target 2R"] });
   });
   const live = await liveSides();
@@ -376,6 +381,34 @@ async function minuteManage(engine: string, row: WatchRow, now: number, profile:
   return patch(engine, row.id, body);
 }
 
+type PendingRow = { id: string; symbol: string; side: Side; entry: string; stop: string; signal_at: string; status: string; filled_at: string | null };
+
+/** Price rules on closed 1-minute candles. Returns true when the row was cancelled. */
+async function invalidatePending(engine: string, row: PendingRow, now: number) {
+  if (row.filled_at || row.status !== "PENDING") return false;
+  const signalAt = Date.parse(row.signal_at);
+  const entry = +row.entry;
+  const mins = await klines(row.symbol, "1", 1000, now, signalAt);
+  for (const k of mins) {
+    if (k.t < signalAt) continue;
+    if (k.l <= entry && entry <= k.h) return false;
+    const step = stepPending(
+      { side: row.side, entry, stop: +row.stop, signalAt, engine },
+      { high: k.h, low: k.l, time: k.t, durationMs: MIN },
+    );
+    if (step.action === "cancel") {
+      await patch(engine, row.id, { status: "EXPIRED", cancel_reason: step.reason, closed_at: iso(step.at) });
+      return true;
+    }
+  }
+  const clock = clockExpired(signalAt, engine, now);
+  if (clock.action === "cancel") {
+    await patch(engine, row.id, { status: "EXPIRED", cancel_reason: clock.reason, closed_at: iso(clock.at) });
+    return true;
+  }
+  return false;
+}
+
 async function watch(now: number) {
   const swingQ = `ha_signals?select=id,symbol,side,entry,stop,signal_at,status,filled_at,exit_level,extreme,last_checked_at,current_stop,stop_phase,partial_price,reached_1r&engine=eq.${SWING}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
   const intraQ = `ha_signals?select=id,symbol,side,entry,stop,take_profit,signal_at,status,filled_at,last_checked_at,current_stop,stop_phase,partial_price,extreme,reached_1r&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
@@ -385,10 +418,14 @@ async function watch(now: number) {
     select<IntraRow[]>(INTRA, intraQ),
     select<WatchRow[]>("trend-d1", trendQ),
   ]);
-  await inBatches(swing, 4, r => swingSettle(r, now, "minute"));
-  await inBatches(intra, 4, r => r.filled_at
-    ? minuteManage(INTRA, r, now, EXIT_PROFILES[INTRA], num(r.take_profit), "15", M15)
-    : intraSettle(r, now));
+  await inBatches(swing, 4, async r => {
+    if (!r.filled_at && await invalidatePending(SWING, r, now)) return;
+    return swingSettle(r, now, "minute");
+  });
+  await inBatches(intra, 4, async r => {
+    if (!r.filled_at && await invalidatePending(INTRA, r, now)) return;
+    return r.filled_at ? minuteManage(INTRA, r, now, EXIT_PROFILES[INTRA], num(r.take_profit), "15", M15) : intraSettle(r, now);
+  });
   await inBatches(trend, 4, r => minuteManage("trend-d1", r, now, EXIT_PROFILES["trend-d1"], null, "60", H));
   return { watch: { swing: swing.length, intra: intra.length, trend: trend.length } };
 }

@@ -30,7 +30,7 @@ type Signal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;
   take_profit: number; take_profit_2: number | null; leverage: number | null; status: string;
   signal_at: string; closed_at: string | null; result_r: number | null; source: string; valid_until: string | null;
-  engine?: string; exit_level?: number | null; exit_reason?: string | null;
+  engine?: string; exit_level?: number | null; exit_reason?: string | null; cancel_reason?: string | null;
 };
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -157,7 +157,24 @@ export function formatClosed(s: Signal, j: { pnl: number; equity: number }) {
 }
 
 export function formatExpired(s: Signal) {
-  return `⚪️ Batal: <b>${s.side} ${esc(s.symbol)}</b> · ${CATEGORY[s.engine ?? ""] ?? esc(s.timeframe)}\nHarga entry tidak tersentuh sampai batas waktu, sinyal tidak dieksekusi.`;
+  const why = s.cancel_reason === "MISSED" ? "Harga lari 0,5R ke arah target tanpa menyentuh entry."
+    : s.cancel_reason === "SL_BEFORE_ENTRY" ? "Harga menyentuh stop loss sebelum entry terisi."
+    : s.cancel_reason === "EXPIRED" ? "Waktu habis, harga entry tidak tersentuh."
+    : "Harga entry tidak tersentuh, sinyal tidak dieksekusi.";
+  return `⚪️ Batal: <b>${s.side} ${esc(s.symbol)}</b> · ${CATEGORY[s.engine ?? ""] ?? esc(s.timeframe)}\n${why}`;
+}
+
+/** One message for every signal inserted in the same candle-close statement. */
+export function formatBatch(rows: Signal[]) {
+  if (rows.length === 1) return formatNew(rows[0]);
+  const first = rows[0];
+  const cat = CATEGORY[first.engine ?? ""] ?? esc(first.timeframe);
+  const lines = rows.map(s => {
+    const icon = s.side === "LONG" ? "🟢" : "🔴";
+    const tp = s.take_profit != null ? ` · TP <code>${px(Number(s.take_profit))}</code>` : "";
+    return `${icon} <b>${s.side} ${esc(String(s.symbol).replace(/USDT$/, ""))}</b> entry <code>${px(Number(s.entry))}</code> · SL <code>${px(Number(s.stop))}</code>${tp}`;
+  });
+  return [`📣 <b>${rows.length} sinyal baru</b> · ${cat} · ${wib(first.signal_at)}`, "", ...lines, "", `${APP_URL}/signals`].join("\n");
 }
 
 async function handleUpdate(update: Record<string, unknown>) {
@@ -211,6 +228,28 @@ async function relayChat(id: string) {
   return { sent };
 }
 
+async function broadcastBatch(ids: string[]) {
+  if (!ids.length) return { sent: 0 };
+  const safe = ids.filter(id => /^[0-9a-f-]{36}$/i.test(id));
+  if (!safe.length) return { sent: 0 };
+  const rows = await (await rest(`ha_signals?id=in.(${safe.join(",")})&select=*`)).json() as Signal[];
+  const live = rows.filter(s => s.source === "live");
+  if (!live.length) return { sent: 0 };
+  live.sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+  const text = formatBatch(live);
+  const channels: Record<string, boolean> = {};
+  if (CHANNEL_ID) channels.private = Boolean((await send(CHANNEL_ID, text)).body?.ok);
+  const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
+  let sent = 0;
+  for (const { chat_id } of recipients) {
+    const r = await send(chat_id, text);
+    if (r.body?.ok) sent++;
+    else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);
+    await new Promise(res => setTimeout(res, 40));
+  }
+  return { sent, recipients: recipients.length, channels, count: live.length };
+}
+
 async function broadcast(type: "new" | "closed" | "expired", id: string) {
   const rows = await (await rest(`ha_signals?id=eq.${encodeURIComponent(id)}&select=*`)).json() as Signal[];
   const s = rows[0];
@@ -247,7 +286,7 @@ Deno.serve(async (req) => {
   }
 
   if (!(await cronAllowed(req))) return Response.json({ ok: false }, { status: 401 });
-  const body = await req.json().catch(() => ({})) as { action?: string; type?: string; id?: string };
+  const body = await req.json().catch(() => ({})) as { action?: string; type?: string; id?: string; ids?: unknown[] };
 
   if (body.action === "setup") {
     if (WEBHOOK_SECRET.length < 32) return Response.json({ ok: false, error: "TELEGRAM_WEBHOOK_SECRET must be at least 32 characters" }, { status: 400 });
@@ -260,6 +299,10 @@ Deno.serve(async (req) => {
   }
   if (body.type === "chat" && typeof body.id === "string") {
     try { return Response.json({ ok: true, ...(await relayChat(body.id)) }); }
+    catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 502 }); }
+  }
+  if (body.type === "new-batch" && Array.isArray(body.ids)) {
+    try { return Response.json({ ok: true, ...(await broadcastBatch(body.ids.filter((id): id is string => typeof id === "string"))) }); }
     catch (e) { return Response.json({ ok: false, error: String(e).slice(0, 200) }, { status: 502 }); }
   }
   if ((body.type === "new" || body.type === "closed" || body.type === "expired") && typeof body.id === "string") {

@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
 import { formatR } from "@/lib/trading/v2/closed-trade";
-import { ENGINES, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
 import CoinIcon from "./coin-icon";
@@ -21,7 +22,7 @@ function StatusPill({ s }: { s: FeedSignal }) {
   const win = (s.resultR ?? 0) > 0;
   const [label, cls] = s.status === "PENDING" ? ["Menunggu entry", "border-[rgba(245,185,66,.45)] text-[var(--ha-warn)]"]
     : s.status === "OPEN" ? ["Aktif", "border-[rgba(34,200,245,.5)] text-[var(--ha-cyan)]"]
-    : s.status === "EXPIRED" ? ["Tidak tereksekusi · harga tidak menyentuh entry", "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
+    : s.status === "EXPIRED" ? [cancelReasonLabel(s.cancelReason), "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
     : win ? ["Profit", "border-[rgba(31,196,127,.5)] text-[var(--ha-bull)]"] : ["Selesai", "border-[var(--ha-line-strong)] text-[var(--ha-muted)]"];
   return <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold " + cls}>
     {(s.status === "OPEN" || s.status === "PENDING") && <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-current"/></span>}
@@ -129,7 +130,7 @@ export default function SignalDetail({ id }: { id: string }) {
         {(s.status === "OPEN" || s.status === "PENDING") && price !== null && <div className="mt-4"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price} large/></div>}
 
         <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
-          <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" && s.validUntil ? `limit, berlaku s/d ${wibTime(s.validUntil)} WIB` : s.filledAt ? `masuk ${when(s.filledAt)}` : undefined}/>
+          <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" ? pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : s.filledAt ? `masuk ${when(s.filledAt)}` : undefined}/>
           <Level k={stopPhaseLabel(s.stopPhase)} v={formatPrice(liveStop(s))} cls="text-[var(--ha-bear)]" hint={`${s.stopUpdatedAt ? `diperbarui ${when(s.stopUpdatedAt)} · ` : ""}awal ${formatPrice(s.stop)} (${stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)`}/>
           {s.takeProfit !== null ? <Level k="Target" v={formatPrice(s.takeProfit)} cls="text-[var(--ha-bull)]" hint={rr ? `risk:reward 1:${rr.toLocaleString("id-ID", { maximumFractionDigits: 1 })}` : undefined}/>
             : <Level k="Exit trailing" v={s.exitLevel !== null ? formatPrice(s.exitLevel) : "Trailing"} cls="text-[var(--ha-warn)]" hint="ikut bergerak saat harga jalan"/>}

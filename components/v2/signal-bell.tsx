@@ -3,7 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
-import { sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
+import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
 
 const SEEN_KEY = "hiddenalpha:v2:signals-last-seen";
@@ -20,15 +21,31 @@ const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsuppo
 const notified = new Set<string>();
 function notify(fresh: FeedSignal[]) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
-  for (const s of fresh.slice(0, 3)) {
-    if (notified.has(s.id)) continue;
-    notified.add(s.id);
+  const groups = new Map<string, FeedSignal[]>();
+  for (const s of fresh) {
+    const key = `${s.engine}|${s.signalAt}`;
+    const list = groups.get(key) ?? [];
+    list.push(s);
+    groups.set(key, list);
+  }
+  for (const list of groups.values()) {
+    if (list.every(s => notified.has(s.id))) continue;
+    list.forEach(s => notified.add(s.id));
+    const tag = list.map(s => s.id).sort().join(",");
+    const cat = ENGINES[list[0].engine]?.name ?? list[0].timeframe;
     try {
-      new Notification(`${s.side} ${s.symbol} · ${s.timeframe}`, {
-        body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}`
-          + (s.validUntil ? `\nValid sampai ${wibTime(s.validUntil)} WIB` : ""),
-        icon: "/icon.svg", tag: s.id,
-      });
+      if (list.length === 1) {
+        const s = list[0];
+        new Notification(`${s.side} ${s.symbol} · ${cat}`, {
+          body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}\n${pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}`,
+          icon: "/icon.svg", tag,
+        });
+      } else {
+        new Notification(`${list.length} sinyal baru · ${cat}`, {
+          body: list.map(s => `${s.side} ${s.symbol.replace(/USDT$/, "")} · entry ${formatPrice(s.entry)} · SL ${formatPrice(s.stop)}`).join("\n"),
+          icon: "/icon.svg", tag,
+        });
+      }
     } catch { /* some browsers only allow notifications from a service worker */ }
   }
 }
@@ -99,9 +116,9 @@ export default function SignalBell() {
             <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
               Entry {formatPrice(s.entry)} · {s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
             </div>
-            {s.status === "PENDING" && s.validUntil && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">Valid sampai {wibTime(s.validUntil)} WIB</div>}
-            {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">Running</div>}
-            {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">Tidak valid lagi · entry tidak tersentuh</div>}
+            {s.status === "PENDING" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
+            {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">Berjalan</div>}
+            {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</div>}
           </Link>;
         })}
       </div>

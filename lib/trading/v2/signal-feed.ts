@@ -31,6 +31,7 @@ export type SignalRow = {
   stop_updated_at?: string | null;
   partial_price?: number | string | null;
   partial_fraction?: number | string | null;
+  cancel_reason?: string | null;
   reasons?: unknown;
 };
 
@@ -89,6 +90,8 @@ export type FeedSignal = {
   stopUpdatedAt: string | null;
   partialPrice: number | null;
   partialFraction: number | null;
+  /** Why a pending signal was cancelled. Null on older rows and on fills. */
+  cancelReason: string | null;
   /** Why the engine fired (plain sentences). */
   reasons: string[];
 };
@@ -107,6 +110,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     engine: r.engine ?? "alpha-v1", exitLevel: num(r.exit_level ?? null), exitReason: r.exit_reason ?? null,
     currentStop: num(r.current_stop ?? null), stopPhase: r.stop_phase ?? null, stopUpdatedAt: r.stop_updated_at ?? null,
     partialPrice: num(r.partial_price ?? null), partialFraction: num(r.partial_fraction ?? null),
+    cancelReason: r.cancel_reason ?? null,
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
   };
 }
