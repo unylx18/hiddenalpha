@@ -116,8 +116,7 @@ function Stat({ label, value, hint, cls = "" }: { label: string; value: string; 
 }
 
 function MoversList({ title, items, icon, onOpen }: { title: string; items: RadarRow[]; icon: React.ReactNode; onOpen: (s: string) => void }) {
-  return
-    <div>
+  return <div>
       <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ha-muted)]">{icon}{title}</div>
       <div className="space-y-1">
         {!items.length && Array.from({ length: 5 }, (_, i) => <div key={i} className="ha-skeleton h-9"/>)}
