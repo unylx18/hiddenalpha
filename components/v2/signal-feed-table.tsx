@@ -244,22 +244,37 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
   </div>;
 }
 
+/** Keep mobile status independent of long desktop validity instructions. */
+function MobileStatus({ s, now }: { s: FeedSignal; now: number }) {
+  if (s.status === "PENDING") {
+    const left = now > 0 ? minutesLeft(s.validUntil, now) : null;
+    return <span className="inline-flex flex-col items-end gap-0.5 text-[var(--ha-warn)]">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(245,185,66,.28)] px-1.5 py-0.5 text-[10px] font-semibold leading-4"><CircleDot size={10} className="shrink-0"/>Menunggu entry</span>
+      {left !== null && <span className="whitespace-nowrap text-[10px] tabular-nums leading-4 text-[var(--ha-faint)]">{left > 0 ? `${left} mnt tersisa` : "Batas waktu lewat"}</span>}
+    </span>;
+  }
+  if (s.status === "EXPIRED") return <span className="inline-flex items-center whitespace-nowrap rounded-md border border-[var(--ha-line)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--ha-faint)]">Batal</span>;
+  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold text-[var(--ha-cyan)]"><CircleDot size={10} className="shrink-0"/>Berjalan</span>;
+  return null;
+}
+
 /** Phone layout: one card per signal, result first. */
 function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number; onOpen: () => void }) {
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
   return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
-    <div className="flex items-center gap-2.5">
-      <CoinIcon symbol={s.symbol} size={32}/>
+    <div className="flex items-start gap-2.5">
+      <div className="mt-0.5 shrink-0"><CoinIcon symbol={s.symbol} size={32}/></div>
       <div className="min-w-0 flex-1">
         <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2">
           <b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
         </Link>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><EngineTag engine={s.engine}/>{fmtTime(s.signalAt)}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine}/></span><span className="whitespace-nowrap tabular-nums">{fmtTime(s.signalAt)}</span></div>
         {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">Batal {fmtTime(s.closedAt)} WIB</div>}
       </div>
-      <div className="text-right"><Pnl s={s} usd={usd} price={price} equity={equity}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
+      <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
     </div>
+    {s.status === "EXPIRED" && <p className="mt-2 text-[10px] leading-4 text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</p>}
     <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Entry</dt><dd className="font-semibold tabular-nums">{formatPrice(s.entry)}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Target</dt>
@@ -268,7 +283,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
     </dl>
     {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
-      <span>{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
+      <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
       {follow}
     </div>
   </li>;
