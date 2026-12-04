@@ -196,13 +196,14 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
     <header className="sticky top-14 z-30 flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
         <h1 className="text-[18px] font-semibold tracking-tight">Radar Pasar</h1>
-        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} pasar crypto futures, diperbarui tiap 20 detik` : "Memuat pasar…"}</p>
+        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} pasar crypto futures, diperbarui tiap 20 detik` : u.error ? "Data pasar belum tersedia" : "Memuat pasar…"}</p>
       </div>
       <button type="button" onClick={() => void u.reload()} title="Muat ulang" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
     </header>
 
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
-      {u.error && !u.rows.length && <p role="alert" className="rounded-xl border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-4 py-3 text-[13px] text-[var(--ha-bear)]">{u.error}</p>}
+      {u.error && !u.rows.length ? <section role="alert" className="ha-panel flex flex-col items-center gap-3 px-5 py-12 text-center"><RefreshCw size={24} className="text-[var(--ha-muted)]"/><h2 className="font-semibold">Data pasar sedang tidak tersedia</h2><p className="max-w-sm text-[13px] text-[var(--ha-muted)]">Sistem akan mencoba kembali secara otomatis. Sinyal tetap dapat diakses.</p><button type="button" onClick={() => void u.reload()} className="ha-btn-ghost">Coba lagi</button><Link href="/signals" className="text-[13px] font-semibold text-[var(--ha-cyan)]">Lihat sinyal</Link></section> : <>
+      {u.error && <p role="status" className="rounded-xl border border-[var(--ha-line)] px-4 py-3 text-[13px] text-[var(--ha-warn)]">Menampilkan data terakhir yang tersedia. Pembaruan sedang terganggu.</p>}
       <PulseCard pulse={u.pulse} fetchedAt={u.fetchedAt} stale={u.stale}/>
 
       <div className="order-2 grid gap-4 md:order-none xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -312,6 +313,7 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
           Funding dinormalkan ke periode 8 jam agar kontrak 1, 4 dan 8 jam bisa dibandingkan. Funding positif tinggi berarti posisi long membayar short (pasar ramai long); negatif sebaliknya. Ini data pasar, bukan sinyal beli atau jual.
         </p>
       </section>
+      </>}
       <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length} enabled={telegramEnabled}/></div>
     </div>
   </main>;

@@ -18,13 +18,13 @@ async function refresh(force = false) {
   if (!force && Date.now() - lastFetch < 15_000 && snapshot.rows.length) return;
   inflight = (async () => {
     try {
-      const res = await fetch("/api/v2/market/radar", { cache: "no-store" });
+      const res = await fetch("/api/v2/market/radar", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
       const j = await res.json() as { success: boolean; rows?: RadarRow[]; pulse?: MarketPulse; fetchedAt?: string; stale?: boolean; error?: string };
       if (!res.ok || !j.success || !Array.isArray(j.rows)) throw new Error(j.error || "Data pasar tidak tersedia");
       snapshot = { rows: j.rows, pulse: j.pulse ?? null, fetchedAt: j.fetchedAt ?? null, stale: Boolean(j.stale), error: "" };
       lastFetch = Date.now();
-    } catch (e) {
-      snapshot = { ...snapshot, error: e instanceof Error ? e.message : "Data pasar tidak tersedia" };
+    } catch {
+      snapshot = { ...snapshot, stale: snapshot.rows.length > 0, error: "Data pasar sedang tidak tersedia. Coba lagi." };
     } finally {
       inflight = null;
       listeners.forEach(l => l());

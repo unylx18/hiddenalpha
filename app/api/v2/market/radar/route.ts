@@ -10,7 +10,8 @@ export async function GET() {
     const { rows, fetchedAt, stale } = await getUniverse();
     return Response.json({ success: true, rows, pulse: marketPulse(rows), fetchedAt: new Date(fetchedAt).toISOString(), stale },
       { headers: { "Cache-Control": "no-store" } });
-  } catch {
-    return Response.json({ success: false, error: "Data pasar Bybit sedang tidak tersedia." }, { status: 502, headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    console.warn("[radar] market unavailable", error instanceof Error ? error.message : "Unknown failure");
+    return Response.json({ success: false, error: "Data pasar sedang tidak tersedia. Coba lagi." }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }

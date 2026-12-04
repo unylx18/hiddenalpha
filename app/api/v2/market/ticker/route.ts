@@ -15,6 +15,6 @@ export async function GET(request: Request) {
     const ticker = await getBybitTicker(symbol, AbortSignal.timeout(6_000));
     return Response.json({ success: true, provider: "bybit", ticker }, { headers: { "Cache-Control": "no-store" } });
   } catch {
-    return Response.json({ success: false, error: "Bybit ticker temporarily unavailable" }, { status: 502, headers: { "Cache-Control": "no-store" } });
+    return Response.json({ success: false, error: "Data harga sedang tidak tersedia" }, { status: 502, headers: { "Cache-Control": "no-store" } });
   }
 }
