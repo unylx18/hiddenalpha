@@ -13,6 +13,7 @@
 // The protective stop moves to breakeven (entry ± 0.15%) once price trades +1R.
 // The daily channel exit is unchanged. Deploy with the CLI so the exit-policy import bundles.
 import { EXIT_PROFILES, blendedR, statusForClose, stepExit } from "../../../lib/trading/v2/exit-policy.ts";
+import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -163,8 +164,14 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
       // Entry: open of the 00:00 UTC hourly candle (the first price after the decision).
       const h1 = await klines(symbol, "60", 2, now, dayClose, false);
       const entry = h1.find(k => k.t === dayClose)?.o ?? c;
-      const dist = 2 * a, dir = side === "LONG" ? 1 : -1;
-      const stop = entry - dir * dist;
+      const stopProfile = INITIAL_STOP["trend-d1"];
+      const chosen = initialStop({
+        side, entry, atr: a,
+        priorBars: d.slice(Math.max(0, i - stopProfile.structureLookback), i),
+        profile: stopProfile,
+      });
+      const dist = chosen.distance;
+      const stop = chosen.stop;
       const { hh: h10, ll: l10 } = channel(d, i + 1, 10);
       const stopPct = (dist / entry) * 100;
       inserts.push({
@@ -175,7 +182,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
         last_checked_at: new Date(dayClose).toISOString(), bar_time: new Date(d[i].t).toISOString(),
         reasons: [
           side === "LONG" ? "Close harian menembus high 20 hari" : "Close harian menembus low 20 hari",
-          `Stop awal 2× ATR harian (${stopPct.toFixed(1)}% dari entry), pindah ke breakeven setelah +1R`,
+          `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 6%), pindah ke breakeven setelah +1R`,
           side === "LONG" ? "Exit saat close harian di bawah low 10 hari" : "Exit saat close harian di atas high 10 hari",
         ],
       });

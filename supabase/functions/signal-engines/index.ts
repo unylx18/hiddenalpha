@@ -15,6 +15,7 @@
 import {
   EXIT_PROFILES, blendedPct, blendedR, statusForClose, stepExit,
 } from "../../../lib/trading/v2/exit-policy.ts";
+import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -193,11 +194,14 @@ async function swingScan(now: number, open: SwingRow[]) {
     for (let j = i - 55; j < i; j++) { hh = Math.max(hh, b[j].h); ll = Math.min(ll, b[j].l); }
     const c = b[i].c, side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
     if (!side) return;
-    const stopDist = 3 * atr(b)[i], dir = side === "LONG" ? 1 : -1, stop = c - dir * stopDist;
+    const profile = INITIAL_STOP["swing-4h"];
+    const chosen = initialStop({ side, entry: c, atr: atr(b)[i], priorBars: b.slice(Math.max(0, i - profile.structureLookback), i), profile });
+    const stop = chosen.stop;
+    const stopPct = (chosen.distance / c) * 100;
     found.set(symbol, { engine: SWING, source: "live", symbol, timeframe: "4h", side, entry: c, stop, take_profit: null,
       exit_level: stop, current_stop: stop, stop_phase: "initial", leverage: leverageFor(c, stop), confidence: 50, status: "PENDING",
       signal_at: iso(signalAt), bar_time: iso(b[i].t), valid_until: iso(signalAt + H),
-      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, "Stop awal 3× ATR 4 jam. Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR"] });
+      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
   const rows: Record<string, unknown>[] = [];
@@ -226,10 +230,14 @@ function vwapPullback(c: K[]) {
   const j = h1.length - 1;
   if (j < 55) return null;
   const e = ema(h1.map(x => x.c), 50), slope = (e[j] - e[j - 5]) / e[j];
-  const k = c[i], a = atr(c)[i], d = Math.max(vwap * 0.007, a * 1.5);
-  if (slope > 0.002 && k.c > e[j] && k.l > vwap && k.l - vwap < 0.5 * a) return { side: "LONG" as Side, entry: vwap, stop: vwap - d, tp: vwap + 2 * d };
-  if (slope < -0.002 && k.c < e[j] && k.h < vwap && vwap - k.h < 0.5 * a) return { side: "SHORT" as Side, entry: vwap, stop: vwap + d, tp: vwap - 2 * d };
-  return null;
+  const k = c[i], a = atr(c)[i];
+  const side: Side | null = slope > 0.002 && k.c > e[j] && k.l > vwap && k.l - vwap < 0.5 * a ? "LONG"
+    : slope < -0.002 && k.c < e[j] && k.h < vwap && vwap - k.h < 0.5 * a ? "SHORT" : null;
+  if (!side) return null;
+  const profile = INITIAL_STOP["intraday-15m"];
+  const chosen = initialStop({ side, entry: vwap, atr: a, priorBars: c.slice(Math.max(0, i - profile.structureLookback), i), profile });
+  const dir = side === "LONG" ? 1 : -1;
+  return { side, entry: vwap, stop: chosen.stop, tp: vwap + dir * 2 * chosen.distance };
 }
 
 async function intraSettle(row: IntraRow, now: number) {
