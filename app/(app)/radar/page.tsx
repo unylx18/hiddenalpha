@@ -3,7 +3,7 @@ import MarketRadar from "@/components/v2/market-radar";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 
 export const metadata: Metadata = {
-  title: "Radar Pasar",
+  title: "Radar",
   description: "Ratusan pasar crypto futures dalam satu layar: heatmap, top movers, funding dan open interest.",
 };
 

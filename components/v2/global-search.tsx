@@ -11,9 +11,9 @@ import { useUniverse } from "./use-universe";
 import CoinIcon from "./coin-icon";
 
 const PAGES = [
-  ["Radar Pasar", "/radar", "market heatmap"],
+  ["Radar", "/radar", "market heatmap"],
   ["Terminal", "/terminal", "chart trading"],
-  ["Sinyal", "/signals", "signal signals"],
+  ["Signal", "/signals", "signal signals"],
   ["Outlook", "/outlook", "market outlook"],
   ["Private Analyst", "/analyst", "ai chat"],
   ["Course", "/course", "belajar"],

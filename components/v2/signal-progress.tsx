@@ -5,15 +5,20 @@ import { signalProgress, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { useUniverse } from "./use-universe";
 
 /** Last prices for the given symbols, from the shared market snapshot (refreshed every 15 s). */
-export function useLivePrices(symbols: string[]) {
+export function useLivePriceSnapshot(symbols: string[]) {
   const u = useUniverse(symbols.length > 0, symbols.length ? 15_000 : 0);
   const key = symbols.join(",");
-  return useMemo(() => {
+  const prices = useMemo(() => {
     const want = new Set(key ? key.split(",") : []);
     const m = new Map<string, number>();
     for (const r of u.rows) if (want.has(r.symbol) && r.price > 0) m.set(r.symbol, r.price);
     return m;
   }, [u.rows, key]);
+  return { prices, stale: u.stale };
+}
+
+export function useLivePrices(symbols: string[]) {
+  return useLivePriceSnapshot(symbols).prices;
 }
 
 const pctTxt = (v: number) => `${v > 0 ? "+" : ""}${v.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;

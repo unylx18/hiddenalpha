@@ -195,10 +195,10 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
-        <h1 className="text-[18px] font-semibold tracking-tight">Radar Pasar</h1>
-        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} pasar crypto futures, diperbarui tiap 20 detik` : u.error ? "Data pasar belum tersedia" : "Memuat pasar…"}</p>
+        <h1 className="sr-only lg:not-sr-only text-[18px] font-semibold tracking-tight">Radar</h1>
+        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} futures markets · Updates every 20s` : u.error ? "Data pasar belum tersedia" : "Loading markets…"}</p>
       </div>
-      <button type="button" onClick={() => void u.reload()} title="Muat ulang" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
+      <button type="button" onClick={() => void u.reload()} title="Refresh" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
     </header>
 
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">

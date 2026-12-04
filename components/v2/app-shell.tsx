@@ -5,14 +5,14 @@ import { usePathname } from "next/navigation";
 import { useCallback, useState } from "react";
 import { BellRing, LayoutDashboard, Menu, MessageCircle, Radar } from "lucide-react";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
-import { Logo } from "./logo-mark";
+import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
 import GlobalSearch from "./global-search";
 
 const TABS = [
   { href: "/radar", label: "Radar", icon: Radar },
   { href: "/terminal", label: "Terminal", icon: LayoutDashboard },
-  { href: "/signals", label: "Sinyal", icon: BellRing },
+  { href: "/signals", label: "Signal", icon: BellRing },
   { href: "/analyst", label: "Analyst", icon: MessageCircle },
 ] as const;
 
@@ -30,9 +30,9 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
           <Icon size={21} strokeWidth={on ? 2.2 : 1.8}/>{label}
         </Link>;
       })}
-      <button type="button" onClick={onMore} aria-label="Menu lainnya"
+      <button type="button" onClick={onMore} aria-label="More menu"
         className={"flex flex-col items-center justify-center gap-1 text-[11px] font-medium " + (inTabs ? "text-[var(--ha-faint)]" : "text-[var(--ha-cyan)]")}>
-        <Menu size={21} strokeWidth={1.8}/>Lainnya
+        <Menu size={21} strokeWidth={1.8}/>More
       </button>
     </div>
   </nav>;
@@ -43,13 +43,39 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
  * and a bottom tab bar. Page headers sit below the top bar with `top-14 lg:top-0`.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
+  const route = usePathname();
+  const pageTitles: Record<string, string> = {
+    "/radar": "Radar",
+    "/terminal": "Terminal",
+    "/signals": "Signal",
+    "/analyst": "Analyst",
+    "/outlook": "Outlook",
+    "/course": "Course",
+    "/journal": "Journal",
+    "/portfolio": "Portfolio",
+    "/risk": "Risk Calculator",
+    "/account": "Account",
+    "/billing": "Billing",
+    "/settings": "Settings",
+    "/track-record": "Track Record",
+  };
+  const pageTitle = Object.entries(pageTitles).find(
+    ([href]) => route === href || route.startsWith(href + "/")
+  )?.[1] ?? "Hidden Alpha";
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <TerminalSidebar/>
     <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:static lg:justify-end lg:px-5">
-        <Link href="/radar" aria-label="Hidden Alpha" className="mr-auto shrink-0 lg:hidden"><Logo size={28}/></Link>
+        <div className="mr-auto flex min-w-0 items-center gap-1.5 lg:hidden">
+          <Link href="/radar" aria-label="Hidden Alpha home" className="shrink-0">
+            <LogoMark compact framed={false} className="h-9 w-9"/>
+          </Link>
+          <span className="truncate text-[18px] font-semibold tracking-tight">
+            {pageTitle}
+          </span>
+        </div>
         <GlobalSearch/>
         <div className="shrink-0 lg:hidden"><SignalBell/></div>
       </div>

@@ -11,19 +11,19 @@ import {useAccount} from "@/components/account/account-context";
 import {tierLabel} from "@/lib/billing/plans";
 
 const workspaceLinks=[
-  {name:"Radar Pasar",href:"/radar",icon:Radar},
+  {name:"Radar",href:"/radar",icon:Radar},
   {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
-  {name:"Sinyal",href:"/signals",icon:BellRing},
+  {name:"Signal",href:"/signals",icon:BellRing},
   {name:"Outlook",href:"/outlook",icon:Telescope},
 ] as const;
 const learnLinks=[
-  {name:"Private Analyst",href:"/analyst",icon:MessageCircle},
+  {name:"Analyst",href:"/analyst",icon:MessageCircle},
   {name:"Course",href:"/course",icon:GraduationCap},
 ] as const;
 const toolLinks=[
-  {name:"Jurnal Trading",href:"/journal",icon:BookOpen},
-  {name:"Portofolio",href:"/portfolio",icon:Wallet},
-  {name:"Kalkulator Risiko",href:"/risk",icon:ShieldCheck},
+  {name:"Trading Journal",href:"/journal",icon:BookOpen},
+  {name:"Portfolio",href:"/portfolio",icon:Wallet},
+  {name:"Risk Calculator",href:"/risk",icon:ShieldCheck},
 ] as const;
 function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
   const route=usePathname();
@@ -39,15 +39,15 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
   }
   return <nav aria-label="Navigasi Hidden Alpha" className="space-y-6">
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Pasar</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Markets</div>
       <div className="space-y-0.5">{workspaceLinks.map(item=>makeLink(item))}</div>
     </div>
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Analyst & belajar</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Research & Learning</div>
       <div className="space-y-0.5">{learnLinks.map(item=>makeLink(item))}</div>
     </div>
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Alat</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Tools</div>
       <div className="space-y-0.5">{toolLinks.map(item=>makeLink(item))}</div>
     </div>
   </nav>;

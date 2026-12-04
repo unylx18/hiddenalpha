@@ -13,15 +13,105 @@ import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
-import { ProgressMeter, useLivePrices } from "./signal-progress";
+import { ProgressMeter, useLivePriceSnapshot } from "./signal-progress";
 
 type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 type Cat = "all" | (typeof LIVE_ENGINES)[number];
 /** Dollar result of one signal inside the journey account. */
 type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
+
+type AccountJourney = ReturnType<typeof journey>;
+
+const money2 = (v: number) =>
+  v.toLocaleString("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+
+const signedMoney = (v: number) =>
+  (v > 0 ? "+" : "") + money2(v);
+
+const pnlTone = (v: number) =>
+  v > 0 ? "text-[var(--ha-bull)]"
+  : v < 0 ? "text-[var(--ha-bear)]"
+  : "text-[var(--ha-muted)]";
+
+// Match the existing journey's entry-time risk basis.
+function entryBalance(
+  signal: FeedSignal,
+  account: AccountJourney
+): number | null {
+  const entered = Date.parse(
+    signal.filledAt ?? signal.signalAt ?? ""
+  );
+
+  if (!Number.isFinite(entered)) return null;
+
+  let balance = account.start;
+
+  for (const point of account.curve) {
+    if (Date.parse(point.at) <= entered) {
+      balance = point.equity;
+    }
+  }
+
+  return Math.max(0, balance);
+}
+
+// Separate locked partial profit from floating profit.
+// Both remain outside the closed-only journey balance.
+function openPnl(
+  signal: FeedSignal,
+  price: number | null | undefined,
+  balance: number | null
+) {
+  if (
+    signal.status !== "OPEN" ||
+    price == null ||
+    !Number.isFinite(price) ||
+    balance == null ||
+    !Number.isFinite(balance)
+  ) return null;
+
+  const r = markR(signal, price);
+
+  if (r == null || !Number.isFinite(r)) return null;
+
+  const risk = balance * JOURNEY.riskPct / 100;
+  const total = r * risk;
+
+  let partial = 0;
+
+  if (signal.partialPrice != null) {
+    const partialR = markR(
+      { ...signal, partialPrice: null },
+      signal.partialPrice
+    );
+
+    const fraction = signal.partialFraction == null
+      ? 0.5
+      : Math.min(1, Math.max(0, signal.partialFraction));
+
+    if (partialR == null) return null;
+
+    partial = partialR * fraction * risk;
+  }
+
+  if (![total, partial].every(Number.isFinite)) return null;
+
+  return {
+    r,
+    total,
+    partial,
+    floating: total - partial,
+  };
+}
+
 type SideF = "all" | "LONG" | "SHORT";
-const FILTER_LABEL: Record<Filter, string> = { all: "Semua", pending: "Menunggu entry", active: "Berjalan", closed: "Hasil", cancelled: "Batal" };
+const FILTER_LABEL: Record<Filter, string> = { all: "All", pending: "Pending", active: "Active", closed: "Closed", cancelled: "Cancelled" };
 /** Same rule as the public track record: WIN, LOSS or TIMEOUT, even if R was not stored. */
 const isClosed = (s: FeedSignal) => isClosedStatus(s.status);
 const base = (sym: string) => sym.replace(/USDT$/, "");
@@ -54,36 +144,83 @@ const fmtTime = (iso: string | null) => iso
  * Journey: one simulated account that follows every signal automatically, risking 1% of its
  * equity per trade so results compound. Nobody has to enter a capital amount.
  */
-function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSignal[]; usd: Usd; now: number; cat: Cat }) {
+function Hero({
+  items, all, usd, now, cat, prices, ready, stale, hasFeed,
+}: {
+  items: FeedSignal[];
+  all: FeedSignal[];
+  usd: Usd;
+  now: number;
+  cat: Cat;
+  prices: Map<string, number>;
+  ready: boolean;
+  stale: boolean;
+  hasFeed: boolean;
+}) {
   const j = journey(all);
   const closed = items.filter(isClosed);
   const st = feedStats(items);
   const part = closed.reduce((sum, s) => sum + usd(s), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => usd(s) > (b ? usd(b) : 0) ? s : b, null);
-  const up = j.pnl > 0;
+  const active = all.filter(s => s.status === "OPEN");
+
+  const values = active.map(signal =>
+    openPnl(
+      signal,
+      prices.get(signal.symbol),
+      entryBalance(signal, j)
+    )
+  );
+
+  const complete =
+    ready &&
+    all.length < 200 &&
+    values.every(v => v !== null);
+
+  const floating = complete
+    ? values.reduce((sum, v) => sum + (v?.total ?? 0), 0)
+    : 0;
+
+  const equity = j.equity + floating;
+  const pnl = equity - j.start;
+
+  const pct = pnl / j.start * 100;
+
+  const up = pnl > 0;
+
+  const note = !hasFeed
+    ? "Loading"
+    : all.length >= 200
+      ? "Feed limit reached"
+      : !complete
+        ? "Live prices unavailable"
+        : stale && active.length > 0
+          ? "Prices delayed"
+          : "";
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={`Simulasi modal awal ${money(JOURNEY.start)}, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya exchange`}>Execution Account <span className="tracking-normal normal-case">· Simulated</span></div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={`Simulasi modal awal ${money(JOURNEY.start)}, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya exchange`}>Execution Account</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
-          <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : "text-[var(--ha-ink)]")}>{money(j.equity)}</span>
-          <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{j.curve.length ? `${formatUsd(j.pnl)} (${j.pct >= 0 ? "+" : ""}${j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)` : "mulai 3 Des 2026"}</span>
+          <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(equity) : "—"}</span>
+          <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : "Loading"}</span>
         </div>
         {cat !== "all" && closed.length > 0 && <div className="mt-1 text-[12px] text-[var(--ha-muted)]">Kontribusi {ENGINES[cat].name}: <b className={part > 0 ? "text-[var(--ha-bull)]" : ""}>{formatUsd(part)}</b></div>}
       </div>
       <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:gap-5">
         {[
           { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
-          { k: "Terbesar", v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
-          { k: "Berjalan", v: String(items.filter(s => s.status === "OPEN").length), icon: CircleDot },
-          { k: "Hari ini", v: String(todayWib(items, now)), icon: CalendarDays },
+          { k: "Best trade", v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
+          { k: "Active", v: String(items.filter(s => s.status === "OPEN").length), icon: CircleDot },
+          { k: "Today", v: String(todayWib(items, now)), icon: CalendarDays },
         ].map(({ k, v, icon: Icon, good }) => <div key={k} className="min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{k}</div>
           <div className={"mt-0.5 truncate text-[18px] font-bold tabular-nums " + (good ? "text-[var(--ha-bull)]" : "")}>{v}</div>
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">Pemantauan market otomatis</b> · {st.closed} sinyal selesai</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">Automatic market monitoring</b> · {st.closed} closed signals</div>
+    {note && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{note}</div>}
   </section>;
 }
 
@@ -93,7 +230,7 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
     .sort((a, b) => Date.parse(b.closedAt ?? "") - Date.parse(a.closedAt ?? "")).slice(0, 8);
   if (!wins.length) return null;
   return <section>
-    <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><Flame size={15} className="text-[var(--ha-bull)]"/>Profit terbaru</div>
+    <div className="mb-2 flex items-center gap-2 text-[13px] font-semibold"><Flame size={15} className="text-[var(--ha-bull)]"/>Recent Profits</div>
     <div className="flex snap-x gap-3 overflow-x-auto pb-1">
       {wins.map(s => <div key={s.id} className="min-w-[190px] snap-start rounded-xl border border-[rgba(31,196,127,.35)] bg-[linear-gradient(160deg,rgba(31,196,127,.16),rgba(31,196,127,.03))] px-4 py-3 shadow-[0_0_30px_-12px_rgba(31,196,127,.6)]">
         <div className="flex items-center gap-2">
@@ -155,12 +292,12 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
   if (s.status === "PENDING") {
     const left = minutesLeft(s.validUntil, now);
     return <span className="inline-flex flex-col text-[var(--ha-warn)]">
-      <span className="inline-flex items-center gap-1.5"><CircleDot size={12}/>Menunggu entry</span>
+      <span className="inline-flex items-center gap-1.5"><CircleDot size={12}/>Pending</span>
       <span className="text-[11px] tabular-nums opacity-90">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}{left !== null ? ` · ${left} mnt` : ""}</span>
     </span>;
   }
   if (s.status === "OPEN") return <span className="inline-flex flex-col text-[var(--ha-cyan)]">
-    <span className="inline-flex items-center gap-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>Berjalan</span>
+    <span className="inline-flex items-center gap-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>Active</span>
     {s.exitLevel !== null && s.engine === "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">Exit jika close harian {s.side === "LONG" ? "<" : ">"} {formatPrice(s.exitLevel)}</span>}
     {s.engine !== "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">{stopPhaseLabel(s.stopPhase)} {formatPrice(liveStop(s))}</span>}
   </span>;
@@ -181,11 +318,12 @@ function StopCell({ s }: { s: FeedSignal }) {
   </span>;
 }
 
-function Pnl({ s, usd, price, equity }: { s: FeedSignal; usd: Usd; price?: number | null; equity: number }) {
+function Pnl({ s, usd, price, equity }: { s: FeedSignal; usd: Usd; price?: number | null; equity: number | null }) {
   if (s.status === "OPEN" && price != null) {
-    const r = markR(s, price);
-    if (r != null) {
-      const v = r * equity * (JOURNEY.riskPct / 100);
+    const value = openPnl(s, price, equity);
+    if (value != null) {
+      const r = value.r;
+      const v = value.total;
       const tone = r > 0 ? "text-[var(--ha-bull)]" : r < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-muted)]";
       return <span className="inline-flex flex-col items-end md:items-start">
         <span className={"text-[13px] font-semibold tabular-nums " + tone}>{formatUsd(v)}</span>
@@ -248,17 +386,17 @@ function MobileStatus({ s, now }: { s: FeedSignal; now: number }) {
   if (s.status === "PENDING") {
     const left = now > 0 ? minutesLeft(s.validUntil, now) : null;
     return <span className="inline-flex flex-col items-end gap-0.5 text-[var(--ha-warn)]">
-      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(245,185,66,.28)] px-1.5 py-0.5 text-[10px] font-semibold leading-4"><CircleDot size={10} className="shrink-0"/>Menunggu entry</span>
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(245,185,66,.28)] px-1.5 py-0.5 text-[10px] font-semibold leading-4"><CircleDot size={10} className="shrink-0"/>Pending</span>
       {left !== null && <span className="whitespace-nowrap text-[10px] tabular-nums leading-4 text-[var(--ha-faint)]">{left > 0 ? `${left} mnt tersisa` : "Batas waktu lewat"}</span>}
     </span>;
   }
-  if (s.status === "EXPIRED") return <span className="inline-flex items-center whitespace-nowrap rounded-md border border-[var(--ha-line)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--ha-faint)]">Batal</span>;
-  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold text-[var(--ha-cyan)]"><CircleDot size={10} className="shrink-0"/>Berjalan</span>;
+  if (s.status === "EXPIRED") return <span className="inline-flex items-center whitespace-nowrap rounded-md border border-[var(--ha-line)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--ha-faint)]">Cancelled</span>;
+  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold text-[var(--ha-cyan)]"><CircleDot size={10} className="shrink-0"/>Active</span>;
   return null;
 }
 
 /** Phone layout: one card per signal, result first. */
-function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number; onOpen: () => void }) {
+function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number | null; onOpen: () => void }) {
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
   return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
     <div className="flex items-start gap-2.5">
@@ -323,7 +461,8 @@ export default function SignalFeedTable() {
     return () => window.clearTimeout(t);
   }, []);
   const live = useMemo(() => [...new Set(feed.items.filter(s => s.status === "PENDING" || s.status === "OPEN").map(s => s.symbol))], [feed.items]);
-  const prices = useLivePrices(live);
+  const snapshot = useLivePriceSnapshot(live);
+  const prices = snapshot.prices;
   const [now, setNow] = useState(0);
   useEffect(() => { const tick = () => setNow(Date.now()); const t0 = window.setTimeout(tick, 0); const t = window.setInterval(tick, 30_000); return () => { window.clearTimeout(t0); window.clearInterval(t); }; }, []);
   const j = useMemo(() => journey(feed.items), [feed.items]);
@@ -340,11 +479,11 @@ export default function SignalFeedTable() {
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
-        <h1 className="text-[18px] font-semibold tracking-tight">Sinyal</h1>
-        <p className="text-[11px] text-[var(--ha-faint)]">Intraday, swing & trend · dipantau otomatis 24 jam sampai posisi tutup</p>
+        <h1 className="sr-only lg:not-sr-only text-[18px] font-semibold tracking-tight">Signal</h1>
+        <p className="text-[11px] text-[var(--ha-faint)]">Intraday, swing & trend · Monitored 24/7</p>
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <button type="button" onClick={feed.reload} title="Muat ulang" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
+        <button type="button" onClick={feed.reload} title="Refresh" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
         <span className="hidden lg:block"><SignalBell/></span>
       </div>
     </header>
@@ -352,13 +491,24 @@ export default function SignalFeedTable() {
     <nav aria-label="Kategori sinyal" className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
       {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-current={cat === c ? "page" : undefined}
         className={"shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition " + (cat === c ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
-        {c === "all" ? "Semua" : ENGINES[c].name}
+        {c === "all" ? "All" : ENGINES[c].name}
         {c !== "all" && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{feed.items.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length || ""}</span>}
       </button>)}
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
-      <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
+      <Hero
+        items={items}
+        all={feed.items}
+        usd={usd}
+        now={now}
+        cat={cat}
+        prices={prices}
+        stale={snapshot.stale}
+        hasFeed={feed.updatedAt !== null}
+        ready={!loading && !error && feed.updatedAt !== null &&
+          now - feed.updatedAt < 90_000}
+      />
       <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
@@ -375,7 +525,7 @@ export default function SignalFeedTable() {
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Entry baru muncul setelah candle 15 menit, 4 jam, atau harian ditutup. Stop posisi yang sudah jalan dipantau tiap menit.</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {visibleRows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {visibleRows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={entryBalance(s, j)} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
@@ -401,7 +551,7 @@ export default function SignalFeedTable() {
                   <td className="px-4 py-3.5"><StopCell s={s}/></td>
                   <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s} risk={JOURNEY.riskPct}/></td>
                   <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={prices.get(s.symbol)!}/></div>}</td>
-                  <td className="px-4 py-3.5"><Pnl s={s} usd={usd} price={prices.get(s.symbol) ?? null} equity={j.equity}/></td>
+                  <td className="px-4 py-3.5"><Pnl s={s} usd={usd} price={prices.get(s.symbol) ?? null} equity={entryBalance(s, j)}/></td>
                   <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
                 </tr>;
               })}
