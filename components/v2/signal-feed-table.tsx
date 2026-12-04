@@ -8,20 +8,20 @@ import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
-import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
+import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
 
-type Filter = "all" | "active" | "closed";
+type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 type Cat = "all" | (typeof LIVE_ENGINES)[number];
 /** Dollar result of one signal inside the journey account. */
 type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
 type SideF = "all" | "LONG" | "SHORT";
-const FILTER_LABEL: Record<Filter, string> = { all: "Semua", active: "Berjalan", closed: "Hasil" };
+const FILTER_LABEL: Record<Filter, string> = { all: "Semua", pending: "Menunggu entry", active: "Berjalan", closed: "Hasil", cancelled: "Batal" };
 /** Same rule as the public track record: WIN, LOSS or TIMEOUT, even if R was not stored. */
 const isClosed = (s: FeedSignal) => isClosedStatus(s.status);
 const base = (sym: string) => sym.replace(/USDT$/, "");
@@ -64,7 +64,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Journey {money(JOURNEY.start)} · ikut semua sinyal</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={`Simulasi modal awal ${money(JOURNEY.start)}, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya exchange`}>Execution Account <span className="tracking-normal normal-case">· Simulated</span></div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : "text-[var(--ha-ink)]")}>{money(j.equity)}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{j.curve.length ? `${formatUsd(j.pnl)} (${j.pct >= 0 ? "+" : ""}${j.pct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)` : "mulai 3 Des 2026"}</span>
@@ -75,7 +75,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
         {[
           { k: "Win rate", v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
           { k: "Terbesar", v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
-          { k: "Berjalan", v: String(st.active), icon: CircleDot },
+          { k: "Berjalan", v: String(items.filter(s => s.status === "OPEN").length), icon: CircleDot },
           { k: "Hari ini", v: String(todayWib(items, now)), icon: CalendarDays },
         ].map(({ k, v, icon: Icon, good }) => <div key={k} className="min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{k}</div>
@@ -83,7 +83,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{now ? nextCandleLabel(cat, now) : "Live"}</b> · {st.closed} sinyal selesai</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">Pemantauan market otomatis</b> · {st.closed} sinyal selesai</div>
   </section>;
 }
 
@@ -112,8 +112,8 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
 function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
   const closed = items.filter(s => isClosed(s) && s.closedAt).sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!));
   if (!closed.length) return null;
-  let run = 0;
-  const curve = closed.map(s => (run += usd(s)));
+  const curve = closed.reduce<number[]>((acc, s) => { acc.push((acc[acc.length - 1] ?? 0) + usd(s)); return acc; }, []);
+  const run = curve[curve.length - 1] ?? 0;
   const lo = Math.min(0, ...curve), hi = Math.max(0, ...curve), span = hi - lo || 1;
   const W = 600, Ht = 120;
   const x = (i: number) => (closed.length === 1 ? W : (i / (closed.length - 1)) * W);
@@ -243,21 +243,37 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
   </div>;
 }
 
+/** Keep mobile status independent of long desktop validity instructions. */
+function MobileStatus({ s, now }: { s: FeedSignal; now: number }) {
+  if (s.status === "PENDING") {
+    const left = now > 0 ? minutesLeft(s.validUntil, now) : null;
+    return <span className="inline-flex flex-col items-end gap-0.5 text-[var(--ha-warn)]">
+      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-md border border-[rgba(245,185,66,.28)] px-1.5 py-0.5 text-[10px] font-semibold leading-4"><CircleDot size={10} className="shrink-0"/>Menunggu entry</span>
+      {left !== null && <span className="whitespace-nowrap text-[10px] tabular-nums leading-4 text-[var(--ha-faint)]">{left > 0 ? `${left} mnt tersisa` : "Batas waktu lewat"}</span>}
+    </span>;
+  }
+  if (s.status === "EXPIRED") return <span className="inline-flex items-center whitespace-nowrap rounded-md border border-[var(--ha-line)] px-1.5 py-0.5 text-[10px] font-semibold leading-4 text-[var(--ha-faint)]">Batal</span>;
+  if (s.status === "OPEN") return <span className="inline-flex items-center gap-1 whitespace-nowrap text-[10px] font-semibold text-[var(--ha-cyan)]"><CircleDot size={10} className="shrink-0"/>Berjalan</span>;
+  return null;
+}
+
 /** Phone layout: one card per signal, result first. */
 function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number; onOpen: () => void }) {
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
   return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
-    <div className="flex items-center gap-2.5">
-      <CoinIcon symbol={s.symbol} size={32}/>
+    <div className="flex items-start gap-2.5">
+      <div className="mt-0.5 shrink-0"><CoinIcon symbol={s.symbol} size={32}/></div>
       <div className="min-w-0 flex-1">
         <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2">
           <b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
         </Link>
-        <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><EngineTag engine={s.engine}/>{fmtTime(s.signalAt)}</div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine}/></span><span className="whitespace-nowrap tabular-nums">{fmtTime(s.signalAt)}</span></div>
+        {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">Batal {fmtTime(s.closedAt)} WIB</div>}
       </div>
-      <div className="text-right"><Pnl s={s} usd={usd} price={price} equity={equity}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
+      <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
     </div>
+    {s.status === "EXPIRED" && <p className="mt-2 text-[10px] leading-4 text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</p>}
     <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Entry</dt><dd className="font-semibold tabular-nums">{formatPrice(s.entry)}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Target</dt>
@@ -266,7 +282,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
     </dl>
     {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
-      <span>{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
+      <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
       {follow}
     </div>
   </li>;
@@ -293,15 +309,18 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
 export default function SignalFeedTable() {
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
-  const [showMissed, setShowMissed] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
   const router = useRouter();
   // Radar heatmap links here with ?symbol=XYZUSDT to show that coin's signals.
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("symbol");
-    if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
+    const t = window.setTimeout(() => {
+      const q = new URLSearchParams(window.location.search).get("symbol");
+      if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
   const live = useMemo(() => [...new Set(feed.items.filter(s => s.status === "PENDING" || s.status === "OPEN").map(s => s.symbol))], [feed.items]);
   const prices = useLivePrices(live);
@@ -310,10 +329,12 @@ export default function SignalFeedTable() {
   const j = useMemo(() => journey(feed.items), [feed.items]);
   const usd: Usd = s => j.byId.get(s.id) ?? 0;
   const items = useMemo(() => cat === "all" ? feed.items : feed.items.filter(s => s.engine === cat), [cat, feed.items]);
-  const missed = items.filter(s => s.status === "EXPIRED").length;
   const rows = items.filter(s => (side === "all" || s.side === side) && (!sym || s.symbol === sym)).filter(s => filter === "all" ? true
-    : filter === "active" ? s.status === "PENDING" || s.status === "OPEN"
-    : isClosed(s)).filter(s => showMissed || s.status !== "EXPIRED");
+    : filter === "pending" ? s.status === "PENDING"
+    : filter === "active" ? s.status === "OPEN"
+    : filter === "cancelled" ? s.status === "EXPIRED"
+    : isClosed(s));
+  const visibleRows = expanded ? rows : rows.slice(0, 20);
   const { loading, error } = feed;
 
   return <main className="min-w-0">
@@ -329,7 +350,7 @@ export default function SignalFeedTable() {
     </header>
 
     <nav aria-label="Kategori sinyal" className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
-      {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => setCat(c)} aria-current={cat === c ? "page" : undefined}
+      {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-current={cat === c ? "page" : undefined}
         className={"shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition " + (cat === c ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
         {c === "all" ? "Semua" : ENGINES[c].name}
         {c !== "all" && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{feed.items.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length || ""}</span>}
@@ -342,11 +363,10 @@ export default function SignalFeedTable() {
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
-          <div className="ha-seg">{(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
-          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
-          {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
-          {missed > 0 && <button type="button" onClick={() => setShowMissed(v => !v)} className="text-[12px] font-semibold text-[var(--ha-faint)] hover:text-[var(--ha-ink)]">{showMissed ? "Sembunyikan" : "Tampilkan"} {missed} batal</button>}
-          <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
+          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setExpanded(false); }}>{FILTER_LABEL[f]}</button>)}</div>
+          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => { setSide(f); setExpanded(false); }}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
+          {sym && <button type="button" onClick={() => { setSym(null); setExpanded(false); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
+          <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{visibleRows.length}/{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
         {error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
@@ -355,7 +375,7 @@ export default function SignalFeedTable() {
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Entry baru muncul setelah candle 15 menit, 4 jam, atau harian ditutup. Stop posisi yang sudah jalan dipantau tiap menit.</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {visibleRows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
@@ -365,7 +385,7 @@ export default function SignalFeedTable() {
               </tr>
             </thead>
             <tbody>
-              {rows.map(s => {
+              {visibleRows.map(s => {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
                 return <tr key={s.id} onClick={() => router.push(`/signals/${s.id}`)} className={"cursor-pointer border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
@@ -388,10 +408,14 @@ export default function SignalFeedTable() {
             </tbody>
           </table>
         </div>}
+        {rows.length > 20 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="flex w-full items-center justify-center gap-2 border-t border-[var(--ha-line)] px-4 py-3 text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-panel-2)]">
+          {expanded ? "Tampilkan lebih sedikit" : `Tampilkan ${rows.length - 20} sinyal lainnya`}
+          <span aria-hidden="true" className={"transition-transform " + (expanded ? "rotate-180" : "")}>⌄</span>
+        </button>}
       </section>
-      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={setCat}/>}
+      {cat === "all" && <Categories items={feed.items} usd={usd} onPick={c => { setCat(c); setExpanded(false); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        Kategori diuji terpisah: Trend Harian punya uji historis terpanjang, Swing 4 Jam dan Intraday baru dipublikasikan, hasil masing-masing tercatat apa adanya. Angka dolar adalah simulasi journey: modal awal {money(JOURNEY.start)} yang otomatis mengikuti semua sinyal dengan risiko {JOURNEY.riskPct}% dari saldo per sinyal (profit ikut diputar), sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya. Bukan saran keuangan.
+        Not financial advice.
       </p>
     </div>
   </main>;

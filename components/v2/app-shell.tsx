@@ -7,6 +7,7 @@ import { BellRing, LayoutDashboard, Menu, MessageCircle, Radar } from "lucide-re
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { Logo } from "./logo-mark";
 import SignalBell from "./signal-bell";
+import GlobalSearch from "./global-search";
 
 const TABS = [
   { href: "/radar", label: "Radar", icon: Radar },
@@ -47,9 +48,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <TerminalSidebar/>
     <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
-      <div className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:hidden">
-        <Link href="/radar" aria-label="Hidden Alpha"><Logo size={28}/></Link>
-        <div className="ml-auto"><SignalBell/></div>
+      <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:static lg:justify-end lg:px-5">
+        <Link href="/radar" aria-label="Hidden Alpha" className="mr-auto shrink-0 lg:hidden"><Logo size={28}/></Link>
+        <GlobalSearch/>
+        <div className="shrink-0 lg:hidden"><SignalBell/></div>
       </div>
       {children}
     </div>
