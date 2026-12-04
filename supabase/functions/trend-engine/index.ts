@@ -10,6 +10,10 @@
 //   - one open trade per symbol, at most 5 per side, symbols in the fixed research order.
 // Every write carries the header x-engine: trend-d1 (the table guard only lets this engine
 // touch trend rows).
+// The protective stop moves to breakeven (entry ± 0.15%) once price trades +1R.
+// The daily channel exit is unchanged. Deploy with the CLI so the exit-policy import bundles.
+import { EXIT_PROFILES, blendedR, statusForClose, stepExit } from "../../../lib/trading/v2/exit-policy.ts";
+import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
@@ -26,7 +30,8 @@ const UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUS
 
 type Side = "LONG" | "SHORT";
 type K = { t: number; o: number; h: number; l: number; c: number };
-type Row = { id: string; symbol: string; side: Side; entry: string; stop: string; filled_at: string; last_checked_at: string | null };
+type Row = { id: string; symbol: string; side: Side; entry: string; stop: string; filled_at: string; last_checked_at: string | null;
+  current_stop: string | null; stop_phase: ExitState["phase"] | null; reached_1r: boolean | null };
 
 // ---------- IO ----------
 async function rest(path: string, init: RequestInit = {}) {
@@ -73,25 +78,39 @@ function channel(d: K[], i: number, look: number) {
 // ---------- manage open trades ----------
 async function settle(row: Row, now: number) {
   const long = row.side === "LONG", dir = long ? 1 : -1;
-  const entry = +row.entry, stop = +row.stop, risk = Math.abs(entry - stop);
+  const entry = +row.entry, initialStop = +row.stop;
   const from = Date.parse(row.last_checked_at ?? row.filled_at);
+  const profile = EXIT_PROFILES["trend-d1"];
+  let state: ExitState = {
+    side: row.side, entry, initialStop, stop: row.current_stop ? +row.current_stop : initialStop,
+    phase: row.stop_phase ?? "initial", extreme: entry, partialPrice: null,
+    reached1R: row.reached_1r === true, filledAt: Date.parse(row.filled_at),
+  };
   const [bars, daily] = await Promise.all([
     klines(row.symbol, "60", 1000, now, from),
     klines(row.symbol, "D", 40, now),
   ]);
-  const close = async (at: number, price: number, reason: "stop" | "channel") => {
-    const r = (dir * (price - entry)) / risk;
+  const close = async (at: number, price: number, reason: "stop" | "breakeven" | "channel") => {
+    const r = reason === "channel"
+      ? (dir * (price - entry)) / Math.abs(entry - initialStop)
+      : blendedR(state, price, profile.partialFraction);
     await rest(`ha_signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({
-      status: r > 0 ? "WIN" : "LOSS", exit_reason: reason, exit_price: price, closed_at: new Date(at).toISOString(),
+      status: reason === "channel" ? (r > 0 ? "WIN" : "LOSS") : statusForClose(reason, r),
+      exit_reason: reason, exit_price: price, closed_at: new Date(at).toISOString(),
       result_r: Number(r.toFixed(4)), result_pct: Number(((dir * (price - entry)) / entry * 100).toFixed(4)),
+      current_stop: state.stop, stop_phase: state.phase, reached_1r: state.reached1R,
       last_checked_at: new Date(at).toISOString(),
     }) });
     return { closed: true, reason, r };
   };
   let checked = from;
+  let stopMoved = false;
   for (const b of bars) {
     if (b.t < from) continue;
-    if (long ? b.l <= stop : b.h >= stop) return close(b.t + H, long ? Math.min(b.o, stop) : Math.max(b.o, stop), "stop");
+    const step = stepExit(state, { open: b.o, high: b.h, low: b.l, close: b.c, time: b.t, durationMs: H }, 0, profile, null);
+    state = step.state;
+    if (step.stopMoved) stopMoved = true;
+    if (step.close) return close(b.t + H, step.close.price, step.close.reason === "breakeven" ? "breakeven" : "stop");
     const end = b.t + H;
     if (end % DAY === 0) {
       const i = daily.findIndex(d => d.t + DAY === end);
@@ -109,7 +128,11 @@ async function settle(row: Row, now: number) {
     const { hh, ll } = channel(daily, last + 1, 10);
     exitLevel = long ? ll : hh;
   }
-  await rest(`ha_signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({ last_checked_at: new Date(checked).toISOString(), exit_level: exitLevel }) });
+  await rest(`ha_signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({
+    last_checked_at: new Date(checked).toISOString(), exit_level: exitLevel,
+    current_stop: state.stop, stop_phase: state.phase, reached_1r: state.reached1R,
+    ...(stopMoved ? { stop_updated_at: new Date(checked).toISOString() } : {}),
+  }) });
   return { closed: false };
 }
 
@@ -138,12 +161,13 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
       const stopPct = (dist / entry) * 100;
       inserts.push({
         engine: ENGINE, source: "live", symbol, timeframe: "1d", side, entry, stop, take_profit: null,
-        exit_level: side === "LONG" ? l10 : h10, leverage: Math.min(5, Math.max(1, Math.ceil(1 / stopPct))),
+        exit_level: side === "LONG" ? l10 : h10, current_stop: stop, stop_phase: "initial",
+        leverage: Math.min(5, Math.max(1, Math.ceil(1 / stopPct))),
         confidence: 50, status: "OPEN", signal_at: new Date(dayClose).toISOString(), filled_at: new Date(dayClose).toISOString(),
         last_checked_at: new Date(dayClose).toISOString(), bar_time: new Date(d[i].t).toISOString(),
         reasons: [
           side === "LONG" ? "Close harian menembus high 20 hari" : "Close harian menembus low 20 hari",
-          `Stop awal 2× ATR harian (${stopPct.toFixed(1)}% dari entry)`,
+          `Stop awal 2× ATR harian (${stopPct.toFixed(1)}% dari entry), pindah ke breakeven setelah +1R`,
           side === "LONG" ? "Exit saat close harian di bawah low 10 hari" : "Exit saat close harian di atas high 10 hari",
         ],
       });
@@ -157,7 +181,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
 }
 
 async function run(now: number) {
-  const rows = await (await rest(`ha_signals?select=id,symbol,side,entry,stop,filled_at,last_checked_at&engine=eq.${ENGINE}&status=eq.OPEN&limit=100`, { headers: { Prefer: "" } })).json() as Row[];
+  const rows = await (await rest(`ha_signals?select=id,symbol,side,entry,stop,filled_at,last_checked_at,current_stop,stop_phase,reached_1r&engine=eq.${ENGINE}&status=eq.OPEN&limit=100`, { headers: { Prefer: "" } })).json() as Row[];
   let closed = 0;
   const stillOpen: { symbol: string; side: Side }[] = [];
   for (const row of rows) {

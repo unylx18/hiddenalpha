@@ -1,17 +1,18 @@
 // Supabase Edge Function `signal-engines` (verify_jwt = false; pg_cron with x-cron-secret).
 // Publishes the two frequent signal categories to customers (rows in public.ha_signals):
 //
-//   body {mode: "slow"}  hourly at :03   -> "swing-4h"     (Swing 4J, research rule T4)
-//   body {mode: "fast"}  every 5 minutes -> "intraday-15m" (Intraday 15m, research rule G2)
+//   body {mode: "slow"}  hourly at :03   -> "swing-4h"
+//   body {mode: "fast"}  every 5 minutes -> "intraday-15m"
 //
-// Rules are the same frozen copies the shadow test uses (supabase/functions/shadow-scan):
-//  swing-4h: at a 4h close, close beyond the prior 55-bar high/low -> entry at the next 1h open,
-//    stop 3 x ATR14(4h), trailing: at every 4h close the stop moves to extreme - 3 x ATR, never back.
-//    29 symbols, one open trade per symbol, max 5 per side. No fixed target.
-//  intraday-15m: VWAP pullback inside the 1h EMA50 trend; limit entry at VWAP valid 3 bars,
-//    stop max(0.7%, 1.5 ATR), target 2R, timeout 36 bars. 12 symbols, one open trade per symbol.
-// Results are stored before fees (result_r, result_pct) like every other engine; the UI says so.
+// Entries are unchanged (4h breakout, 15m VWAP pullback). Exits are lib/trading/v2/exit-policy.ts:
+// breakeven at +1R, 50% off at +1.5R, the rest trailed at 2× ATR, and a time stop when +1R
+// never prints. Deploy with the Supabase CLI from this repo so that import is bundled.
+// `stop` stays the initial stop. `current_stop` is the live one and only moves in profit.
 // Every write carries x-engine so the table guard lets only this engine touch its own rows.
+import {
+  EXIT_PROFILES, blendedPct, blendedR, statusForClose, stepExit,
+} from "../../../lib/trading/v2/exit-policy.ts";
+import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
@@ -88,47 +89,88 @@ function aggregate(rows: K[], from: number, to: number): K[] {
 const iso = (t: number) => new Date(t).toISOString();
 /** Leverage that a 1% account risk needs at this stop distance, capped at 5x like the rest of the app. */
 const leverageFor = (entry: number, stop: number) => Math.min(5, Math.max(1, Math.ceil(1 / ((Math.abs(entry - stop) / entry) * 100))));
-const result = (side: Side, entry: number, exit: number, risk: number) => {
-  const dir = side === "LONG" ? 1 : -1;
-  return { result_r: Number(((dir * (exit - entry)) / risk).toFixed(4)), result_pct: Number(((dir * (exit - entry)) / entry * 100).toFixed(4)) };
-};
 
 // ---------- Swing 4J ----------
 type SwingRow = { id: string; symbol: string; side: Side; entry: string; stop: string; signal_at: string; status: string;
-  filled_at: string | null; exit_level: string | null; extreme: string | null; last_checked_at: string | null; reasons: { stopDist?: number }[] | null };
+  filled_at: string | null; exit_level: string | null; extreme: string | null; last_checked_at: string | null;
+  current_stop: string | null; stop_phase: ExitState["phase"] | null; partial_price: string | null;
+  reached_1r: boolean | null };
+
+const num = (v: string | number | null | undefined) => v == null || v === "" ? null : +v;
+const round = (v: number, d = 8) => Number(v.toFixed(d));
+/** Market-style fill is a touch worse than the level. Limit targets stay on the level. */
+const slipped = (price: number, dir: number) => price * (1 - dir * SLIP);
+
+function atrAsOf(bars: K[], values: number[], time: number, barMs: number) {
+  let v = values.length ? values[values.length - 1] : 0;
+  for (let i = 0; i < bars.length; i++) { if (bars[i].t + barMs <= time) v = values[i]; else break; }
+  return v;
+}
+
+function exitPatch(engine: string, id: string, state: ExitState, close: { price: number; reason: string; at: number }, profile: { partialFraction: number }, dir: number, slip: boolean) {
+  const exit = round(slip && close.reason !== "target" ? slipped(close.price, dir) : close.price);
+  const r = blendedR(state, exit, profile.partialFraction);
+  const pct = blendedPct(state, exit, profile.partialFraction);
+  return patch(engine, id, {
+    status: statusForClose(close.reason as "stop", r), entry: round(state.entry), stop: round(state.initialStop),
+    filled_at: iso(state.filledAt), closed_at: iso(close.at), exit_price: exit, exit_reason: close.reason,
+    exit_level: round(state.stop), current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
+    partial_price: state.partialPrice == null ? null : round(state.partialPrice),
+    partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
+    reached_1r: state.reached1R, stop_updated_at: iso(close.at),
+    result_r: Number(r.toFixed(4)), result_pct: Number(pct.toFixed(4)),
+  });
+}
 
 async function swingSettle(row: SwingRow, now: number) {
-  const long = row.side === "LONG", dir = long ? 1 : -1;
+  const dir = row.side === "LONG" ? 1 : -1;
   const signalAt = Date.parse(row.signal_at);
-  const stopDist = Math.abs(+row.entry - +row.stop);
+  const publishedDist = Math.abs(+row.entry - +row.stop);
+  const profile = EXIT_PROFILES[SWING];
   let filledAt = row.filled_at ? Date.parse(row.filled_at) : null;
-  let entry = +row.entry, stop = row.exit_level ? +row.exit_level : +row.stop, initialStop = +row.stop;
-  let extreme = row.extreme ? +row.extreme : entry;
+  let entry = +row.entry;
+  let initialStop = +row.stop;
+  // Resume from the last candle this job already consumed, so a new rule cannot
+  // invent a fill in candles the previous stop already survived.
   let from = filledAt && row.last_checked_at ? Math.floor(Date.parse(row.last_checked_at) / H) * H : signalAt;
   const [h1, b4] = await Promise.all([klines(row.symbol, "60", 1000, now, from, from + 999 * H), klines(row.symbol, "240", 400, now)]);
-  const a4 = atr(b4), close4 = new Map(b4.map((k, i) => [k.t + H4, { h: k.h, l: k.l, atr: a4[i] }]));
+  const a4 = atr(b4);
+  let state: ExitState | null = null;
+  if (filledAt !== null) {
+    const stored = num(row.current_stop) ?? num(row.exit_level) ?? initialStop;
+    const extreme = num(row.extreme) ?? entry;
+    state = {
+      side: row.side, entry, initialStop, stop: stored, phase: row.stop_phase ?? "initial",
+      extreme, partialPrice: num(row.partial_price), reached1R: row.reached_1r === true, filledAt,
+    };
+  }
   for (const k of h1) {
     if (k.t < from) continue;
     if (filledAt === null) {
       if (k.t !== signalAt) return patch(SWING, row.id, { status: "EXPIRED", closed_at: iso(k.t) });
-      entry = k.o * (1 + dir * SLIP); filledAt = k.t; initialStop = entry - dir * stopDist; stop = initialStop; extreme = entry;
+      entry = k.o * (1 + dir * SLIP);
+      filledAt = k.t;
+      initialStop = entry - dir * publishedDist;
+      state = {
+        side: row.side, entry, initialStop, stop: initialStop, phase: "initial",
+        extreme: entry, partialPrice: null, reached1R: false, filledAt,
+      };
     }
-    if (long ? k.l <= stop : k.h >= stop) {
-      const exit = (long ? Math.min(k.o, stop) : Math.max(k.o, stop)) * (1 - dir * SLIP);
-      const res = result(row.side, entry, exit, stopDist);
-      return patch(SWING, row.id, { status: res.result_r > 0 ? "WIN" : "LOSS", entry, stop: initialStop, filled_at: iso(filledAt),
-        closed_at: iso(k.t + H), exit_price: exit, exit_reason: stop === initialStop ? "stop" : "trail", exit_level: stop, extreme, ...res });
-    }
-    const bar4 = close4.get(k.t + H);
-    if (bar4) {
-      extreme = long ? Math.max(extreme, bar4.h) : Math.min(extreme, bar4.l);
-      const trail = extreme - dir * 3 * bar4.atr;
-      stop = long ? Math.max(stop, trail) : Math.min(stop, trail);
-    }
+    if (!state) return;
+    const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: H }, atrAsOf(b4, a4, k.t + H, H4), profile, null);
+    state = step.state;
+    if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + H }, profile, dir, true);
     from = k.t + H;
   }
-  if (filledAt === null) return;
-  return patch(SWING, row.id, { status: "OPEN", entry, stop: initialStop, filled_at: iso(filledAt), exit_level: stop, extreme, last_checked_at: iso(from) });
+  if (filledAt === null || !state) return;
+  return patch(SWING, row.id, {
+    status: "OPEN", entry: round(state.entry), stop: round(state.initialStop), filled_at: iso(filledAt),
+    exit_level: round(state.stop), current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
+    partial_price: state.partialPrice == null ? null : round(state.partialPrice),
+    partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
+    reached_1r: state.reached1R, last_checked_at: iso(from),
+    ...(state.stop !== (num(row.current_stop) ?? num(row.exit_level) ?? state.initialStop) ? { stop_updated_at: iso(from) } : {}),
+  });
 }
 
 async function swingScan(now: number, open: SwingRow[]) {
@@ -146,9 +188,9 @@ async function swingScan(now: number, open: SwingRow[]) {
     if (!side) return;
     const stopDist = 3 * atr(b)[i], dir = side === "LONG" ? 1 : -1, stop = c - dir * stopDist;
     found.set(symbol, { engine: SWING, source: "live", symbol, timeframe: "4h", side, entry: c, stop, take_profit: null,
-      exit_level: stop, leverage: leverageFor(c, stop), confidence: 50, status: "PENDING",
+      exit_level: stop, current_stop: stop, stop_phase: "initial", leverage: leverageFor(c, stop), confidence: 50, status: "PENDING",
       signal_at: iso(signalAt), bar_time: iso(b[i].t), valid_until: iso(signalAt + H),
-      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, "Stop 3× ATR 4 jam, lalu trailing mengikuti harga"] });
+      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, "Stop awal 3× ATR 4 jam. Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR"] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
   const rows: Record<string, unknown>[] = [];
@@ -164,7 +206,9 @@ async function swingScan(now: number, open: SwingRow[]) {
 }
 
 // ---------- Intraday 15m ----------
-type IntraRow = { id: string; symbol: string; side: Side; entry: string; stop: string; take_profit: string; signal_at: string; status: string };
+type IntraRow = { id: string; symbol: string; side: Side; entry: string; stop: string; take_profit: string; signal_at: string; status: string;
+  filled_at: string | null; last_checked_at: string | null; current_stop: string | null; stop_phase: ExitState["phase"] | null;
+  partial_price: string | null; extreme: string | null; reached_1r: boolean | null };
 
 function vwapPullback(c: K[]) {
   const i = c.length - 1;
@@ -182,23 +226,40 @@ function vwapPullback(c: K[]) {
 }
 
 async function intraSettle(row: IntraRow, now: number) {
-  const signalAt = Date.parse(row.signal_at), long = row.side === "LONG";
-  const entry = +row.entry, stop = +row.stop, tp = +row.take_profit, risk = Math.abs(entry - stop);
-  const bars = (await klines(row.symbol, "15", 60, now, signalAt, signalAt + 59 * M15)).filter(k => k.t >= signalAt);
-  let filled = -1;
-  for (let j = 0; j < bars.length && j < 3; j++) if (bars[j].l <= entry && entry <= bars[j].h) { filled = j; break; }
-  if (filled < 0) return bars.length >= 3 ? patch(INTRA, row.id, { status: "EXPIRED", closed_at: iso(bars[2].t + M15) }) : undefined;
-  let status: "WIN" | "LOSS" | "TIMEOUT" | null = null, exit = 0, reason = "", k = filled;
-  for (; k < bars.length; k++) {
-    const b = bars[k];
-    if (long ? b.l <= stop : b.h >= stop) { status = "LOSS"; exit = stop; reason = "stop"; break; }
-    if (k > filled && (long ? b.h >= tp : b.l <= tp)) { status = "WIN"; exit = tp; reason = "target"; break; }
-    if (k - filled >= 36) { exit = b.c; reason = "time"; status = "TIMEOUT"; break; }
+  const signalAt = Date.parse(row.signal_at), dir = row.side === "LONG" ? 1 : -1;
+  const entry = +row.entry, initialStop = +row.stop, tp = +row.take_profit;
+  const profile = EXIT_PROFILES[INTRA];
+  const bars = (await klines(row.symbol, "15", 80, now, signalAt, signalAt + 79 * M15)).filter(k => k.t >= signalAt);
+  const a = atr(bars.length ? bars : []);
+  let filled = row.filled_at ? bars.findIndex(b => b.t === Date.parse(row.filled_at!)) : -1;
+  if (filled < 0 && !row.filled_at) {
+    for (let j = 0; j < bars.length && j < 3; j++) if (bars[j].l <= entry && entry <= bars[j].h) { filled = j; break; }
   }
-  const filledAt = iso(bars[filled].t);
-  if (!status) return row.status === "OPEN" ? undefined : patch(INTRA, row.id, { status: "OPEN", filled_at: filledAt });
-  const res = result(row.side, entry, exit, risk);
-  return patch(INTRA, row.id, { status, filled_at: filledAt, closed_at: iso(bars[k].t + M15), exit_price: exit, exit_reason: reason, ...res });
+  if (filled < 0) return bars.length >= 3 ? patch(INTRA, row.id, { status: "EXPIRED", closed_at: iso((bars[2] ?? bars.at(-1)!).t + M15) }) : undefined;
+  const filledAt = bars[filled].t;
+  // First run has no cursor: walk the whole short life (at most ~9h). Later runs resume.
+  const cursor = row.last_checked_at ? Date.parse(row.last_checked_at) : filledAt;
+  const stored = num(row.current_stop) ?? initialStop;
+  let state: ExitState = {
+    side: row.side, entry, initialStop, stop: stored, phase: row.stop_phase ?? "initial",
+    extreme: num(row.extreme) ?? entry, partialPrice: num(row.partial_price), reached1R: row.reached_1r === true, filledAt,
+  };
+  let from = cursor;
+  for (let k = filled; k < bars.length; k++) {
+    const b = bars[k];
+    if (b.t + M15 <= cursor) continue;
+    const step = stepExit(state, { open: b.o, high: b.h, low: b.l, close: b.c, time: b.t, durationMs: M15 }, a[k] ?? 0, profile, k === filled ? null : tp);
+    state = step.state;
+    if (step.close) return exitPatch(INTRA, row.id, state, { ...step.close, at: b.t + M15 }, profile, dir, true);
+    from = b.t + M15;
+  }
+  return patch(INTRA, row.id, {
+    status: "OPEN", filled_at: iso(filledAt), stop: round(initialStop),
+    exit_level: round(state.stop), current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
+    partial_price: state.partialPrice == null ? null : round(state.partialPrice),
+    partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
+    reached_1r: state.reached1R, last_checked_at: iso(from),
+  });
 }
 
 async function intraScan(now: number, busy: Set<string>) {
@@ -211,9 +272,9 @@ async function intraScan(now: number, busy: Set<string>) {
     const o = vwapPullback(c);
     if (!o) return;
     rows.push({ engine: INTRA, source: "live", symbol, timeframe: "15m", side: o.side, entry: o.entry, stop: o.stop, take_profit: o.tp,
-      leverage: leverageFor(o.entry, o.stop), confidence: 50, status: "PENDING", signal_at: iso(barClose), bar_time: iso(barClose - M15),
+      current_stop: o.stop, stop_phase: "initial", leverage: leverageFor(o.entry, o.stop), confidence: 50, status: "PENDING", signal_at: iso(barClose), bar_time: iso(barClose - M15),
       valid_until: iso(barClose + 3 * M15),
-      reasons: [`Pullback ke VWAP harian searah tren 1 jam (${o.side === "LONG" ? "naik" : "turun"})`, "Entry limit di VWAP, target 2× jarak stop"] });
+      reasons: [`Pullback ke VWAP harian searah tren 1 jam (${o.side === "LONG" ? "naik" : "turun"})`, "Entry limit di VWAP. Breakeven di +1R, 50% di +1,5R, sisanya trailing atau target 2R"] });
   });
   await insert(INTRA, rows);
   return rows.length;
@@ -221,7 +282,7 @@ async function intraScan(now: number, busy: Set<string>) {
 
 // ---------- runs ----------
 async function slow(now: number) {
-  const cols = "id,symbol,side,entry,stop,signal_at,status,filled_at,exit_level,extreme,last_checked_at,reasons";
+  const cols = "id,symbol,side,entry,stop,signal_at,status,filled_at,exit_level,extreme,last_checked_at,current_stop,stop_phase,partial_price,reached_1r";
   const q = `ha_signals?select=${cols}&engine=eq.${SWING}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
   const active = await select<SwingRow[]>(SWING, q);
   await inBatches(active, 5, r => swingSettle(r, now));
@@ -229,7 +290,7 @@ async function slow(now: number) {
   return { settled: active.length, inserted: await swingScan(now, still) };
 }
 async function fast(now: number) {
-  const q = `ha_signals?select=id,symbol,side,entry,stop,take_profit,signal_at,status&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
+  const q = `ha_signals?select=id,symbol,side,entry,stop,take_profit,signal_at,status,filled_at,last_checked_at,current_stop,stop_phase,partial_price,extreme,reached_1r&engine=eq.${INTRA}&source=eq.live&status=in.(PENDING,OPEN)&limit=200`;
   const active = await select<IntraRow[]>(INTRA, q);
   await inBatches(active, 6, r => intraSettle(r, now));
   const still = await select<IntraRow[]>(INTRA, q);
