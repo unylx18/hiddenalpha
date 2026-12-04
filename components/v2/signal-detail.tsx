@@ -149,7 +149,7 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
           {closed && usd !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Hasil di journey</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Hasil simulasi</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>
@@ -191,7 +191,6 @@ export default function SignalDetail({ id }: { id: string }) {
           {closed && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}
           <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="ha-btn-primary justify-center"><CandlestickChart size={15}/>Buka di Terminal</Link>
           <Link href={`/risk?entry=${s.entry}&side=${s.side}&stop=${s.stop}`} className="ha-btn-ghost justify-center"><Calculator size={15}/>Hitung ukuran posisi</Link>
-          <p className="mt-1 flex items-start gap-1.5 text-[11px] leading-5 text-[var(--ha-faint)]"><Clock3 size={12} className="mt-0.5 shrink-0"/>Sinyal berbasis aturan, bukan saran keuangan. Hasil dolar adalah simulasi journey $30.000 dengan risiko 1% per sinyal, sebelum biaya.</p>
         </section>
       </div>
     </div>
