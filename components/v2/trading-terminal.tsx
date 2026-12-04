@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Activity, ArrowDownRight, ArrowUpRight, Calculator, Flame, Gauge, Loader2, Maximize2, MessageCircle, Minimize2, Minus, RefreshCw, Search, Star, TrendingDown, TrendingUp, Waves, Zap } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Activity, ArrowDownRight, ArrowUpRight, Calculator, Flame, Gauge, Loader2, Maximize2, MessageCircle, Minimize2, Minus, RefreshCw, Star, TrendingDown, TrendingUp, Waves, Zap } from "lucide-react";
 import { getInstrument, timeframes, type Market, type SymbolKey } from "./instruments";
 import TradingViewChart from "./tradingview-chart";
 import CoinIcon from "./coin-icon";
@@ -287,13 +287,9 @@ function MarketTable({ rows, onPick, selected }: { rows: RadarRow[]; onPick: (s:
 export default function TradingTerminal() {
   const [symbol, setSymbol] = useState<SymbolKey>("BTCUSDT");
   const [timeframe, setTimeframe] = useState("1h");
-  const [query, setQuery] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [hi, setHi] = useState(0);
   const [focus, setFocus] = useState(false);
   const [ready, setReady] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const searchRef = useRef<HTMLInputElement>(null);
   const universe = useUniverse(true, 20_000);
   const { fav, toggle } = useFavorites();
   const market: Market = getInstrument(symbol).market;
@@ -330,58 +326,25 @@ export default function TradingTerminal() {
     function key(e: KeyboardEvent) {
       const el = e.target instanceof HTMLElement ? e.target : null;
       const typing = el && (el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName));
-      if (((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") || (e.key === "/" && !typing)) { e.preventDefault(); searchRef.current?.focus(); setSearchOpen(true); }
-      else if (e.key.toLowerCase() === "f" && !typing && !e.metaKey && !e.ctrlKey) setFocus(v => !v);
+      if (e.key.toLowerCase() === "f" && !typing && !e.metaKey && !e.ctrlKey) setFocus(v => !v);
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
 
-  const q = query.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
-  type Match = { id: string; row: RadarRow | null; name?: string };
-  const matches = useMemo((): Match[] => {
-    if (!q) return [];
-    const fx = FX_TAB.filter(f => !f.id.endsWith("USDT") && (f.id.includes(q) || f.name.toUpperCase().includes(q))).map((f): Match => ({ id: f.id, row: null, name: f.name }));
-    const c = universe.rows.filter(r => r.base.startsWith(q)).concat(universe.rows.filter(r => !r.base.startsWith(q) && r.base.includes(q))).slice(0, 10).map((r): Match => ({ id: r.symbol, row: r }));
-    return [...c, ...fx].slice(0, 10);
-  }, [q, universe.rows]);
-  const pick = useCallback((id: string) => { setSymbol(id); setQuery(""); setSearchOpen(false); setHi(0); }, []);
+  const pick = useCallback((id: string) => { setSymbol(id); }, []);
   const chips = (fav.length ? fav : ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT"]).slice(0, 12);
   const starred = fav.includes(symbol);
   const base = symbol.endsWith("USDT") ? symbol.slice(0, -4) : symbol;
 
   return <main className="min-w-0">
-    <header className="sticky top-0 z-40 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.88)] backdrop-blur-xl">
+    <header className="sticky top-14 z-30 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.88)] backdrop-blur-xl lg:top-0">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 lg:px-5">
-        <div className="relative min-w-0 flex-1 max-[360px]:basis-full sm:max-w-[360px]">
-          <div className="flex items-center gap-2 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-surface)] px-3 py-2 focus-within:border-[var(--ha-cyan)]">
-            <Search size={15} className="shrink-0 text-[var(--ha-faint)]"/>
-            <input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
-              onChange={e => { setQuery(e.target.value); setHi(0); setSearchOpen(true); }}
-              onKeyDown={e => {
-                if (e.key === "ArrowDown") { e.preventDefault(); setHi(i => Math.min(i + 1, matches.length - 1)); }
-                else if (e.key === "ArrowUp") { e.preventDefault(); setHi(i => Math.max(0, i - 1)); }
-                else if (e.key === "Enter" && matches.length) { e.preventDefault(); pick(matches[hi]?.id ?? matches[0].id); }
-                else if (e.key === "Escape") { setQuery(""); searchRef.current?.blur(); }
-              }}
-              placeholder="Cari koin atau pair…" aria-label="Cari pasar"
-              className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--ha-faint)]"/>
-            <kbd className="hidden rounded border border-[var(--ha-line-strong)] px-1.5 text-[10px] text-[var(--ha-faint)] sm:inline">⌘K</kbd>
-          </div>
-          {searchOpen && q && <div role="listbox" className="absolute left-0 top-full z-50 mt-1.5 max-h-80 w-full min-w-[300px] overflow-y-auto rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-1 shadow-[0_24px_60px_-20px_rgba(0,0,0,.85)]">
-            {matches.length ? matches.map((m, i) => <button key={m.id} type="button" role="option" aria-selected={i === hi} onMouseDown={e => e.preventDefault()} onClick={() => pick(m.id)}
-              className={"flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13px] " + (i === hi ? "bg-[var(--ha-cyan-soft)]" : "hover:bg-[var(--ha-raised)]")}>
-              <CoinIcon symbol={m.id} size={22}/><span className="flex-1 font-semibold">{m.id.replace(/USDT$/, "")}<span className="ml-1 font-normal text-[var(--ha-faint)]">{m.row ? "/USDT" : m.name}</span></span>
-              {m.row && <span className="text-right tabular-nums"><span className="block">{formatPrice(m.row.price)}</span>
-                <span className={"block text-[11px] " + (m.row.change24h >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{m.row.change24h >= 0 ? "+" : ""}{m.row.change24h.toFixed(2)}%</span></span>}
-            </button>) : <p className="px-3 py-3 text-[12px] text-[var(--ha-muted)]">Tidak ada pasar yang cocok</p>}
-          </div>}
-        </div>
         <div className="ha-seg shrink-0">
           <button type="button" aria-pressed={!fxTab} onClick={() => { if (fxTab) pick("BTCUSDT"); }}>Crypto</button>
           <button type="button" aria-pressed={fxTab} onClick={() => { if (!fxTab) pick("XAUUSDT"); }}>Forex & Emas</button>
         </div>
-        <div className="ml-auto shrink-0"><SignalBell/></div>
+        <div className="ml-auto hidden lg:block"><SignalBell/></div>
       </div>
       <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
         {(fxTab ? FX_TAB.map(f => f.id) : chips).map(id => {
