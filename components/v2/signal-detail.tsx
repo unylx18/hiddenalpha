@@ -62,6 +62,33 @@ function ShareCard({ id, name }: { id: string; name: string }) {
   </div>;
 }
 
+/** Only use timestamps actually persisted by the engine; do not infer partial-fill time. */
+function LifecycleTimeline({ s }: { s: FeedSignal }) {
+  const events: { label: string; at: string | null; detail: string; tone?: string }[] = [
+    { label: "Signal dipublikasikan", at: s.signalAt, detail: `Entry ${formatPrice(s.entry)} · SL awal ${formatPrice(s.stop)}` },
+  ];
+  if (s.filledAt) events.push({ label: "Entry tereksekusi", at: s.filledAt, detail: formatPrice(s.entry) });
+  if (s.stopUpdatedAt && (s.stopPhase !== "initial" || liveStop(s) !== s.stop)) {
+    events.push({ label: "Pembaruan SL terakhir", at: s.stopUpdatedAt, detail: `${stopPhaseLabel(s.stopPhase)} · ${formatPrice(liveStop(s))}` });
+  }
+  if (s.partialPrice !== null) events.push({ label: "Partial profit", at: null, detail: `${s.partialFraction === null ? "" : (s.partialFraction * 100).toLocaleString("id-ID") + "% · "}${formatPrice(s.partialPrice)} · waktu partial belum tercatat`, tone: "text-[var(--ha-bull)]" });
+  if (s.status === "EXPIRED") events.push({ label: "Entry dibatalkan", at: s.closedAt, detail: cancelReasonLabel(s.cancelReason), tone: "text-[var(--ha-warn)]" });
+  else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: "Posisi ditutup", at: s.closedAt, detail: `${s.exitPrice === null ? "Harga exit —" : "Exit " + formatPrice(s.exitPrice)} · ${formatR(s.resultR)}` });
+  else if (s.status === "PENDING") events.push({ label: "Menunggu entry", at: null, detail: s.validUntil ? `Berlaku sampai ${when(s.validUntil)}` : "Belum terisi" });
+  else if (s.status === "OPEN") events.push({ label: "Posisi berjalan", at: null, detail: "Dipantau otomatis" });
+  return <section className="ha-panel p-4 md:p-5">
+    <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Clock3 size={15} className="text-[var(--ha-cyan)]"/>Signal lifecycle</h2>
+    <p className="mt-1 text-[11px] text-[var(--ha-faint)]">Waktu WIB · berdasarkan data engine yang tersimpan</p>
+    <ol className="mt-4 space-y-3 border-l border-[var(--ha-line)] pl-4">
+      {events.map((event, i) => <li key={i} className="relative">
+        <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--ha-surface)] bg-[var(--ha-cyan)]"/>
+        <div className="flex flex-wrap items-baseline justify-between gap-1"><span className={"text-[13px] font-semibold " + (event.tone ?? "")}>{event.label}</span><span className="text-[11px] tabular-nums text-[var(--ha-faint)]">{event.at ? when(event.at) : "—"}</span></div>
+        <p className="mt-0.5 text-[12px] text-[var(--ha-muted)]">{event.detail}</p>
+      </li>)}
+    </ol>
+  </section>;
+}
+
 export default function SignalDetail({ id }: { id: string }) {
   const feed = useSignalFeed(30_000);
   const [own, setOwn] = useState<FeedSignal | null>(null);
@@ -136,9 +163,11 @@ export default function SignalDetail({ id }: { id: string }) {
             : <Level k="Exit trailing" v={s.exitLevel !== null ? formatPrice(s.exitLevel) : "Trailing"} cls="text-[var(--ha-warn)]" hint="ikut bergerak saat harga jalan"/>}
           <Level k="Ukuran posisi" v={sizeLabel(s, 1)} hint="risiko 1% modal"/>
           {closed ? <Level k="Exit" v={s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"} hint={when(s.closedAt)}/>
-            : <Level k="Dipantau" v="24 jam" hint="otomatis sampai posisi tutup"/>}
+            : s.status === "EXPIRED" ? <Level k="Batal" v="Tidak tereksekusi" hint={when(s.closedAt)}/> : <Level k="Dipantau" v="24 jam" hint="otomatis sampai posisi tutup"/>}
         </div>
       </section>
+
+      <LifecycleTimeline s={s}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--ha-line)] px-4 py-2.5 text-[12px] text-[var(--ha-muted)]">
