@@ -113,7 +113,7 @@ function atrAsOf(bars: K[], values: number[], time: number, barMs: number) {
   return v;
 }
 
-function exitPatch(engine: string, id: string, state: ExitState, close: { price: number; reason: string; at: number }, profile: { partialFraction: number }, dir: number, slip: boolean) {
+function exitPatch(engine: string, id: string, state: ExitState, close: { price: number; reason: string; at: number }, profile: { partialFraction: number }, dir: number, slip: boolean, stopAt: number | null) {
   const exit = round(slip && close.reason !== "target" ? slipped(close.price, dir) : close.price);
   const r = blendedR(state, exit, profile.partialFraction);
   const pct = blendedPct(state, exit, profile.partialFraction);
@@ -123,7 +123,7 @@ function exitPatch(engine: string, id: string, state: ExitState, close: { price:
     exit_level: round(state.stop), current_stop: round(state.stop), stop_phase: state.phase, extreme: round(state.extreme),
     partial_price: state.partialPrice == null ? null : round(state.partialPrice),
     partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
-    reached_1r: state.reached1R, stop_updated_at: iso(close.at),
+    reached_1r: state.reached1R, ...(stopAt !== null ? { stop_updated_at: iso(stopAt) } : {}),
     result_r: Number(r.toFixed(4)), result_pct: Number(pct.toFixed(4)),
   });
 }
@@ -154,6 +154,7 @@ async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" =
       extreme, partialPrice: num(row.partial_price), reached1R: row.reached_1r === true, filledAt,
     };
   }
+  let stopAt: number | null = null;
   for (const k of h1) {
     if (k.t < from) continue;
     if (filledAt === null) {
@@ -172,7 +173,8 @@ async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" =
     if (!state) return;
     const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: stepMs }, atrAsOf(b4, a4, k.t + stepMs, H4), profile, null);
     state = step.state;
-    if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + stepMs }, profile, dir, true);
+    if (step.stopMoved) stopAt = k.t + stepMs;
+    if (step.close) return exitPatch(SWING, row.id, state, { ...step.close, at: k.t + stepMs }, profile, dir, true, stopAt);
     from = k.t + stepMs;
   }
   if (filledAt === null || !state) return patch(SWING, row.id, {});
@@ -182,7 +184,7 @@ async function swingSettle(row: SwingRow, now: number, pace: "hour" | "minute" =
     partial_price: state.partialPrice == null ? null : round(state.partialPrice),
     partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
     reached_1r: state.reached1R, last_checked_at: iso(from),
-    ...(state.stop !== (num(row.current_stop) ?? num(row.exit_level) ?? state.initialStop) ? { stop_updated_at: iso(from) } : {}),
+    ...(stopAt !== null ? { stop_updated_at: iso(stopAt) } : {}),
   });
 }
 
@@ -270,12 +272,14 @@ async function intraSettle(row: IntraRow, now: number) {
     extreme: num(row.extreme) ?? entry, partialPrice: num(row.partial_price), reached1R: row.reached_1r === true, filledAt,
   };
   let from = cursor;
+  let stopAt: number | null = null;
   for (let k = filled; k < bars.length; k++) {
     const b = bars[k];
     if (b.t + M15 <= cursor) continue;
     const step = stepExit(state, { open: b.o, high: b.h, low: b.l, close: b.c, time: b.t, durationMs: M15 }, a[k] ?? 0, profile, k === filled ? null : tp);
     state = step.state;
-    if (step.close) return exitPatch(INTRA, row.id, state, { ...step.close, at: b.t + M15 }, profile, dir, true);
+    if (step.stopMoved) stopAt = b.t + M15;
+    if (step.close) return exitPatch(INTRA, row.id, state, { ...step.close, at: b.t + M15 }, profile, dir, true, stopAt);
     from = b.t + M15;
   }
   return patch(INTRA, row.id, {
@@ -284,6 +288,7 @@ async function intraSettle(row: IntraRow, now: number) {
     partial_price: state.partialPrice == null ? null : round(state.partialPrice),
     partial_fraction: state.partialPrice == null ? null : profile.partialFraction,
     reached_1r: state.reached1R, last_checked_at: iso(from),
+    ...(stopAt !== null ? { stop_updated_at: iso(stopAt) } : {}),
   });
 }
 
@@ -361,11 +366,13 @@ async function minuteManage(engine: string, row: WatchRow, now: number, profile:
     reached1R: row.reached_1r === true, filledAt: Date.parse(row.filled_at),
   };
   let cursor = from;
+  let stopAt: number | null = null;
   for (const k of mins) {
     if (k.t + MIN <= from) continue;
     const step = stepExit(state, { open: k.o, high: k.h, low: k.l, close: k.c, time: k.t, durationMs: MIN }, higher.length ? atrAsOf(higher, a, k.t + MIN, atrMs) : 0, profile, target);
     state = step.state;
-    if (step.close) return exitPatch(engine, row.id, state, { ...step.close, at: k.t + MIN }, profile, dir, true);
+    if (step.stopMoved) stopAt = k.t + MIN;
+    if (step.close) return exitPatch(engine, row.id, state, { ...step.close, at: k.t + MIN }, profile, dir, true, stopAt);
     cursor = k.t + MIN;
   }
   if (cursor === from) return;
@@ -377,7 +384,7 @@ async function minuteManage(engine: string, row: WatchRow, now: number, profile:
   };
   // Trend uses exit_level for the daily channel, not the protective stop.
   if (engine !== "trend-d1") body.exit_level = round(state.stop);
-  if (state.stop !== (num(row.current_stop) ?? +row.stop)) body.stop_updated_at = iso(cursor);
+  if (stopAt !== null) body.stop_updated_at = iso(stopAt);
   return patch(engine, row.id, body);
 }
 
