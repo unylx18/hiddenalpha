@@ -11,6 +11,7 @@ import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending
 import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
+import FxResearchPanel from "./fx-research-panel";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
@@ -307,6 +308,7 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
 }
 
 export default function SignalFeedTable() {
+  const [market, setMarket] = useState<"crypto"|"forex"|"gold"|"calendar">("crypto");
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
@@ -349,6 +351,10 @@ export default function SignalFeedTable() {
       </div>
     </header>
 
+    <nav aria-label="Market" className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
+      {(["crypto","forex","gold","calendar"] as const).map(m=><button type="button" key={m} aria-pressed={market===m} onClick={()=>setMarket(m)} className={"shrink-0 px-3 py-2.5 text-[13px] font-semibold "+(market===m?"text-[var(--ha-cyan)] border-b-2 border-[var(--ha-cyan)]":"text-[var(--ha-muted)]")}>{({crypto:"Crypto",forex:"Forex",gold:"Gold",calendar:"Calendar"})[m]}</button>)}
+    </nav>
+    {market!=="crypto"?<div className="mx-auto max-w-[1400px] px-3 py-4 md:px-4 lg:px-6"><FxResearchPanel market={market}/></div>:<>
     <nav aria-label="Kategori sinyal" className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
       {(["all", ...LIVE_ENGINES] as Cat[]).map(c => <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-current={cat === c ? "page" : undefined}
         className={"shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition " + (cat === c ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
@@ -418,5 +424,6 @@ export default function SignalFeedTable() {
         Not financial advice.
       </p>
     </div>
+    </>}
   </main>;
 }
