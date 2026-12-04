@@ -365,7 +365,6 @@ export default function SignalFeedTable() {
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <Hero items={items} all={feed.items} usd={usd} now={now} cat={cat}/>
       <LifecycleMetrics items={items} windowSize={feed.items.length}/>
-      <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
@@ -415,6 +414,7 @@ export default function SignalFeedTable() {
           </table>
         </div>}
       </section>
+      <WinStrip items={items} usd={usd}/>
       {cat === "all" && <Categories items={feed.items} usd={usd} onPick={setCat}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
         Kategori diuji terpisah: Trend Harian punya uji historis terpanjang, Swing 4 Jam dan Intraday baru dipublikasikan, hasil masing-masing tercatat apa adanya. Angka dolar adalah simulasi journey: modal awal {money(JOURNEY.start)} yang otomatis mengikuti semua sinyal dengan risiko {JOURNEY.riskPct}% dari saldo per sinyal (profit ikut diputar), sebelum biaya exchange. Hasil sebelumnya tidak menjamin hasil berikutnya. Bukan saran keuangan.
