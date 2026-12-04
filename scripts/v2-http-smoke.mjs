@@ -43,7 +43,7 @@ try {
   assert.equal(ready, true, "Built Next.js server was not ready within 25s");
 
   for (const [path, marker] of [
-    ["/", "Trading pakai rencana"],
+    ["/", "Trade dengan rencana"],
     ["/login", "Selamat datang kembali"],
     ["/signup", "gratis 7 hari"],
     ["/signup?ref=ABCD234", "14 hari"],
@@ -69,6 +69,7 @@ try {
 
   for (const [path, init] of [
     ["/api/v2/signals", {}],
+    ["/api/v2/fx-research", {}],
     ["/api/v2/analysis?symbol=BTCUSDT&timeframe=1h", {}],
     ["/api/billing/checkout", { method: "POST", body: "{}" }],
   ]) {

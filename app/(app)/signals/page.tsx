@@ -3,7 +3,7 @@ import SignalFeedTable from "@/components/v2/signal-feed-table";
 
 export const metadata: Metadata = {
   title: "Signals",
-  description: "Rule-based crypto signals with entry, take profit, stop loss and tracked outcome.",
+  description: "Crypto signals, Forex and Gold research, and economic calendar.",
 };
 
 export default function SignalsPage() {
