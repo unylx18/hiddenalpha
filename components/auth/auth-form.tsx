@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { authCallbackUrl } from "@/lib/auth/site-url";
 import { TRIAL_DAYS } from "@/lib/billing/plans";
 
 type Mode = "login" | "signup";
@@ -42,8 +43,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
     if (!referral) return;
     try { window.localStorage.setItem("hiddenalpha:referral", referral); } catch { /* ignore */ }
   }, [referral]);
-  const callback = (target: string) =>
-    `${window.location.origin}/auth/callback?next=${encodeURIComponent(target)}`;
+  const callback = (target: string) => authCallbackUrl(window.location.origin, target);
   const afterSignup = "/onboarding";
 
   async function submit(e: React.FormEvent) {

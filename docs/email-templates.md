@@ -1,5 +1,9 @@
 # Template email Supabase (Bahasa Indonesia)
 
+Konfirmasi pendaftaran juga ada sebagai file: `supabase/templates/confirmation.html`.
+Langkah Site URL dan redirect allowlist: `supabase/templates/README.md`.
+Tanpa perubahan dashboard itu, link di email tetap membuka `http://localhost:3000`.
+
 Tempel di Supabase → Authentication → Emails → Templates. Isi **Subject** dan
 **Body (HTML)** untuk masing-masing. `{{ .ConfirmationURL }}` diisi otomatis oleh
 Supabase. Agar email tidak masuk spam dan pengirimnya bernama "Hidden Alpha",
