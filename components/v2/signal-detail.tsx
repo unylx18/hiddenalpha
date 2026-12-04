@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
+import { formatR } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
 import CoinIcon from "./coin-icon";
 import SignalChart from "./signal-chart";
@@ -19,7 +21,7 @@ function StatusPill({ s }: { s: FeedSignal }) {
   const win = (s.resultR ?? 0) > 0;
   const [label, cls] = s.status === "PENDING" ? ["Menunggu entry", "border-[rgba(245,185,66,.45)] text-[var(--ha-warn)]"]
     : s.status === "OPEN" ? ["Aktif", "border-[rgba(34,200,245,.5)] text-[var(--ha-cyan)]"]
-    : s.status === "EXPIRED" ? ["Tidak tereksekusi", "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
+    : s.status === "EXPIRED" ? ["Tidak tereksekusi · harga tidak menyentuh entry", "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
     : win ? ["Profit", "border-[rgba(31,196,127,.5)] text-[var(--ha-bull)]"] : ["Selesai", "border-[var(--ha-line-strong)] text-[var(--ha-muted)]"];
   return <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold " + cls}>
     {(s.status === "OPEN" || s.status === "PENDING") && <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-current"/></span>}
@@ -114,17 +116,21 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Harga sekarang</div>
             <div className="text-[22px] font-bold tabular-nums">{formatPrice(price)}</div>
           </div>}
+          {s.status === "OPEN" && price !== null && markR(s, price) !== null && <div className="ml-auto text-right">
+            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Mengambang</div>
+            <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
+          </div>}
           {closed && usd !== null && <div className="ml-auto text-right">
             <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Hasil di journey</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>
 
-        {(s.status === "OPEN" || s.status === "PENDING") && price !== null && <div className="mt-4"><ProgressMeter s={s} price={price} large/></div>}
+        {(s.status === "OPEN" || s.status === "PENDING") && price !== null && <div className="mt-4"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price} large/></div>}
 
         <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
           <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" && s.validUntil ? `limit, berlaku s/d ${wibTime(s.validUntil)} WIB` : s.filledAt ? `masuk ${when(s.filledAt)}` : undefined}/>
-          <Level k="Stop loss" v={formatPrice(s.stop)} cls="text-[var(--ha-bear)]" hint={`${stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari entry`}/>
+          <Level k={stopPhaseLabel(s.stopPhase)} v={formatPrice(liveStop(s))} cls="text-[var(--ha-bear)]" hint={`${s.stopUpdatedAt ? `diperbarui ${when(s.stopUpdatedAt)} · ` : ""}awal ${formatPrice(s.stop)} (${stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)`}/>
           {s.takeProfit !== null ? <Level k="Target" v={formatPrice(s.takeProfit)} cls="text-[var(--ha-bull)]" hint={rr ? `risk:reward 1:${rr.toLocaleString("id-ID", { maximumFractionDigits: 1 })}` : undefined}/>
             : <Level k="Exit trailing" v={s.exitLevel !== null ? formatPrice(s.exitLevel) : "Trailing"} cls="text-[var(--ha-warn)]" hint="ikut bergerak saat harga jalan"/>}
           <Level k="Ukuran posisi" v={sizeLabel(s, 1)} hint="risiko 1% modal"/>

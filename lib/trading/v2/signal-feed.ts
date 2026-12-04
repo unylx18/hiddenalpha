@@ -26,6 +26,11 @@ export type SignalRow = {
   engine?: string;
   exit_level?: number | string | null;
   exit_reason?: string | null;
+  current_stop?: number | string | null;
+  stop_phase?: string | null;
+  stop_updated_at?: string | null;
+  partial_price?: number | string | null;
+  partial_fraction?: number | string | null;
   reasons?: unknown;
 };
 
@@ -78,6 +83,12 @@ export type FeedSignal = {
   /** Trailing exit level (trend engine): a daily close beyond it ends the trade. */
   exitLevel: number | null;
   exitReason: string | null;
+  /** Live protective stop. Null on rows written before exit management. */
+  currentStop: number | null;
+  stopPhase: string | null;
+  stopUpdatedAt: string | null;
+  partialPrice: number | null;
+  partialFraction: number | null;
   /** Why the engine fired (plain sentences). */
   reasons: string[];
 };
@@ -94,6 +105,8 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     ambiguous: r.ambiguous, source: r.source, validUntil: r.valid_until ?? null,
     followers: 0, following: false,
     engine: r.engine ?? "alpha-v1", exitLevel: num(r.exit_level ?? null), exitReason: r.exit_reason ?? null,
+    currentStop: num(r.current_stop ?? null), stopPhase: r.stop_phase ?? null, stopUpdatedAt: r.stop_updated_at ?? null,
+    partialPrice: num(r.partial_price ?? null), partialFraction: num(r.partial_fraction ?? null),
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
   };
 }

@@ -7,6 +7,7 @@ import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trop
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ENGINES, LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, sizeLabel, stopDistancePct, wibTime, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { liveStop, markR, nextCandleLabel, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
@@ -47,12 +48,6 @@ const fmtTime = (iso: string | null) => iso
   ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
   : "—";
 
-/** Next scan: the intraday engine checks after every 15-minute candle (2 minutes past). */
-function nextScan(now: number) {
-  const Q = 15 * 60_000, at = Math.floor(now / Q) * Q + 2 * 60_000;
-  const next = at > now ? at : at + Q;
-  return `${Math.max(1, Math.round((next - now) / 60_000))} mnt`;
-}
 
 /**
  * Journey: one simulated account that follows every signal automatically, risking 1% of its
@@ -87,7 +82,7 @@ function Hero({ items, all, usd, now, cat }: { items: FeedSignal[]; all: FeedSig
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/>Scan berikutnya <b className="text-[var(--ha-muted)]">{nextScan(now)}</b> · {st.closed} sinyal selesai</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{now ? nextCandleLabel(cat, now) : "Live"}</b> · {st.closed} sinyal selesai</div>
   </section>;
 }
 
@@ -166,16 +161,37 @@ function Status({ s, now }: { s: FeedSignal; now: number }) {
   if (s.status === "OPEN") return <span className="inline-flex flex-col text-[var(--ha-cyan)]">
     <span className="inline-flex items-center gap-1.5"><span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[var(--ha-cyan)] opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-[var(--ha-cyan)]"/></span>Berjalan</span>
     {s.exitLevel !== null && s.engine === "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">Exit jika close harian {s.side === "LONG" ? "<" : ">"} {formatPrice(s.exitLevel)}</span>}
-    {s.exitLevel !== null && s.engine === "swing-4h" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">Stop trailing {formatPrice(s.exitLevel)}</span>}
+    {s.engine !== "trend-d1" && <span className="text-[11px] tabular-nums text-[var(--ha-muted)]">{stopPhaseLabel(s.stopPhase)} {formatPrice(liveStop(s))}</span>}
   </span>;
-  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak tereksekusi</span>;
+  if (s.status === "EXPIRED") return <span className="text-[var(--ha-faint)]">Tidak tereksekusi<span className="block text-[11px] font-normal">Harga tidak menyentuh entry sebelum batas waktu</span></span>;
   const win = (s.resultR ?? 0) > 0;
   const label = win ? (s.exitReason === "target" || (s.status === "WIN" && s.takeProfit !== null) ? "Target tercapai" : "Profit diamankan")
     : s.exitReason === "channel" || s.exitReason === "trail" ? "Exit trailing" : s.exitReason === "time" ? "Waktu habis" : "Stop loss";
   return <span className={win ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-faint)]"}>{label}{days(s) ? <span className="block text-[11px] font-normal opacity-80">{days(s)}</span> : null}</span>;
 }
 
-function Pnl({ s, usd }: { s: FeedSignal; usd: Usd }) {
+function StopCell({ s }: { s: FeedSignal }) {
+  const stop = liveStop(s);
+  const moved = Math.abs(stop - s.stop) > Math.abs(s.entry) * 1e-6;
+  return <span className="inline-flex flex-col">
+    <span className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(stop)}</span>
+    <span className="text-[11px] text-[var(--ha-faint)]">{stopPhaseLabel(s.stopPhase)}{s.stopUpdatedAt ? ` · ${fmtTime(s.stopUpdatedAt)}` : ""}</span>
+    {moved && <span className="text-[10px] tabular-nums text-[var(--ha-faint)]">awal {formatPrice(s.stop)}</span>}
+  </span>;
+}
+
+function Pnl({ s, usd, price, equity }: { s: FeedSignal; usd: Usd; price?: number | null; equity: number }) {
+  if (s.status === "OPEN" && price != null) {
+    const r = markR(s, price);
+    if (r != null) {
+      const v = r * equity * (JOURNEY.riskPct / 100);
+      const tone = r > 0 ? "text-[var(--ha-bull)]" : r < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-muted)]";
+      return <span className="inline-flex flex-col items-end md:items-start">
+        <span className={"text-[13px] font-semibold tabular-nums " + tone}>{formatUsd(v)}</span>
+        <span className={"text-[11px] tabular-nums " + tone}>{formatR(r)} · {formatPrice(price)}</span>
+      </span>;
+    }
+  }
   if (!isClosed(s) || s.resultR === null) return <span className="text-[var(--ha-faint)]">—</span>;
   const v = usd(s);
   const tone = v > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)] opacity-70";
@@ -227,7 +243,7 @@ function Follow({ s, onChange }: { s: FeedSignal; onChange: () => void }) {
 }
 
 /** Phone layout: one card per signal, result first. */
-function MobileSignal({ s, usd, now, follow, price, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; onOpen: () => void }) {
+function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number; onOpen: () => void }) {
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
   return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
     <div className="flex items-center gap-2.5">
@@ -239,15 +255,15 @@ function MobileSignal({ s, usd, now, follow, price, onOpen }: { s: FeedSignal; u
         </Link>
         <div className="mt-0.5 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><EngineTag engine={s.engine}/>{fmtTime(s.signalAt)}</div>
       </div>
-      <div className="text-right"><Pnl s={s} usd={usd}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
+      <div className="text-right"><Pnl s={s} usd={usd} price={price} equity={equity}/>{!isClosed(s) && <div className="text-[12px]"><Status s={s} now={now}/></div>}</div>
     </div>
     <dl className="mt-3 grid grid-cols-3 gap-2 text-[12px]">
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Entry</dt><dd className="font-semibold tabular-nums">{formatPrice(s.entry)}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Target</dt>
         <dd className="font-semibold tabular-nums text-[var(--ha-bull)]">{s.takeProfit !== null ? formatPrice(s.takeProfit) : <span className="text-[var(--ha-cyan)]">Trailing</span>}</dd></div>
-      <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">Stop</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(s.stop)}</dd></div>
+      <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{stopPhaseLabel(s.stopPhase)}</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(liveStop(s))}</dd></div>
     </dl>
-    {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={s} price={price}/></div>}
+    {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
       <span>{isClosed(s) ? <Status s={s} now={now}/> : <>Ukuran {sizeLabel(s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%</>}</span>
       {follow}
@@ -276,6 +292,7 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
 export default function SignalFeedTable() {
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
+  const [showMissed, setShowMissed] = useState(false);
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
@@ -292,9 +309,10 @@ export default function SignalFeedTable() {
   const j = useMemo(() => journey(feed.items), [feed.items]);
   const usd: Usd = s => j.byId.get(s.id) ?? 0;
   const items = useMemo(() => cat === "all" ? feed.items : feed.items.filter(s => s.engine === cat), [cat, feed.items]);
+  const missed = items.filter(s => s.status === "EXPIRED").length;
   const rows = items.filter(s => (side === "all" || s.side === side) && (!sym || s.symbol === sym)).filter(s => filter === "all" ? true
     : filter === "active" ? s.status === "PENDING" || s.status === "OPEN"
-    : isClosed(s));
+    : isClosed(s)).filter(s => showMissed || s.status !== "EXPIRED");
   const { loading, error } = feed;
 
   return <main className="min-w-0">
@@ -326,22 +344,23 @@ export default function SignalFeedTable() {
           <div className="ha-seg">{(["all", "active", "closed"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>{FILTER_LABEL[f]}</button>)}</div>
           <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => setSide(f)}>{f === "all" ? "Long & Short" : f === "LONG" ? "Long" : "Short"}</button>)}</div>
           {sym && <button type="button" onClick={() => setSym(null)} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
+          {missed > 0 && <button type="button" onClick={() => setShowMissed(v => !v)} className="text-[12px] font-semibold text-[var(--ha-faint)] hover:text-[var(--ha-ink)]">{showMissed ? "Sembunyikan" : "Tampilkan"} {missed} tidak tereksekusi</button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{rows.length} sinyal</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
         {error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
         {!error && !rows.length && <div className="px-4 py-12 text-center">
           <p className="text-[14px] font-medium">{loading ? "Memuat sinyal…" : "Belum ada sinyal di sini."}</p>
-          {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Engine memeriksa pasar setiap 15 menit (intraday), setiap 4 jam (swing) dan setiap pagi 08:05 WIB (trend). Begitu ada sinyal, kamu langsung dapat notifikasi di sini.</p>}
+          {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">Entry baru muncul setelah candle 15 menit, 4 jam, atau harian ditutup. Stop posisi yang sudah jalan dipantau tiap menit.</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {rows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={j.equity} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
             <thead className="text-[11px] uppercase tracking-[.12em] text-[var(--ha-faint)]">
               <tr className="border-b border-[var(--ha-line)]">
-                {["Waktu (WIB)", "Kategori", "Pair", "Posisi", "Entry", "Target", "Stop loss", `Ukuran · risiko ${JOURNEY.riskPct.toLocaleString("id-ID")}%`, "Status", "Hasil", ""].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}
+                {["Waktu (WIB)", "Kategori", "Pair", "Posisi", "Entry", "Target", "Stop", `Ukuran · risiko ${JOURNEY.riskPct.toLocaleString("id-ID")}%`, "Status", "Hasil", ""].map((h, i) => <th key={i} className="px-4 py-3 font-semibold">{h}</th>)}
               </tr>
             </thead>
             <tbody>
@@ -358,10 +377,10 @@ export default function SignalFeedTable() {
                   <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
                     ? <span className="text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</span>
                     : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">Trailing</span><span className="text-[11px] text-[var(--ha-faint)]">ikut tren</span></span>}</td>
-                  <td className={"px-4 py-3.5 tabular-nums " + (loss ? "" : "text-[var(--ha-bear)]")}>{formatPrice(s.stop)}</td>
+                  <td className="px-4 py-3.5"><StopCell s={s}/></td>
                   <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s} risk={JOURNEY.riskPct}/></td>
-                  <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={s} price={prices.get(s.symbol)!}/></div>}</td>
-                  <td className="px-4 py-3.5"><Pnl s={s} usd={usd}/></td>
+                  <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={prices.get(s.symbol)!}/></div>}</td>
+                  <td className="px-4 py-3.5"><Pnl s={s} usd={usd} price={prices.get(s.symbol) ?? null} equity={j.equity}/></td>
                   <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
                 </tr>;
               })}
