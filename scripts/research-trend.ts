@@ -184,7 +184,7 @@ const btcRegime = (x: Ctx): Side | null => {
 function dailyBreakout(x: Ctx, opts: { longOnly?: boolean; regime?: boolean }): Side | null {
   const d = x.s.d1, i = x.id; if (i < 210) return null;
   const { hh, ll } = channel(d, i, 20), c = d.c[i];
-  let side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
+  const side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
   if (!side || (opts.longOnly && side === "SHORT")) return null;
   if (opts.regime) {
     if (btcRegime(x) !== side) return null;

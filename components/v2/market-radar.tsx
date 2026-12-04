@@ -115,11 +115,8 @@ function Stat({ label, value, hint, cls = "" }: { label: string; value: string; 
   </div>;
 }
 
-function Movers({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => void }) {
-  const liquid = rows.filter(r => r.turnover24h >= LIQUID);
-  const up = [...liquid].sort((a, b) => b.change24h - a.change24h).slice(0, 5);
-  const down = [...liquid].sort((a, b) => a.change24h - b.change24h).slice(0, 5);
-  const List = ({ title, items, icon }: { title: string; items: RadarRow[]; icon: React.ReactNode }) =>
+function MoversList({ title, items, icon, onOpen }: { title: string; items: RadarRow[]; icon: React.ReactNode; onOpen: (s: string) => void }) {
+  return
     <div>
       <div className="mb-2 flex items-center gap-1.5 text-[12px] font-semibold text-[var(--ha-muted)]">{icon}{title}</div>
       <div className="space-y-1">
@@ -133,9 +130,15 @@ function Movers({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => voi
         </button>)}
       </div>
     </div>;
+}
+
+function Movers({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => void }) {
+  const liquid = rows.filter(r => r.turnover24h >= LIQUID);
+  const up = [...liquid].sort((a, b) => b.change24h - a.change24h).slice(0, 5);
+  const down = [...liquid].sort((a, b) => a.change24h - b.change24h).slice(0, 5);
   return <div className="grid gap-5">
-    <List title="Naik terbesar" items={up} icon={<ArrowUp size={13} className="text-[var(--ha-bull)]"/>}/>
-    <List title="Turun terbesar" items={down} icon={<ArrowDown size={13} className="text-[var(--ha-bear)]"/>}/>
+    <MoversList onOpen={onOpen} title="Naik terbesar" items={up} icon={<ArrowUp size={13} className="text-[var(--ha-bull)]"/>}/>
+    <MoversList onOpen={onOpen} title="Turun terbesar" items={down} icon={<ArrowDown size={13} className="text-[var(--ha-bear)]"/>}/>
     <p className="text-[11px] leading-5 text-[var(--ha-faint)]">Hanya pair dengan volume 24 jam di atas $5 juta, supaya lonjakan di pasar tipis tidak mendominasi.</p>
   </div>;
 }

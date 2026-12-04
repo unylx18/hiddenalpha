@@ -53,11 +53,9 @@ function Bubbles({ msgs, mine, loading, empty }: { msgs: Msg[]; mine: "user" | "
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [msgs.length]);
   if (loading) return <div className="grid flex-1 place-items-center text-[var(--ha-faint)]"><Loader2 className="animate-spin" size={20}/></div>;
   if (!msgs.length) return <div className="flex-1 overflow-y-auto">{empty}</div>;
-  let lastDay = "";
   return <div className="flex-1 space-y-1.5 overflow-y-auto px-4 py-5 lg:px-6">
-    {msgs.map(m => {
-      const own = m.sender === mine, day = dayLabel(m.created_at), showDay = day !== lastDay;
-      lastDay = day;
+    {msgs.map((m, i) => {
+      const own = m.sender === mine, day = dayLabel(m.created_at), showDay = i === 0 || day !== dayLabel(msgs[i - 1].created_at);
       return <div key={m.id}>
         {showDay && <div className="my-4 text-center"><span className="rounded-full border border-[var(--ha-line)] bg-[var(--ha-panel-2)] px-3 py-1 text-[11px] text-[var(--ha-faint)]">{day}</span></div>}
         <div className={"flex " + (own ? "justify-end" : "justify-start")}>

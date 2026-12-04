@@ -112,8 +112,8 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
 function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
   const closed = items.filter(s => isClosed(s) && s.closedAt).sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!));
   if (!closed.length) return null;
-  let run = 0;
-  const curve = closed.map(s => (run += usd(s)));
+  const curve = closed.reduce<number[]>((acc, s) => { acc.push((acc[acc.length - 1] ?? 0) + usd(s)); return acc; }, []);
+  const run = curve[curve.length - 1] ?? 0;
   const lo = Math.min(0, ...curve), hi = Math.max(0, ...curve), span = hi - lo || 1;
   const W = 600, Ht = 120;
   const x = (i: number) => (closed.length === 1 ? W : (i / (closed.length - 1)) * W);
@@ -316,8 +316,11 @@ export default function SignalFeedTable() {
   const router = useRouter();
   // Radar heatmap links here with ?symbol=XYZUSDT to show that coin's signals.
   useEffect(() => {
-    const q = new URLSearchParams(window.location.search).get("symbol");
-    if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
+    const t = window.setTimeout(() => {
+      const q = new URLSearchParams(window.location.search).get("symbol");
+      if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
+    }, 0);
+    return () => window.clearTimeout(t);
   }, []);
   const live = useMemo(() => [...new Set(feed.items.filter(s => s.status === "PENDING" || s.status === "OPEN").map(s => s.symbol))], [feed.items]);
   const prices = useLivePrices(live);

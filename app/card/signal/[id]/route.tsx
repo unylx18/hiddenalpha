@@ -34,7 +34,8 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const cat = ENGINES[s.engine ?? ""]?.name ?? s.timeframe;
 
   // Mini chart: closes from a little before the signal to the exit.
-  let path = "", entryY = 0, W = 920, H = 300;
+  let path = "", entryY = 0;
+  const W = 920, H = 300;
   try {
     const step = TF_MS[s.timeframe] ?? 36e5;
     const from = Date.parse(s.signal_at) - 30 * step, to = Date.parse(s.closed_at) + 4 * step;
