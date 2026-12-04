@@ -43,14 +43,16 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const route = usePathname();
+  const terminalOwnsHeader = route === "/terminal";
   const close = useCallback(() => setOpen(false), []);
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <TerminalSidebar/>
     <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
-      <div className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:hidden">
+      {!terminalOwnsHeader && <div className="sticky top-0 z-40 flex h-14 items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:hidden">
         <Link href="/radar" aria-label="Hidden Alpha"><Logo size={28}/></Link>
         <div className="ml-auto"><SignalBell/></div>
-      </div>
+      </div>}
       {children}
     </div>
     <BottomTabs onMore={() => setOpen(true)}/>
