@@ -147,7 +147,7 @@ function RangeBar({ pos }: { pos: number | null }) {
   </span>;
 }
 
-export default function MarketRadar() {
+export default function MarketRadar({ telegramEnabled = false }: { telegramEnabled?: boolean }) {
   const router = useRouter();
   const u = useUniverse(true, 20_000);
   const { fav, toggle } = useFavorites();
@@ -310,7 +310,7 @@ export default function MarketRadar() {
           Funding dinormalkan ke periode 8 jam agar kontrak 1, 4 dan 8 jam bisa dibandingkan. Funding positif tinggi berarti posisi long membayar short (pasar ramai long); negatif sebaliknya. Ini data pasar, bukan sinyal beli atau jual.
         </p>
       </section>
-      <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length}/></div>
+      <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length} enabled={telegramEnabled}/></div>
     </div>
   </main>;
 }

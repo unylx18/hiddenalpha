@@ -124,7 +124,7 @@ export default function AccountSettings(props: {
     </Card>
 
     <Card icon={Send} title="Alert Telegram">
-      {!props.telegramBot ? <p className="text-[13px] leading-6 text-[var(--ha-muted)]">Segera hadir: setiap sinyal baru dan hasilnya langsung ke Telegram kamu.</p>
+      {!props.telegramBot ? <p className="text-[13px] leading-6 text-[var(--ha-muted)]">Alert Telegram belum diaktifkan. Tidak ada tombol hubung sampai botnya dipasang.</p>
         : tg ? <div className="space-y-3">
           <p className="flex items-center gap-2 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> Terhubung{tg.username ? ` sebagai @${tg.username}` : ""}</p>
           <p className="text-[12px] text-[var(--ha-muted)]">Kamu menerima sinyal baru, hasil TP/SL, selama trial atau paket aktif.</p>

@@ -20,7 +20,9 @@ const features = [
   { icon: LineChart, title: "Terminal untuk pair apa pun", body: "Buka chart TradingView dan analisis multi-timeframe untuk koin mana saja, dari BTC sampai koin baru. Cari dengan ⌘K." },
   { icon: ShieldCheck, title: "Kalkulator risiko & discipline check", body: "Hitung ukuran posisi dari modal dan % risiko, lalu dapat peringatan sebelum rencana trade melanggar aturanmu sendiri." },
   { icon: BellRing, title: "Sinyal setiap hari, track record publik", body: "Tiga kategori: Intraday 15m, Swing 4 Jam dan Trend Harian, lengkap dengan entry, stop dan target atau exit trailing. Setiap hasil dicatat apa adanya, menang atau kalah." },
-  { icon: Send, title: "Alert ke Telegram", body: "Sinyal baru dan hasil TP/SL langsung masuk ke Telegram, walaupun terminal tidak dibuka." },
+  { icon: Send, title: "Alert ke Telegram", body: process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim()
+    ? "Sinyal baru dan hasil TP/SL langsung masuk ke Telegram, walaupun terminal tidak dibuka."
+    : "Notifikasi desktop saat terminal terbuka. Alert Telegram belum diaktifkan." },
   { icon: BookOpen, title: "Jurnal & portofolio", body: "Catat setiap trade dengan rencana dan hasilnya. Lihat win rate, rata-rata R, eksposur dan drawdown." },
 ];
 

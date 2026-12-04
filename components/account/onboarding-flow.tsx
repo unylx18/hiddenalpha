@@ -110,7 +110,7 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
 
       {step === 2 && <div>
         <h2 className="mb-1 flex items-center gap-2 text-[13px] font-bold"><BellRing size={15} className="text-[var(--ha-cyan)]"/> Dapat notifikasi saat ada sinyal</h2>
-        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">Notifikasi desktop menampilkan pair, arah, entry, take profit dan stop loss selama terminal terbuka di tab. Untuk alert di HP, hubungkan Telegram di halaman Akun.</p>
+        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">Notifikasi desktop menampilkan pair, arah, entry, take profit dan stop loss selama terminal terbuka di tab.{process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim() ? " Untuk alert di HP, hubungkan Telegram di halaman Akun." : " Alert Telegram belum diaktifkan."}</p>
         {alerts === "granted"
           ? <p className="flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> Notifikasi aktif.</p>
           : alerts === "unsupported"

@@ -13,7 +13,7 @@ const MOVE_OPTIONS: [number | null, string][] = [[null, "Mati"], [3, "±3%"], [5
  * Telegram alert settings for Radar favourites. The server checks every 10 minutes and sends
  * each alert at most once per day per coin and direction, so this stays quiet by design.
  */
-export default function RadarAlertsPanel({ favorites }: { favorites: number }) {
+export default function RadarAlertsPanel({ favorites, enabled = false }: { favorites: number; enabled?: boolean }) {
   const [userId, setUserId] = useState<string | null>(null);
   const [linked, setLinked] = useState<{ username: string | null } | null | undefined>(undefined);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
@@ -58,10 +58,12 @@ export default function RadarAlertsPanel({ favorites }: { favorites: number }) {
         <p className="mt-0.5 text-[12px] leading-5 text-[var(--ha-muted)]">
           {linked === undefined ? "Memeriksa koneksi Telegram…"
             : linked ? <>Terkirim ke {linked.username ? `@${linked.username}` : "Telegram kamu"} · berlaku untuk {favorites} koin favorit. Maksimal satu alert per koin per hari.</>
-            : <>Tandai koin dengan ☆, lalu hubungkan Telegram supaya kamu dikabari saat koin itu bergerak tajam atau funding-nya ekstrem.</>}
+            : enabled
+              ? <>Tandai koin dengan ☆, lalu hubungkan Telegram supaya kamu dikabari saat koin itu bergerak tajam atau funding-nya ekstrem.</>
+              : <>Alert Telegram belum diaktifkan. Favorit tetap tersimpan di akun ini.</>}
         </p>
       </div>
-      {linked === null && <Link href="/account" className="ha-btn-primary"><Send size={14}/> Hubungkan Telegram</Link>}
+      {enabled && linked === null && <Link href="/account" className="ha-btn-primary"><Send size={14}/> Hubungkan Telegram</Link>}
       {(saving || saved) && <span className="flex items-center gap-1 text-[12px] text-[var(--ha-muted)]">
         {saving ? <Loader2 size={13} className="animate-spin"/> : <Check size={13} className="text-[var(--ha-bull)]"/>}{saving ? "Menyimpan" : "Tersimpan"}</span>}
     </div>

@@ -59,8 +59,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
           <div className="text-[14px] font-semibold text-[var(--ha-muted)]">{p.name}</div>
           <div className="mt-2 text-[30px] font-bold tabular-nums">{formatIdr(p.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{id === "yearly" ? "tahun" : "bulan"}</span></div>
           <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{id === "yearly" ? `Gratis 2 bulan · ${formatIdr(Math.round(p.priceIdr / 12))}/bulan` : "Bayar per bulan, tanpa perpanjangan otomatis"}</div>
-          <div className="mt-5"><CheckoutButton plan={id} enabled={paymentsLive} label={a.tier === id ? "Perpanjang" : a.hasAccess && a.tier !== "trial" ? "Ganti / perpanjang" : "Pilih paket"}/></div>
-          <p className="mt-3 text-[11px] leading-5 text-[var(--ha-faint)]">Bayar dengan QRIS, virtual account bank, e-wallet atau kartu lewat Xendit. Bayar lebih awal menambah masa aktif di atas sisa yang ada.</p>
+          <div className="mt-5"><CheckoutButton plan={id} enabled={paymentsLive} label={!paymentsLive ? "Belum tersedia" : a.tier === id ? "Perpanjang" : a.hasAccess && a.tier !== "trial" ? "Ganti / perpanjang" : "Pilih paket"}/></div>
+          <p className="mt-3 text-[11px] leading-5 text-[var(--ha-faint)]">{paymentsLive ? "Bayar dengan QRIS, virtual account bank, e-wallet atau kartu lewat Xendit. Bayar lebih awal menambah masa aktif di atas sisa yang ada." : "Checkout Xendit menyala setelah kunci sandbox atau production diisi. Sampai itu, pembayaran lewat kontak di bawah."}</p>
         </div>;
       })}
     </section>}
