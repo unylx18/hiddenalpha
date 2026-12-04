@@ -1,10 +1,10 @@
+import { publicMarketJson } from "./bybit-public";
 import { toRadarRow, type RadarRow } from "@/lib/trading/v2/market-pulse";
 
 /**
  * Every Bybit USDT linear perpetual that is trading, from one tickers call
  * (cached 15 s per server instance) plus instrument metadata (cached 1 h).
  */
-const API = "https://api.bybit.id";
 const TICKERS_TTL = 15_000;
 const INSTRUMENTS_TTL = 3_600_000;
 
@@ -14,13 +14,7 @@ let instrumentsPending: Promise<Instruments> | null = null;
 let tickers: { at: number; rows: RadarRow[] } | null = null;
 let tickersPending: Promise<RadarRow[]> | null = null;
 
-async function getJson(path: string) {
-  const res = await fetch(API + path, { cache: "no-store", signal: AbortSignal.timeout(8_000) });
-  if (!res.ok) throw new Error(`Bybit ${res.status}`);
-  const j = await res.json() as { retCode: number; retMsg: string; result: { list?: unknown[]; nextPageCursor?: string } };
-  if (j.retCode !== 0) throw new Error(j.retMsg || "Bybit error");
-  return j.result;
-}
+async function getJson(path: string) { return (await publicMarketJson(path)).result; }
 
 async function loadInstruments(): Promise<Instruments> {
   const trading = new Map<string, number>();
@@ -33,6 +27,7 @@ async function loadInstruments(): Promise<Instruments> {
     cursor = r.nextPageCursor ?? "";
     if (!cursor) break;
   }
+  if (!trading.size) throw new Error("No tradable instruments");
   return { at: Date.now(), trading };
 }
 
@@ -52,6 +47,7 @@ async function loadTickers(): Promise<RadarRow[]> {
     const row = toRadarRow(t, inst?.trading.get(sym));
     if (row) rows.push(row);
   }
+  if (!rows.length) throw new Error("No valid market data");
   rows.sort((a, b) => b.turnover24h - a.turnover24h);
   return rows;
 }

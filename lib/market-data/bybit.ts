@@ -1,3 +1,4 @@
+import { publicMarketJson } from "./bybit-public";
 const BYBIT_API_URL = "https://api.bybit.id";
 
 export type BybitKline = {
@@ -36,30 +37,9 @@ export async function getBybitKlines(
     );
   }
 
-  const response = await fetch(
-    url.toString(),
-    {
-      cache: "no-store",
-      signal,
-    }
-  );
+  const result = await publicMarketJson(url.pathname + url.search, signal);
 
-  if (!response.ok) {
-    throw new Error(
-      `Bybit API error: ${response.status}`
-    );
-  }
-
-  const result = await response.json();
-
-  if (result.retCode !== 0) {
-    throw new Error(
-      result.retMsg ||
-        "Bybit API error"
-    );
-  }
-
-  return (result.result.list ?? []).map(
+  return ((result.result.list ?? []) as string[][]).map(
     (item: string[]) => ({
       openTime: Number(item[0]),
       open: item[1],

@@ -1,3 +1,4 @@
+import { publicMarketJson } from "./bybit-public";
 const BYBIT_API_URL = "https://api.bybit.id";
 
 export type BybitTicker = {
@@ -21,26 +22,8 @@ export async function getBybitTicker(
   url.searchParams.set("category", "linear");
   url.searchParams.set("symbol", symbol);
 
-  const response = await fetch(url.toString(), {
-    cache: "no-store",
-    signal,
-  });
-
-  if (!response.ok) {
-    throw new Error(
-      `Bybit ticker API error: ${response.status}`
-    );
-  }
-
-  const result = await response.json();
-
-  if (result.retCode !== 0) {
-    throw new Error(
-      result.retMsg || "Bybit ticker API error"
-    );
-  }
-
-  const ticker = result.result.list?.[0];
+  const result = await publicMarketJson(url.pathname + url.search, signal);
+  const ticker = result.result.list?.[0] as Record<string, string> | undefined;
 
   if (!ticker) {
     throw new Error(
