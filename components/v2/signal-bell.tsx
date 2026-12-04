@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
+import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
@@ -22,7 +23,7 @@ const notified = new Set<string>();
 function notify(fresh: FeedSignal[]) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const groups = new Map<string, FeedSignal[]>();
-  for (const s of fresh) {
+  for (const s of fresh.filter(s => canNotifyNew(s))) {
     const key = `${s.engine}|${s.signalAt}`;
     const list = groups.get(key) ?? [];
     list.push(s);
@@ -36,15 +37,17 @@ function notify(fresh: FeedSignal[]) {
     try {
       if (list.length === 1) {
         const s = list[0];
-        new Notification(`${s.side} ${s.symbol} · ${cat}`, {
-          body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}\n${pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}`,
+        const alert = new Notification(`${s.side} ${s.symbol} · ${cat}${s.status === "OPEN" ? " · aktif" : ""}`, {
+          body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}\n${s.status === "PENDING" ? pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : "Entry sudah terisi; posisi aktif."}`,
           icon: "/icon.svg", tag,
         });
+        alert.onclick = () => { window.focus(); window.location.assign(`/signals/${s.id}`); alert.close(); };
       } else {
-        new Notification(`${list.length} sinyal baru · ${cat}`, {
-          body: list.map(s => `${s.side} ${s.symbol.replace(/USDT$/, "")} · entry ${formatPrice(s.entry)} · SL ${formatPrice(s.stop)}`).join("\n"),
+        const alert = new Notification(`${list.length} sinyal baru · ${cat}`, {
+          body: list.map(s => `${s.side} ${s.symbol.replace(/USDT$/, "")} · ${s.status === "OPEN" ? "aktif" : "menunggu entry"} ${formatPrice(s.entry)} · SL ${formatPrice(s.stop)}`).join("\n"),
           icon: "/icon.svg", tag,
         });
+        alert.onclick = () => { window.focus(); window.location.assign("/signals"); alert.close(); };
       }
     } catch { /* some browsers only allow notifications from a service worker */ }
   }
@@ -101,11 +104,11 @@ export default function SignalBell() {
         {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? "Loading…" : "No signals yet. New ones appear here automatically."}</p>}
         {live.slice(0, 20).map(s => {
           const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
-          return <Link key={s.id} href="/signals" onClick={() => setOpen(false)}
+          return <Link key={s.id} href={`/signals/${s.id}`} onClick={() => setOpen(false)}
             className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
             <div className="flex items-center justify-between gap-2">
               <span className={"rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " +
-                (isNew ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>NEW SIGNAL</span>
+                (isNew && canNotifyNew(s) ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{s.status === "PENDING" ? (canNotifyNew(s) ? "MENUNGGU ENTRY" : "BATAS WAKTU LEWAT") : s.status === "OPEN" ? "BERJALAN" : s.status === "EXPIRED" ? "BATAL" : s.status === "WIN" ? "PROFIT" : s.status === "LOSS" ? "LOSS" : s.status === "TIMEOUT" ? "SELESAI" : s.status}</span>
               <span className="text-[11px] text-[var(--ha-faint)]">{timeAgo(s.signalAt)}</span>
             </div>
             <div className="mt-1.5 text-[13px]">
@@ -116,7 +119,7 @@ export default function SignalBell() {
             <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
               Entry {formatPrice(s.entry)} · {s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
             </div>
-            {s.status === "PENDING" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
+            {s.status === "PENDING" && canNotifyNew(s) && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
             {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">Berjalan</div>}
             {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</div>}
           </Link>;
