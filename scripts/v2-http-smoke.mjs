@@ -43,7 +43,7 @@ try {
   assert.equal(ready, true, "Built Next.js server was not ready within 25s");
 
   for (const [path, marker] of [
-    ["/", "Trading pakai rencana"],
+    ["/", "Trade dengan rencana"],
     ["/login", "Selamat datang kembali"],
     ["/signup", "gratis 7 hari"],
     ["/signup?ref=ABCD234", "14 hari"],
