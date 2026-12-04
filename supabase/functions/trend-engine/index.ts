@@ -14,6 +14,7 @@
 // The daily channel exit is unchanged. Deploy with the CLI so the exit-policy import bundles.
 import { EXIT_PROFILES, blendedR, statusForClose, stepExit } from "../../../lib/trading/v2/exit-policy.ts";
 import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
+import { correlationAllows } from "../../../lib/trading/v2/correlation-cap.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -151,6 +152,8 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
   const inserts: Record<string, unknown>[] = [];
   const count = (s: Side) => open.filter(x => x.side === s).length + inserts.filter(x => x.side === s).length;
   const busy = new Set(open.map(x => x.symbol));
+  const live = await (await rest("ha_signals?select=symbol,side&source=eq.live&status=in.(PENDING,OPEN)&limit=300", { headers: { Prefer: "" } })).json() as { symbol: string; side: Side }[];
+  const accepted: { symbol: string; side: Side }[] = [];
   for (const symbol of UNIVERSE) {
     if (busy.has(symbol)) continue;
     try {
@@ -160,6 +163,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
       const { hh, ll } = channel(d, i, 20), c = d[i].c;
       const side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
       if (!side || count(side) >= MAX_PER_SIDE) continue;
+      if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
       const a = atr(d)[i];
       // Entry: open of the 00:00 UTC hourly candle (the first price after the decision).
       const h1 = await klines(symbol, "60", 2, now, dayClose, false);
@@ -187,6 +191,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
         ],
       });
       busy.add(symbol);
+      accepted.push({ symbol, side });
     } catch (e) { console.error("scan", symbol, String(e)); }
   }
   if (inserts.length) await rest("ha_signals?on_conflict=symbol,timeframe,signal_at", {

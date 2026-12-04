@@ -16,6 +16,7 @@ import {
   EXIT_PROFILES, blendedPct, blendedR, statusForClose, stepExit,
 } from "../../../lib/trading/v2/exit-policy.ts";
 import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
+import { correlationAllows } from "../../../lib/trading/v2/correlation-cap.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -204,12 +205,16 @@ async function swingScan(now: number, open: SwingRow[]) {
       reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
+  const live = await liveSides();
   const rows: Record<string, unknown>[] = [];
+  const accepted: { symbol: string; side: Side }[] = [];
   for (const symbol of SWING_UNIVERSE) {
     const row = found.get(symbol);
     if (!row) continue;
     const side = row.side as Side;
     if (perSide(side) + rows.filter(x => x.side === side).length >= MAX_PER_SIDE) continue;
+    if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
+    accepted.push({ symbol, side });
     rows.push(row);
   }
   await insert(SWING, rows);
@@ -291,8 +296,23 @@ async function intraScan(now: number, busy: Set<string>) {
       valid_until: iso(barClose + 3 * M15),
       reasons: [`Pullback ke VWAP harian searah tren 1 jam (${o.side === "LONG" ? "naik" : "turun"})`, "Entry limit di VWAP. Breakeven di +1R, 50% di +1,5R, sisanya trailing atau target 2R"] });
   });
-  await insert(INTRA, rows);
-  return rows.length;
+  const live = await liveSides();
+  const kept: Record<string, unknown>[] = [];
+  const accepted: { symbol: string; side: Side }[] = [];
+  for (const symbol of INTRA_UNIVERSE) {
+    const row = rows.find(r => r.symbol === symbol);
+    if (!row) continue;
+    const side = row.side as Side;
+    if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
+    accepted.push({ symbol, side });
+    kept.push(row);
+  }
+  await insert(INTRA, kept);
+  return kept.length;
+}
+
+async function liveSides(): Promise<{ symbol: string; side: Side }[]> {
+  return select(SWING, "ha_signals?select=symbol,side&source=eq.live&status=in.(PENDING,OPEN)&limit=300");
 }
 
 // ---------- runs ----------
