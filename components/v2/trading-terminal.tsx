@@ -351,11 +351,11 @@ export default function TradingTerminal() {
   const base = symbol.endsWith("USDT") ? symbol.slice(0, -4) : symbol;
 
   return <main className="min-w-0">
-    <header className="sticky top-14 z-30 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.88)] backdrop-blur-xl lg:top-0">
-      <div className="flex items-center gap-2 px-3 py-2.5 lg:px-5">
-        <div className="relative min-w-0 flex-1 sm:max-w-[360px]">
+    <header className="sticky top-0 z-40 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.88)] backdrop-blur-xl">
+      <div className="flex flex-wrap items-center gap-2 px-3 py-2.5 lg:px-5">
+        <div className="relative min-w-0 flex-1 max-[360px]:basis-full sm:max-w-[360px]">
           <div className="flex items-center gap-2 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-surface)] px-3 py-2 focus-within:border-[var(--ha-cyan)]">
-            <Search size={15} className="text-[var(--ha-faint)]"/>
+            <Search size={15} className="shrink-0 text-[var(--ha-faint)]"/>
             <input ref={searchRef} value={query} onFocus={() => setSearchOpen(true)} onBlur={() => window.setTimeout(() => setSearchOpen(false), 120)}
               onChange={e => { setQuery(e.target.value); setHi(0); setSearchOpen(true); }}
               onKeyDown={e => {
@@ -381,7 +381,7 @@ export default function TradingTerminal() {
           <button type="button" aria-pressed={!fxTab} onClick={() => { if (fxTab) pick("BTCUSDT"); }}>Crypto</button>
           <button type="button" aria-pressed={fxTab} onClick={() => { if (!fxTab) pick("XAUUSDT"); }}>Forex & Emas</button>
         </div>
-        <div className="ml-auto hidden lg:block"><SignalBell/></div>
+        <div className="ml-auto shrink-0"><SignalBell/></div>
       </div>
       <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
         {(fxTab ? FX_TAB.map(f => f.id) : chips).map(id => {
