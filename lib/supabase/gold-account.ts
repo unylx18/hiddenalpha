@@ -3,7 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 
 // Only the signed-in user's access token is forwarded; the Edge Function
 // independently verifies identity, subscription and admin status.
-export async function goldAccountRequest(body: {action:"read"}|{action:"provision";confirm:string}) {
+export async function goldAccountRequest(body: {action:"read"}|{action:"provision"|"provision-ledger";confirm:string}) {
  const supabase=await createClient();
  const {data:{session}}=await supabase.auth.getSession();
  if(!session?.access_token)return {ok:false,status:401,body:{success:false,error:"Sign in required"}};
