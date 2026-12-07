@@ -1,0 +1,26 @@
+name: Gold continuous runtime verification
+on:
+  push:
+    branches: [research/gold-biquote-provider-probe]
+    paths: ['workers/gold-collector/**','lib/market-data/gold-signalr-session.mjs','scripts/gold-signalr-session.test.mjs','scripts/gold-native-stream-smoke.mjs','.github/workflows/gold-runtime-verify.yml']
+permissions:
+  contents: read
+jobs:
+  runtime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Collector regression and protocol tests
+        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs
+      - name: Native WebSocket live verification
+        run: node scripts/gold-native-stream-smoke.mjs
+      - name: Cloudflare deployment bundle dry run (no account changes)
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.171.0 deploy --dry-run --config workers/gold-collector/wrangler.jsonc --outdir "$RUNNER_TEMP/gold-worker"
