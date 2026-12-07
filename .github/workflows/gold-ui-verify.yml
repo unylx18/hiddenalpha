@@ -1,0 +1,27 @@
+name: Gold Signals UI local preview verification
+on:
+  push:
+    branches: [feat/gold-signals-ui-local]
+permissions:
+  contents: read
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Install locked app dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Gold regression suite
+        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs scripts/gold-feed.test.mjs
+      - name: Application typecheck and production build
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+          NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: local-ci-placeholder
+        run: npm run build
