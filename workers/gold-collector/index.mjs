@@ -1,0 +1,96 @@
+import {DurableObject} from "cloudflare:workers";
+import {createGoldMinuteCollector} from "../../lib/market-data/gold-minute-collector.mjs";
+import {validateGoldMinute,completedGoldBuckets} from "../../lib/market-data/gold-timeframe-aggregation.mjs";
+import {createGoldSignalRSession,GOLD_HUB_URL} from "../../lib/market-data/gold-signalr-session.mjs";
+
+// A single account-local collector. No public market-data or signal endpoints.
+export class GoldCollector extends DurableObject {
+  constructor(ctx,env){
+    super(ctx,env);
+    this.ctx=ctx; this.env=env; this.sql=ctx.storage.sql;
+    this.collector=createGoldMinuteCollector();
+    this.socket=null;this.session=null;this.timer=null;
+    this.lastAttempt=0;this.lastTickAt=0;this.connectedAt=0;this.lastFault=null;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candles (minutes INTEGER NOT NULL CHECK(minutes IN (1,5,60,240)), start INTEGER NOT NULL, end INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(minutes,start), CHECK(end=start+minutes*60000))");
+  }
+  persist(bar,now){
+    validateGoldMinute(bar);
+    if(bar.end>now)throw new Error("future candle");
+    this.ctx.storage.transactionSync(()=>{
+      const write=(b,minutes)=>{
+        const payload=JSON.stringify({...b,minutes});
+        const previous=this.sql.exec("SELECT payload FROM gold_candles WHERE minutes=? AND start=?",minutes,b.start).toArray()[0];
+        if(previous){if(previous.payload!==payload)throw new Error("conflicting candle");return;}
+        this.sql.exec("INSERT INTO gold_candles(minutes,start,end,payload) VALUES(?,?,?,?)",minutes,b.start,b.end,payload);
+      };
+      const prior=this.sql.exec("SELECT max(start) AS start FROM gold_candles WHERE minutes=1").one().start;
+      if(prior!==null&&bar.start<prior)throw new Error("out-of-order candle");
+      write(bar,1);
+      // Only read the 240-minute tail on a completed 5-minute boundary.
+      if(bar.end%300000===0){
+        const tail=this.sql.exec("SELECT payload FROM gold_candles WHERE minutes=1 AND end<=? ORDER BY start DESC LIMIT 240",bar.end).toArray().reverse().map(x=>JSON.parse(x.payload));
+        for(const c of completedGoldBuckets(tail,now))write(c,c.minutes);
+      }
+    });
+  }
+  stop(reason){
+    const socket=this.socket;this.socket=null;
+    this.session?.close();this.session=null;
+    if(this.timer!==null){clearInterval(this.timer);this.timer=null;}
+    this.collector.reset();
+    this.lastFault=reason;this.connectedAt=0;
+    if(socket)try{socket.close(1000,"collector reset");}catch{}
+  }
+  connect(now){
+    if(this.socket||now-this.lastAttempt<30000)return;
+    this.lastAttempt=now;this.collector.reset();
+    let socket;
+    try{socket=new WebSocket(GOLD_HUB_URL);}catch{this.lastFault="socket create failed";return;}
+    this.socket=socket;this.connectedAt=now;this.lastTickAt=0;
+    const session=createGoldSignalRSession({
+      send:data=>{if(this.socket!==socket||socket.readyState!==1)throw new Error("socket unavailable");socket.send(data);},
+      onTick:(tick,receivedAt)=>{
+        if(this.socket!==socket)return;
+        const before=this.collector.stats().accepted;
+        const bar=this.collector.ingest(tick,receivedAt);
+        if(this.collector.stats().accepted>before)this.lastTickAt=receivedAt;
+        if(bar)this.persist(bar,receivedAt);
+      },
+      onFault:reason=>{if(this.socket===socket)this.stop(reason);}
+    });
+    this.session=session;
+    socket.addEventListener("open",()=>{if(this.socket===socket)try{session.start();}catch{this.stop("handshake send failed");}});
+    socket.addEventListener("message",event=>{if(this.socket===socket)session.receive(event.data);});
+    socket.addEventListener("error",()=>{if(this.socket===socket)this.stop("socket error");});
+    socket.addEventListener("close",()=>{if(this.socket===socket)this.stop("socket closed");});
+    this.timer=setInterval(()=>{
+      if(this.socket!==socket)return;
+      const t=Date.now();
+      if(t-this.connectedAt>30000&&session.status()!=="ready"){this.stop("connection timeout");return;}
+      if(t-(this.lastTickAt||this.connectedAt)>90000){this.stop("quote timeout");return;}
+      session.keepAlive(t);
+    },10000);
+  }
+  async fetch(request){
+    // The outer Worker never forwards public HTTP requests. Only its scheduled handler calls this.
+    if(request.method!=="POST"||new URL(request.url).pathname!=="/maintain")return new Response(null,{status:404});
+    const now=Date.now();
+    if(this.env.GOLD_COLLECTOR_ENABLED!=="true"){
+      if(this.socket)this.stop("disabled");
+      return Response.json({enabled:false});
+    }
+    this.connect(now);
+    const counts=this.sql.exec("SELECT minutes,count(*) AS n,max(end) AS lastEnd FROM gold_candles GROUP BY minutes").toArray();
+    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,counts});
+  }
+}
+export default {
+  fetch(){return new Response(null,{status:404});},
+  async scheduled(_event,env){
+    const stub=env.GOLD_COLLECTOR.get(env.GOLD_COLLECTOR.idFromName("xauusd-singleton-v1"));
+    const response=await stub.fetch("https://internal/maintain",{method:"POST"});
+    if(!response.ok)throw new Error("collector maintenance failed");
+    // Diagnostics only. Never log prices, credentials or raw market data.
+    console.log("gold-collector",await response.json());
+  }
+};
