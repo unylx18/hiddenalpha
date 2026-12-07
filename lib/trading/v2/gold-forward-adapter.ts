@@ -2,6 +2,7 @@
 import {GoldM1Shadow,m1ShadowEntry,type M1Pair,type M1Candidate} from "./gold-m1-shadow.ts";
 import {GoldM5Shadow,m5ShadowEntry,type M5Candidate} from "./gold-m5-shadow.ts";
 import {goldCandidates,shadowEntry,type GoldBar,type GoldCandidate} from "./gold-shadow.ts";
+import {createGoldDailyWarmup} from "../../market-data/gold-daily-warmup.mjs";
 import {validateGoldMinute} from "../../market-data/gold-timeframe-aggregation.mjs";
 
 type Minute = Pick<M1Pair,"bid"|"ask"> & {start:number;end:number;symbol:"XAUUSD";source:"biquote";quality:"observed-contiguous";mid:M1Pair["bid"];tickCount:number};
@@ -24,9 +25,9 @@ export class GoldForwardAdapter {
   private tail:Minute[]=[];
   private frames:{60:GoldBar[];240:GoldBar[];1440:GoldBar[]}={60:[],240:[],1440:[]};
   private last=-Infinity;
-  // D1 is deliberately unseeded until a separately validated session-aware warm-up feed exists.
-  // H4 is therefore blocked rather than using daily bars with silent gaps.
-  status(){return {lastClose:Number.isFinite(this.last)?this.last+MIN:null,h1Bars:this.frames[60].length,h4Bars:this.frames[240].length,d1Bars:this.frames[1440].length,h1WarmupCountMet:this.frames[240].length>=53&&this.frames[60].length>=53,m1m5WarmupCountMet:this.frames[240].length>=53&&this.frames[60].length>=53,h4Ready:false};}
+  private daily=createGoldDailyWarmup();
+  // Counts are necessary warm-up conditions only, not entry authorization.
+  status(){const h1=this.frames[60].length,h4=this.frames[240].length,d1=this.frames[1440].length;return {lastClose:Number.isFinite(this.last)?this.last+MIN:null,h1Bars:h1,h4Bars:h4,d1Bars:d1,h1WarmupCountMet:h4>=53&&h1>=53,m1m5WarmupCountMet:h4>=53&&h1>=53,h4Ready:h4>=53&&d1>=53,h4ExpansionWarmupCountMet:h4>=74&&d1>=53,dailyCoverage:this.daily.status()};}
   push(b:Minute,asOf:number):Candidate[]{
     validateGoldMinute(b);
     if(!Number.isSafeInteger(asOf)||b.end>asOf||b.start<=this.last)throw new Error("Invalid forward chronology");
@@ -39,6 +40,7 @@ export class GoldForwardAdapter {
         if(bar)this.frames[n].push(bar);
       }
     }
+    this.frames[1440].push(...this.daily.push(b,asOf));
     const out:Candidate[]=[];
     if(one)out.push(one);
     if(five)out.push(five);
