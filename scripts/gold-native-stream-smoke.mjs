@@ -1,0 +1,16 @@
+import {createGoldSignalRSession,GOLD_HUB_URL} from "../lib/market-data/gold-signalr-session.mjs";
+import {createGoldMinuteCollector} from "../lib/market-data/gold-minute-collector.mjs";
+const collector=createGoldMinuteCollector();
+const socket=new WebSocket(GOLD_HUB_URL);
+let fault=null,ready=false,ticks=0;
+const s=createGoldSignalRSession({send:x=>socket.send(x),onTick:(tick,now)=>{ticks++;collector.ingest(tick,now);},onFault:reason=>{fault=reason;socket.close();}});
+socket.addEventListener("open",()=>s.start());
+socket.addEventListener("message",e=>{s.receive(e.data);if(s.status()==="ready")ready=true;});
+socket.addEventListener("error",()=>{fault="socket error";});
+socket.addEventListener("close",()=>{if(!ready)fault??="socket closed before subscription";});
+const timer=setInterval(()=>s.keepAlive(),10000);
+await new Promise(resolve=>setTimeout(resolve,25000));
+clearInterval(timer);s.close();socket.close();
+const stats=collector.stats();
+console.log(JSON.stringify({ready,ticks,accepted:stats.accepted,rejected:stats.rejected,fault}));
+if(!ready||stats.accepted<2||fault)process.exitCode=1;
