@@ -29,6 +29,15 @@ Deno.serve(async(req)=>{
   const isAdmin=admin.data===true;
   const raw=await req.text();if(raw.length>1024)return reply(413,{success:false,error:"Invalid request"});
   let body;try{body=JSON.parse(raw);}catch{return reply(400,{success:false,error:"Invalid request"});}
+  if(body?.action==="provision-ledger"){
+   if(!isAdmin)return reply(403,{success:false,error:"Admin access required"});
+   if(body.confirm!=="START_GOLD_PAPER_TRIAL")return reply(400,{success:false,error:"Explicit confirmation required"});
+   const token=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,"0")).join("");
+   const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(token))),x=>x.toString(16).padStart(2,"0")).join("");
+   const provisioned=await call("/rest/v1/rpc/ha_gold_provision_ledger",adminHeaders,{p_hash:hash});
+   if(!provisioned.ok||provisioned.data!==true)return reply(provisioned.ok?409:503,{success:false,error:provisioned.ok?"Ledger credential already provisioned":"Ledger provisioning failed"});
+   return reply(200,{success:true,token});
+  }
   if(body?.action==="provision"){
    if(!isAdmin)return reply(403,{success:false,error:"Admin access required"});
    if(body.confirm!=="CREATE_GOLD_COLLECTOR_TOKEN")return reply(400,{success:false,error:"Explicit confirmation required"});
@@ -39,12 +48,13 @@ Deno.serve(async(req)=>{
    return reply(200,{success:true,token});
   }
   if(body?.action!=="read")return reply(400,{success:false,error:"Invalid action"});
-  const [health,ledger,token]=await Promise.all([
+  const [health,ledger,token,control]=await Promise.all([
    call("/rest/v1/ha_gold_runtime_health?collector=eq."+singleton+"&select=observed_at,received_at,session,last_tick_at,m1_close,h1_bars,h4_bars,d1_bars,replayed,blocked",adminHeaders),
-   call("/rest/v1/ha_gold_trial_signals?select=id,symbol,strategy,side,status,signal_at,expires_at,entry,stop,target,net_r,closed_at,simulated&order=signal_at.desc&limit=300",adminHeaders),
-   isAdmin?call("/rest/v1/ha_gold_ingress_key?collector=eq."+singleton+"&select=collector",adminHeaders):Promise.resolve(null)
+   call("/rest/v1/ha_gold_trial_signals?select=id,symbol,strategy,side,status,signal_at,expires_at,entry,stop,target,net_r,closed_at,simulated,model,decision_at&order=signal_at.desc&limit=300",adminHeaders),
+   isAdmin?call("/rest/v1/ha_gold_ingress_key?collector=eq."+singleton+"&select=collector",adminHeaders):Promise.resolve(null),
+   call("/rest/v1/ha_gold_ledger_control?collector=eq."+singleton+"&select=enabled,trial_start,trial_end",adminHeaders)
   ]);
   if(!health.ok||!ledger.ok||!Array.isArray(health.data)||!Array.isArray(ledger.data))return reply(503,{success:false,error:"Gold database unavailable"});
-  return reply(200,{success:true,health:health.data[0]??null,items:ledger.data,isAdmin,canProvision:isAdmin&&token?.ok===true,tokenProvisioned:isAdmin&&Array.isArray(token?.data)&&token.data.length>0});
+  return reply(200,{success:true,health:health.data[0]??null,items:ledger.data,isAdmin,canProvision:isAdmin&&token?.ok===true,tokenProvisioned:isAdmin&&Array.isArray(token?.data)&&token.data.length>0,trialControl:control.ok&&Array.isArray(control.data)?control.data[0]??null:null});
  }catch{return reply(503,{success:false,error:"Gold server unavailable"});}
 });
