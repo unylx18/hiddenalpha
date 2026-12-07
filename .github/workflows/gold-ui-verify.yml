@@ -18,7 +18,7 @@ jobs:
       - name: Install locked app dependencies
         run: npm ci --no-audit --no-fund
       - name: Gold regression suite
-        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs scripts/gold-feed.test.mjs scripts/gold-news-gate.test.mjs scripts/gold-heartbeat.test.mjs scripts/gold-entry-trace.test.mjs scripts/gold-daily-warmup.test.mjs scripts/gold-native-mid-shadow.test.mjs
+        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs scripts/gold-feed.test.mjs scripts/gold-news-gate.test.mjs scripts/gold-heartbeat.test.mjs scripts/gold-entry-trace.test.mjs scripts/gold-daily-warmup.test.mjs scripts/gold-native-mid-shadow.test.mjs scripts/gold-ledger-outbox.test.mjs
       - name: Live native Gold history coverage
         run: node scripts/gold-native-history-probe.mjs
       - name: Live USD calendar coverage probe (no approval)
@@ -39,6 +39,13 @@ jobs:
           status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-collector-health)"
           echo "Unauthenticated heartbeat returned $status"
           test "$status" = 401
+      - name: Reject anonymous and invalid credentials at simulated ledger endpoint
+        run: |
+          for token in '' "$(printf '%064d' 0)"; do
+            status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{}' https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-trial-ledger)"
+            echo "Ledger unauthorized returned $status"
+            test "$status" = 401
+          done
       - name: Verify Gold account backend rejects anonymous requests
         run: |
           for action in read provision; do
