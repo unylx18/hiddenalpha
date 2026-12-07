@@ -25,3 +25,13 @@ jobs:
           NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
           NEXT_PUBLIC_SUPABASE_ANON_KEY: local-ci-placeholder
         run: npm run build
+      - name: Verify exact Cloudflare deployment command (dry run)
+        working-directory: workers/gold-collector
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.171.0 deploy --name hiddenalpha --dry-run --outdir "$RUNNER_TEMP/gold-worker"
+      - name: Reject unauthenticated heartbeat requests in deployed Supabase endpoint
+        run: |
+          status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-collector-health)"
+          echo "Unauthenticated heartbeat returned $status"
+          test "$status" = 401
