@@ -1,0 +1,20 @@
+name: Gold persistent storage verification
+on:
+  push:
+    branches: [research/gold-biquote-provider-probe]
+    paths: ['lib/market-data/gold-timeframe-aggregation.mjs','lib/market-data/gold-candle-store.mjs','scripts/gold-timeframe-aggregation.test.mjs','scripts/gold-candle-store.test.mjs','.github/workflows/gold-storage-verify.yml']
+permissions:
+  contents: read
+jobs:
+  storage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Run collector and persistence regression tests
+        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs
