@@ -4,7 +4,7 @@ import {GoldM5Shadow,m5ShadowEntry,type M5Candidate} from "./gold-m5-shadow.ts";
 import {goldCandidates,shadowEntry,type GoldBar,type GoldCandidate} from "./gold-shadow.ts";
 import {validateGoldMinute} from "../../market-data/gold-timeframe-aggregation.mjs";
 
-type Minute = M1Pair & {start:number;end:number;symbol:"XAUUSD";source:"biquote";quality:"observed-contiguous";mid:M1Pair["bid"];tickCount:number};
+type Minute = Pick<M1Pair,"bid"|"ask"> & {start:number;end:number;symbol:"XAUUSD";source:"biquote";quality:"observed-contiguous";mid:M1Pair["bid"];tickCount:number};
 type Candidate = M1Candidate|M5Candidate|GoldCandidate;
 type Frame = 60|240;
 const MIN=60_000;
@@ -26,7 +26,7 @@ export class GoldForwardAdapter {
   private last=-Infinity;
   // D1 is deliberately unseeded until a separately validated session-aware warm-up feed exists.
   // H4 is therefore blocked rather than using daily bars with silent gaps.
-  status(){return {lastClose:Number.isFinite(this.last)?this.last+MIN:null,h1Bars:this.frames[60].length,h4Bars:this.frames[240].length,d1Bars:this.frames[1440].length,h1Ready:this.frames[240].length>=53,m1m5Ready:this.frames[240].length>=53,h4Ready:false};}
+  status(){return {lastClose:Number.isFinite(this.last)?this.last+MIN:null,h1Bars:this.frames[60].length,h4Bars:this.frames[240].length,d1Bars:this.frames[1440].length,h1WarmupCountMet:this.frames[240].length>=53&&this.frames[60].length>=53,m1m5WarmupCountMet:this.frames[240].length>=53&&this.frames[60].length>=53,h4Ready:false};}
   push(b:Minute,asOf:number):Candidate[]{
     validateGoldMinute(b);
     if(!Number.isSafeInteger(asOf)||b.end>asOf||b.start<=this.last)throw new Error("Invalid forward chronology");
