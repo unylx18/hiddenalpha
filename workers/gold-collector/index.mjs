@@ -1,6 +1,7 @@
 import {runGoldScheduled} from "../../lib/market-data/gold-heartbeat.mjs";
 import {DurableObject} from "cloudflare:workers";
-import {GoldForwardAdapter} from "../../lib/trading/v2/gold-forward-adapter.ts";
+import {createGoldTrialRuntime} from "../../lib/trading/v2/gold-trial-runtime.mjs";
+import {GoldForwardAdapter,gatedGoldEntry} from "../../lib/trading/v2/gold-forward-adapter.ts";
 import {createGoldObserver} from "../../lib/trading/v2/gold-shadow-observer.mjs";
 import {createGoldMinuteCollector} from "../../lib/market-data/gold-minute-collector.mjs";
 import {validateGoldMinute,completedGoldBuckets} from "../../lib/market-data/gold-timeframe-aggregation.mjs";
@@ -16,7 +17,16 @@ export class GoldCollector extends DurableObject {
     this.lastAttempt=0;this.lastTickAt=0;this.connectedAt=0;this.lastFault=null;
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candles (minutes INTEGER NOT NULL CHECK(minutes IN (1,5,60,240)), start INTEGER NOT NULL, end INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(minutes,start), CHECK(end=start+minutes*60000))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candidate_audit (id TEXT PRIMARY KEY, at INTEGER NOT NULL, strategy TEXT NOT NULL, payload TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS gold_trial_positions (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL)");
+    this.trials=createGoldTrialRuntime({
+      entry:gatedGoldEntry,
+      calendar:()=>({verified:false,allowed:false,checkedAt:0,validUntil:0}),
+      enabled:false,
+      readOpen:()=>{const row=this.sql.exec("SELECT payload FROM gold_trial_positions WHERE status='OPEN' LIMIT 1").toArray()[0];return row?JSON.parse(row.payload):null;},
+      save:p=>this.sql.exec("INSERT INTO gold_trial_positions(id,status,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload",p.id,p.status,JSON.stringify(p))
+    });
     this.observer=createGoldObserver({
+      onCandidate:(c,bar,tick,now)=>this.trials.candidate(c,bar,tick,now),
       adapter:new GoldForwardAdapter(),
       readAfter:(cursor,limit)=>this.sql.exec("SELECT payload FROM gold_candles WHERE minutes=1 AND start>? ORDER BY start LIMIT ?",cursor,limit).toArray().map(x=>JSON.parse(x.payload)),
       recordBlocked:c=>this.sql.exec("INSERT OR IGNORE INTO gold_candidate_audit(id,at,strategy,payload) VALUES(?,?,?,?)",c.id,c.at,c.strategy,JSON.stringify(c))
@@ -47,6 +57,7 @@ export class GoldCollector extends DurableObject {
     this.session?.close();this.session=null;
     if(this.timer!==null){clearInterval(this.timer);this.timer=null;}
     this.collector.reset();
+    this.trials.invalidate("Collector continuity lost");
     this.lastFault=reason;this.connectedAt=0;
     if(socket)try{socket.close(1000,"collector reset");}catch{}
   }
@@ -60,10 +71,12 @@ export class GoldCollector extends DurableObject {
       send:data=>{if(this.socket!==socket||socket.readyState!==1)throw new Error("socket unavailable");socket.send(data);},
       onTick:(tick,receivedAt)=>{
         if(this.socket!==socket)return;
-        const before=this.collector.stats().accepted;
+        const before=this.collector.stats();
         const bar=this.collector.ingest(tick,receivedAt);
-        if(this.collector.stats().accepted>before)this.lastTickAt=receivedAt;
-        if(bar){this.persist(bar,receivedAt);this.observer.observe(bar,receivedAt);}
+        const after=this.collector.stats();
+        if(after.discontinuities>before.discontinuities)this.trials.invalidate("Collector discontinuity");
+        if(after.accepted>before.accepted){this.lastTickAt=receivedAt;this.trials.onTick(tick,receivedAt,bar);}
+        if(bar){this.persist(bar,receivedAt);this.observer.observe(bar,receivedAt,tick);}
       },
       onFault:reason=>{if(this.socket===socket)this.stop(reason);}
     });
@@ -91,7 +104,7 @@ export class GoldCollector extends DurableObject {
     this.connect(now);
     this.observer.replay(now);
     const latest=[1,5,60,240].map(minutes=>({minutes,lastEnd:this.sql.exec("SELECT end FROM gold_candles WHERE minutes=? ORDER BY start DESC LIMIT 1",minutes).toArray()[0]?.end??null}));
-    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status()});
+    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status(),trialRuntime:this.trials.status()});
   }
 }
 export default {
