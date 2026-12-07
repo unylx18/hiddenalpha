@@ -18,7 +18,10 @@ export type GoldFeed = {
   success: true;
   checkedAt: string;
   provider: { quote: "fresh" | "stale" | "unavailable"; calendar: "reachable" | "unavailable"; calendarCount: number | null; quoteAt: string | null };
-  collector: "unverified";
+  collector: "unverified" | "connected" | "stale" | "disconnected";
+  runtime: { observedAt: string; lastTickAt: string | null; m1Close: string | null; h1Bars: number; h4Bars: number; d1Bars: number; replayed: number; blocked: number } | null;
+  canProvision: boolean;
+  tokenProvisioned: boolean;
   calendarGate: "unverified";
   ledger: "not_connected" | "available" | "unavailable";
   publishing: false;
