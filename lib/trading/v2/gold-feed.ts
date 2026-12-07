@@ -12,7 +12,7 @@ export type GoldTrialRow = {
   id: string; symbol: "XAUUSD"; strategy: GoldStrategy;
   side: "LONG" | "SHORT"; status: "OPEN" | "TARGET" | "STOPPED" | "EXPIRED" | "INDETERMINATE";
   at: number; entry: number; stop: number; target: number; expiresAt: number;
-  netR: number | null; closedAt: number | null; simulated: true;
+  netR: number | null; closedAt: number | null; simulated: true; model?: "gold-forward-conservative-v1"|"gold-native-mid-paper-v1"; decisionAt?: number;
 };
 export type GoldFeed = {
   success: true;
@@ -20,6 +20,7 @@ export type GoldFeed = {
   provider: { quote: "fresh" | "stale" | "unavailable"; calendar: "reachable" | "unavailable"; calendarCount: number | null; quoteAt: string | null };
   collector: "unverified" | "connected" | "stale" | "disconnected";
   runtime: { observedAt: string; lastTickAt: string | null; m1Close: string | null; h1Bars: number; h4Bars: number; d1Bars: number; replayed: number; blocked: number } | null;
+  trialControl?: {enabled:boolean;trialStart:string|null;trialEnd:string|null}|null;
   canProvision: boolean;
   tokenProvisioned: boolean;
   calendarGate: "unverified";
