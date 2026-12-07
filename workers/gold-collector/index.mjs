@@ -1,3 +1,4 @@
+import {loadNativeGoldHistory,nativeGoldReadiness,nativeGoldShadowAt} from "../../lib/trading/v2/gold-native-mid-shadow.ts";
 import {runGoldScheduled} from "../../lib/market-data/gold-heartbeat.mjs";
 import {DurableObject} from "cloudflare:workers";
 import {createGoldTrialRuntime} from "../../lib/trading/v2/gold-trial-runtime.mjs";
@@ -15,8 +16,10 @@ export class GoldCollector extends DurableObject {
     this.collector=createGoldMinuteCollector();
     this.socket=null;this.session=null;this.timer=null;
     this.lastAttempt=0;this.lastTickAt=0;this.connectedAt=0;this.lastFault=null;
+    this.nativeHistory=null;this.nativeAttempt=0;this.nativePending=false;
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candles (minutes INTEGER NOT NULL CHECK(minutes IN (1,5,60,240)), start INTEGER NOT NULL, end INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(minutes,start), CHECK(end=start+minutes*60000))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candidate_audit (id TEXT PRIMARY KEY, at INTEGER NOT NULL, strategy TEXT NOT NULL, payload TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS gold_native_mid_audit (id TEXT PRIMARY KEY, at INTEGER NOT NULL, strategy TEXT NOT NULL, model TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_trial_positions (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL)");
     this.trials=createGoldTrialRuntime({
       entry:gatedGoldEntry,
@@ -48,7 +51,19 @@ export class GoldCollector extends DurableObject {
       // Only read the 240-minute tail on a completed 5-minute boundary.
       if(bar.end%300000===0){
         const tail=this.sql.exec("SELECT payload FROM gold_candles WHERE minutes=1 AND end<=? ORDER BY start DESC LIMIT 240",bar.end).toArray().reverse().map(x=>JSON.parse(x.payload));
-        for(const c of completedGoldBuckets(tail,now))write(c,c.minutes);
+        for(const c of completedGoldBuckets(tail,now)){
+          write(c,c.minutes);
+          if(this.nativeHistory&&(c.minutes===60||c.minutes===240)){
+            // Native-mid context never creates a trial position. Keep metadata
+            // separately; failed experimental calculations cannot stop collection.
+            try{
+              for(const result of nativeGoldShadowAt(this.nativeHistory,{at:c.end,...c.mid},c.minutes,c.end)){
+                const x=result.candidate;
+                this.sql.exec("INSERT OR IGNORE INTO gold_native_mid_audit(id,at,strategy,model) VALUES(?,?,?,?)",result.model+":"+x.strategy+":"+x.at,x.at,x.strategy,result.model);
+              }
+            }catch{console.log("gold-native-mid",{ok:false,reason:"calculation_rejected"});}
+          }
+        }
       }
     });
   }
@@ -93,6 +108,15 @@ export class GoldCollector extends DurableObject {
       session.keepAlive(t);
     },10000);
   }
+  refreshNativeHistory(now){
+    if(this.nativePending||now-this.nativeAttempt<600000)return;
+    this.nativeAttempt=now;this.nativePending=true;
+    // Keep refresh independent from the heartbeat response.
+    this.ctx.waitUntil(loadNativeGoldHistory(now).then(h=>{
+      this.nativeHistory=h;
+      console.log("gold-native-mid",nativeGoldReadiness(h,Date.now()));
+    }).catch(()=>{console.log("gold-native-mid",{ok:false,reason:"history_unavailable"});}).finally(()=>{this.nativePending=false;}));
+  }
   async fetch(request){
     // The outer Worker never forwards public HTTP requests. Only its scheduled handler calls this.
     if(request.method!=="POST"||new URL(request.url).pathname!=="/maintain")return new Response(null,{status:404});
@@ -102,9 +126,10 @@ export class GoldCollector extends DurableObject {
       return Response.json({enabled:false});
     }
     this.connect(now);
+    this.refreshNativeHistory(now);
     this.observer.replay(now);
     const latest=[1,5,60,240].map(minutes=>({minutes,lastEnd:this.sql.exec("SELECT end FROM gold_candles WHERE minutes=? ORDER BY start DESC LIMIT 1",minutes).toArray()[0]?.end??null}));
-    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status(),trialRuntime:this.trials.status()});
+    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status(),trialRuntime:this.trials.status(),nativeMidHistory:this.nativeHistory?nativeGoldReadiness(this.nativeHistory,now):null});
   }
 }
 export default {
