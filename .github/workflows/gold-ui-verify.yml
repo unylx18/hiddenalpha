@@ -18,7 +18,7 @@ jobs:
       - name: Install locked app dependencies
         run: npm ci --no-audit --no-fund
       - name: Gold regression suite
-        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs scripts/gold-feed.test.mjs scripts/gold-news-gate.test.mjs scripts/gold-heartbeat.test.mjs
+        run: node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs scripts/gold-feed.test.mjs scripts/gold-news-gate.test.mjs scripts/gold-heartbeat.test.mjs scripts/gold-entry-trace.test.mjs
       - name: Live USD calendar coverage probe (no approval)
         run: node scripts/gold-calendar-live-probe.mjs
       - name: Application typecheck and production build
