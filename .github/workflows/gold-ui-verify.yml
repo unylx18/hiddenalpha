@@ -37,3 +37,13 @@ jobs:
           status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d '{}' https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-collector-health)"
           echo "Unauthenticated heartbeat returned $status"
           test "$status" = 401
+      - name: Verify Gold account backend rejects anonymous requests
+        run: |
+          for action in read provision; do
+            status="$(curl --silent --show-error --max-time 15 -o /dev/null -w '%{http_code}' -X POST -H 'Content-Type: application/json' -d "{\"action\":\"$action\"}" https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-account)"
+            echo "Anonymous Gold account $action returned $status"
+            test "$status" = 401
+          done
+      - name: Ensure Gold local routes do not require privileged environment key
+        run: |
+          ! grep -E 'SUPABASE_SERVICE_ROLE_KEY|createAdminClient' app/api/v2/gold-signals/route.ts app/api/v2/gold-signals/collector-token/route.ts lib/supabase/gold-account.ts
