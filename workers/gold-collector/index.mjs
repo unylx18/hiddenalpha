@@ -1,3 +1,6 @@
+import {createGoldLedgerOutbox,ledgerPayload} from "../../lib/trading/v2/gold-ledger-outbox.mjs";
+import {fetchGoldCalendar,goldNewsGate} from "../../lib/trading/v2/gold-news-gate.mjs";
+import {GOLD_CALENDAR_REVIEW} from "../../lib/trading/v2/gold-calendar-review.mjs";
 import {loadNativeGoldHistory,nativeGoldReadiness,nativeGoldShadowAt} from "../../lib/trading/v2/gold-native-mid-shadow.ts";
 import {runGoldScheduled} from "../../lib/market-data/gold-heartbeat.mjs";
 import {DurableObject} from "cloudflare:workers";
@@ -17,19 +20,37 @@ export class GoldCollector extends DurableObject {
     this.socket=null;this.session=null;this.timer=null;
     this.lastAttempt=0;this.lastTickAt=0;this.connectedAt=0;this.lastFault=null;
     this.nativeHistory=null;this.nativeAttempt=0;this.nativePending=false;
+    this.calendarSnapshot=null;this.calendarAttempt=0;this.calendarPending=false;
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candles (minutes INTEGER NOT NULL CHECK(minutes IN (1,5,60,240)), start INTEGER NOT NULL, end INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(minutes,start), CHECK(end=start+minutes*60000))");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_candidate_audit (id TEXT PRIMARY KEY, at INTEGER NOT NULL, strategy TEXT NOT NULL, payload TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_native_mid_audit (id TEXT PRIMARY KEY, at INTEGER NOT NULL, strategy TEXT NOT NULL, model TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS gold_trial_positions (id TEXT PRIMARY KEY, status TEXT NOT NULL, payload TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS gold_ledger_outbox (seq INTEGER PRIMARY KEY AUTOINCREMENT, payload TEXT NOT NULL)");
+    this.outbox=createGoldLedgerOutbox({
+      token:this.env.GOLD_LEDGER_TOKEN,
+      peek:()=>this.sql.exec("SELECT seq,payload FROM gold_ledger_outbox ORDER BY seq LIMIT 1").toArray()[0]??null,
+      ack:seq=>this.sql.exec("DELETE FROM gold_ledger_outbox WHERE seq=?",seq),
+      send:(payload,token)=>fetch("https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-trial-ledger",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:payload,signal:AbortSignal.timeout(8000)})
+    });
     this.trials=createGoldTrialRuntime({
       entry:gatedGoldEntry,
-      calendar:()=>({verified:false,allowed:false,checkedAt:0,validUntil:0}),
-      enabled:false,
+      calendar:now=>goldNewsGate(this.calendarSnapshot,GOLD_CALENDAR_REVIEW,now),
+      enabled:()=>this.env.GOLD_TRIAL_ENABLED==="true"&&this.outbox.canAdmit()&&this.session?.status()==="ready"&&goldNewsGate(this.calendarSnapshot,GOLD_CALENDAR_REVIEW,Date.now()).allowed,
       readOpen:()=>{const row=this.sql.exec("SELECT payload FROM gold_trial_positions WHERE status='OPEN' LIMIT 1").toArray()[0];return row?JSON.parse(row.payload):null;},
-      save:p=>this.sql.exec("INSERT INTO gold_trial_positions(id,status,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload",p.id,p.status,JSON.stringify(p))
+      save:p=>this.ctx.storage.transactionSync(()=>{
+        const previous=this.sql.exec("SELECT status,payload FROM gold_trial_positions WHERE id=?",p.id).toArray()[0];
+        this.sql.exec("INSERT INTO gold_trial_positions(id,status,payload) VALUES(?,?,?) ON CONFLICT(id) DO UPDATE SET status=excluded.status,payload=excluded.payload",p.id,p.status,JSON.stringify(p));
+        // No update event for an unchanged open state; only the opening and terminal transition.
+        if(!previous||previous.status!==p.status)this.sql.exec("INSERT INTO gold_ledger_outbox(payload) VALUES(?)",JSON.stringify(ledgerPayload(p)));
+      })
     });
     this.observer=createGoldObserver({
-      onCandidate:(c,bar,tick,now)=>this.trials.candidate(c,bar,tick,now),
+      onCandidate:(c,bar,tick,now)=>{
+        const s=this.observer.status();
+        const warmed=c.strategy==="240m/vol_expansion"?s.h4ExpansionWarmupCountMet:c.strategy.startsWith("240m/")?s.h4Ready:s.h1WarmupCountMet;
+        if(!warmed)return {status:"BLOCKED",reason:"PAIRED_HISTORY_WARMUP"};
+        return this.trials.candidate(c,bar,tick,now);
+      },
       adapter:new GoldForwardAdapter(),
       readAfter:(cursor,limit)=>this.sql.exec("SELECT payload FROM gold_candles WHERE minutes=1 AND start>? ORDER BY start LIMIT ?",cursor,limit).toArray().map(x=>JSON.parse(x.payload)),
       recordBlocked:c=>this.sql.exec("INSERT OR IGNORE INTO gold_candidate_audit(id,at,strategy,payload) VALUES(?,?,?,?)",c.id,c.at,c.strategy,JSON.stringify(c))
@@ -108,6 +129,11 @@ export class GoldCollector extends DurableObject {
       session.keepAlive(t);
     },10000);
   }
+  refreshCalendar(now){
+    if(this.calendarPending||now-this.calendarAttempt<60000)return;
+    this.calendarPending=true;this.calendarAttempt=now;
+    this.ctx.waitUntil(fetchGoldCalendar(now).then(s=>{this.calendarSnapshot=s;}).catch(()=>{this.calendarSnapshot=null;}).finally(()=>{this.calendarPending=false;}));
+  }
   refreshNativeHistory(now){
     if(this.nativePending||now-this.nativeAttempt<600000)return;
     this.nativeAttempt=now;this.nativePending=true;
@@ -127,9 +153,11 @@ export class GoldCollector extends DurableObject {
     }
     this.connect(now);
     this.refreshNativeHistory(now);
+    this.refreshCalendar(now);
+    this.ctx.waitUntil(this.outbox.flush().catch(()=>console.log("gold-ledger",{ok:false,reason:"flush_failed"})));
     this.observer.replay(now);
     const latest=[1,5,60,240].map(minutes=>({minutes,lastEnd:this.sql.exec("SELECT end FROM gold_candles WHERE minutes=? ORDER BY start DESC LIMIT 1",minutes).toArray()[0]?.end??null}));
-    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status(),trialRuntime:this.trials.status(),nativeMidHistory:this.nativeHistory?nativeGoldReadiness(this.nativeHistory,now):null});
+    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats(),forwardObserver:this.observer.status(),trialRuntime:this.trials.status(),nativeMidHistory:this.nativeHistory?nativeGoldReadiness(this.nativeHistory,now):null,calendarGate:goldNewsGate(this.calendarSnapshot,GOLD_CALENDAR_REVIEW,now),ledgerDelivery:this.outbox.status()});
   }
 }
 export default {
