@@ -1,0 +1,27 @@
+name: Gold forward integration verification
+on:
+  push:
+    branches: [feat/gold-signals-v1-integration]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify frozen core identity and forward regressions
+        run: |
+          test "$(git hash-object lib/trading/v2/gold-m1-shadow.ts)" = 748fdb40e3284900a38a2e259697fa5b81953a77
+          test "$(git hash-object lib/trading/v2/gold-m5-shadow.ts)" = c7ab138277eb136fd4471805d195685465cd12a2
+          test "$(git hash-object lib/trading/v2/gold-shadow.ts)" = 1c37aeaac8025676a129205b25297fdc5e937307
+          node --test scripts/gold-minute-collector.test.mjs scripts/gold-timeframe-aggregation.test.mjs scripts/gold-candle-store.test.mjs scripts/gold-signalr-session.test.mjs scripts/gold-m1-shadow.test.mjs scripts/gold-m5-shadow.test.mjs scripts/gold-forward-adapter.test.mjs scripts/gold-trial-lifecycle.test.mjs scripts/gold-shadow-observer.test.mjs
+      - name: Cloudflare collector integration build (no deploy)
+        env:
+          WRANGLER_SEND_METRICS: 'false'
+        run: npx --yes wrangler@4.171.0 deploy --dry-run --config workers/gold-collector/wrangler.jsonc --outdir "$RUNNER_TEMP/gold-worker"
