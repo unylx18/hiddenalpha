@@ -1,0 +1,84 @@
+name: Gold provider capability probe
+on:
+  push:
+    branches: [research/gold-biquote-provider-probe]
+    paths: ['.github/workflows/gold-biquote-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect public read-only endpoints (no credentials)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, datetime as dt, math, urllib.request, os
+          base = "https://biquote.io"
+          utc = dt.timezone.utc
+          now = dt.datetime.now(utc)
+          rows = []
+          def request(path):
+              req = urllib.request.Request(base+path, headers={"Accept":"application/json","User-Agent":"HiddenAlpha-ProviderProbe/1.0"})
+              with urllib.request.urlopen(req, timeout=12) as res:
+                  raw = res.read(3_000_001)
+                  if len(raw)>3_000_000: raise ValueError("oversized response")
+                  return json.loads(raw)
+          def ts(value):
+              if not isinstance(value,str): raise ValueError("invalid timestamp")
+              parsed = dt.datetime.fromisoformat(value.replace("Z","+00:00"))
+              if parsed.tzinfo is None: raise ValueError("missing timezone")
+              return parsed
+          def positive(v):
+              return isinstance(v,(int,float)) and not isinstance(v,bool) and math.isfinite(v) and v>0
+          def quote(q):
+              return isinstance(q,dict) and q.get("symbol")=="XAUUSD" and positive(q.get("bid")) and positive(q.get("ask")) and q["ask"]>=q["bid"]
+          def check(label,path,fn):
+              try:
+                  result=fn(request(path))
+                  rows.append((label,"PASS",result))
+              except Exception as e:
+                  rows.append((label,"FAIL",type(e).__name__))
+          def quote_test(q):
+              if not quote(q): raise ValueError("bad quote")
+              age=(now-ts(q["timestamp"])).total_seconds()
+              if not -10<=age<=60 or q.get("stale") is not False: raise ValueError("freshness")
+              return f"age={round(age)}s; bid/ask validated"
+          def bars_test(data, interval, minutes):
+              if data.get("symbol")!="XAUUSD" or data.get("interval")!=interval: raise ValueError("symbol/timeframe")
+              bars=[b for b in data["bars"] if b.get("isOpen") is False]
+              times=[]
+              for b in bars:
+                  t=ts(b["openTime"]); times.append(t)
+                  if t+dt.timedelta(minutes=minutes)>now: raise ValueError("future bar")
+                  o,h,l,c=[b[k] for k in ("open","high","low","close")]
+                  if not all(map(positive,(o,h,l,c))) or l>min(o,c) or h<max(o,c): raise ValueError("invalid OHLC")
+              if not bars or len(set(times))!=len(times): raise ValueError("missing/duplicate bars")
+              return f"closed bars={len(bars)}; last close age={round((now-max(times)).total_seconds()-minutes*60)}s; mid only"
+          def history_test(data):
+              if not isinstance(data,list) or not data: raise ValueError("unexpected tick shape")
+              valid=[q for q in data if quote(q)]
+              if len(valid)!=len(data): raise ValueError("bad tick")
+              times=[ts(q["timestamp"]) for q in valid]
+              return f"ticks={len(times)}; coverage={round((max(times)-min(times)).total_seconds())}s; no guarantee of completeness"
+          def calendar_test(data):
+              if not isinstance(data,list) or not data: raise ValueError("empty calendar")
+              for e in data:
+                  if e.get("countryCode")!="US" or e.get("currency")!="USD" or not e.get("id") or not e.get("name"): raise ValueError("bad event")
+                  ts(e["time"])
+              return f"USD events={len(data)}; exact={sum(e.get('timeMode')=='exact' for e in data)}; coverage not independently confirmed"
+          check("Fresh quote","/api/XAUUSD?allowStale=false",quote_test)
+          for interval,minutes in [("1m",1),("5m",5),("1h",60),("4h",240)]:
+              check(interval+" candles",f"/api/XAUUSD/ohlc?interval={interval}&limit=200",lambda x,i=interval,m=minutes:bars_test(x,i,m))
+          check("Bid/ask history","/api/XAUUSD/history?count=1000",history_test)
+          check("US economic calendar","/api/calendar?countries=US&importance=high&limit=100",calendar_test)
+          with open(os.environ["GITHUB_STEP_SUMMARY"],"a") as out:
+              print("## Read-only Biquote capability probe",file=out)
+              print("| Endpoint | Result | Diagnostic |",file=out)
+              print("|---|---|---|",file=out)
+              for row in rows:
+                  print("| "+" | ".join(row)+" |",file=out)
+                  print(" | ".join(row))
+              print("No order execution, production integration or publication. PASS is schema validation only, not signal release qualification.",file=out)
+          if any(status=="FAIL" for _,status,_ in rows): raise SystemExit(1)
+          PY
