@@ -1,3 +1,4 @@
+import {runGoldScheduled} from "../../lib/market-data/gold-heartbeat.mjs";
 import {DurableObject} from "cloudflare:workers";
 import {GoldForwardAdapter} from "../../lib/trading/v2/gold-forward-adapter.ts";
 import {createGoldObserver} from "../../lib/trading/v2/gold-shadow-observer.mjs";
@@ -96,21 +97,16 @@ export class GoldCollector extends DurableObject {
 export default {
   fetch(){return new Response(null,{status:404});},
   async scheduled(_event,env){
-    const stub=env.GOLD_COLLECTOR.get(env.GOLD_COLLECTOR.idFromName("xauusd-singleton-v1"));
-    const response=await stub.fetch("https://internal/maintain",{method:"POST"});
-    if(!response.ok)throw new Error("collector maintenance failed");
-    // Diagnostics only. Never log prices, credentials or raw market data.
-    const state=await response.json();
-    console.log("gold-collector",state);
-    const token=env.GOLD_COLLECTOR_TOKEN;
-    if(typeof token!=="string"||!/^[a-f0-9]{64}$/.test(token))return;
-    const iso=n=>typeof n==="number"&&Number.isFinite(n)&&n>0?new Date(n).toISOString():null;
-    const latest=n=>iso(state.latest?.find(x=>x.minutes===n)?.lastEnd);
-    const observer=state.forwardObserver??{};
-    const heartbeat={collector:"xauusd-singleton-v1",observed_at:new Date().toISOString(),session:state.enabled?state.session:"disabled",last_tick_at:iso(state.lastTickAt),m1_close:latest(1),m5_close:latest(5),h1_close:latest(60),h4_close:latest(240),replayed:observer.replayed??0,h1_bars:observer.h1Bars??0,h4_bars:observer.h4Bars??0,d1_bars:observer.d1Bars??0,blocked:observer.blocked??0,publishing:false};
-    try{
-      const res=await fetch("https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-collector-health",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(heartbeat),signal:AbortSignal.timeout(8000)});
-      console.log("gold-heartbeat",{ok:res.ok,status:res.status});
-    }catch{console.log("gold-heartbeat",{ok:false,status:"network_error"});}
+    await runGoldScheduled({
+      token:env.GOLD_COLLECTOR_TOKEN,
+      maintain:async()=>{
+        const stub=env.GOLD_COLLECTOR.get(env.GOLD_COLLECTOR.idFromName("xauusd-singleton-v1"));
+        const response=await stub.fetch("https://internal/maintain",{method:"POST",signal:AbortSignal.timeout(8000)});
+        if(!response.ok)throw Error("Collector maintenance failed");
+        return response.json();
+      },
+      send:(body,token)=>fetch("https://gnmwktrldlbvtcmnixwh.supabase.co/functions/v1/gold-collector-health",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout(8000)}),
+      report:(name,status)=>console.log(name,status)
+    });
   }
 };
