@@ -9,8 +9,8 @@ export async function POST(req:Request){
  const account=await getAccount();
  if(!account?.isAdmin||!account.onboarded||!account.access.hasAccess)return reply({success:false,error:"Admin access required"},403);
  let body;try{body=await req.json();}catch{return reply({success:false,error:"Invalid request"},400);}
- if(body?.confirm!=="CREATE_GOLD_COLLECTOR_TOKEN")return reply({success:false,error:"Explicit confirmation required"},400);
- const result=await goldAccountRequest({action:"provision",confirm:body.confirm});
+ if(body?.confirm!=="CREATE_GOLD_COLLECTOR_TOKEN"&&body?.confirm!=="START_GOLD_PAPER_TRIAL")return reply({success:false,error:"Explicit confirmation required"},400);
+ const result=await goldAccountRequest({action:body.confirm==="START_GOLD_PAPER_TRIAL"?"provision-ledger":"provision",confirm:body.confirm});
  if(!result.ok)return reply({success:false,error:typeof result.body?.error==="string"?result.body.error:"Token provisioning failed"},result.status);
  if(typeof result.body?.token!=="string"||!/^[a-f0-9]{64}$/.test(result.body.token))return reply({success:false,error:"Invalid token response"},502);
  return reply({success:true,token:result.body.token});
