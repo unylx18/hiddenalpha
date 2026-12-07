@@ -80,8 +80,8 @@ export class GoldCollector extends DurableObject {
       return Response.json({enabled:false});
     }
     this.connect(now);
-    const counts=this.sql.exec("SELECT minutes,count(*) AS n,max(end) AS lastEnd FROM gold_candles GROUP BY minutes").toArray();
-    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,counts});
+    const latest=[1,5,60,240].map(minutes=>({minutes,lastEnd:this.sql.exec("SELECT end FROM gold_candles WHERE minutes=? ORDER BY start DESC LIMIT 1",minutes).toArray()[0]?.end??null}));
+    return Response.json({enabled:true,session:this.session?.status()??"disconnected",lastTickAt:this.lastTickAt||null,lastFault:this.lastFault,latest,sessionStats:this.collector.stats()});
   }
 }
 export default {
