@@ -55,3 +55,22 @@ export function nativeGoldShadowAt(history:NativeMidHistory,decision:GoldBar,fra
  frames[frame].push(decision);
  return goldCandidates(frames,asOf).filter(c=>c.at===asOf&&c.strategy.startsWith(frame+"m/")).map(candidate=>({model:NATIVE_MID_MODEL,source:"native-mid-history+paired-live",candidate,publishing:false as const}));
 }
+
+// Paper-trial variant: a provider-confirmed closed H1/H4 bar is the decision,
+// not a reconstructed paired candle. Entry is at the first eligible *future*
+// observed M1 boundary, at most three minutes after the decision. No backfill.
+export const NATIVE_PAPER_MODEL="gold-native-mid-paper-v1" as const;
+export function nativePaperCandidates(history:NativeMidHistory,now:number){
+ if(!Number.isSafeInteger(now)||history.checkedAt>now||now-history.checkedAt>3*MIN)return [];
+ const ready=nativeGoldReadiness(history,now);
+ const boundary=Math.floor(now/(60*MIN))*60*MIN;
+ if(now-boundary>2*MIN)return [];
+ const out=goldCandidates(history.frames,boundary).filter(c=>c.at===boundary&&(
+  c.strategy==="60m/wide_pullback"?ready.h1CountMet:
+  c.strategy==="240m/wide_pullback"?ready.h4PullbackCountMet:ready.h4ExpansionCountMet));
+ return out.map(c=>({...c,decisionAt:c.at,model:NATIVE_PAPER_MODEL}));
+}
+export function nativePaperEntryCandidate(c:ReturnType<typeof nativePaperCandidates>[number],minuteClose:number){
+ if(!Number.isSafeInteger(minuteClose)||minuteClose%MIN!==0||minuteClose<=c.decisionAt||minuteClose>c.decisionAt+3*MIN)return null;
+ return {...c,at:minuteClose};
+}

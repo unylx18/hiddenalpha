@@ -50,3 +50,14 @@ test("duplicate and incomplete observations cannot alter final ledger",()=>{
  assert.deepEqual(advanceGoldTrial(p,bar(at),at+MIN),p);
  assert.throws(()=>advanceGoldTrial(p,bar(at+MIN),at+MIN));
 });
+
+test("native H1 paper position keeps actual entry and original decision distinct",()=>{
+ const decisionAt=at,entryAt=at+MIN;
+ const n={strategy:"60m/wide_pullback",side:"LONG",at:entryAt,risk:10,decisionAt,model:"gold-native-mid-paper-v1"};
+ const e={status:"shadow",simulated:true,entry:2000,stop:1990,target:2020,expiresAt:entryAt+2*MIN};
+ const p=goldTrialPosition(n,e,entryAt+1000);
+ assert.equal(p.model,n.model);assert.equal(p.decisionAt,decisionAt);assert.equal(p.at,entryAt);
+ assert.throws(()=>goldTrialPosition({...n,decisionAt:entryAt},e,entryAt+1000));
+ assert.throws(()=>goldTrialPosition({...n,decisionAt:decisionAt-3600000},e,entryAt+1000));
+ assert.throws(()=>goldTrialPosition({...n,strategy:"1m/h1_pullback_reclaim/ny_utc/extended"}, {...e,target:2030},entryAt+1000));
+});
