@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
+import { isUnreadSignal, latestSeenSignal } from "@/lib/trading/v2/notification-read";
 import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
 import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import type { Dictionary } from "@/lib/i18n/dictionary";
@@ -18,7 +19,8 @@ function subscribe(cb: () => void) {
   window.addEventListener(SEEN_EVENT, cb); window.addEventListener("storage", cb);
   return () => { window.removeEventListener(SEEN_EVENT, cb); window.removeEventListener("storage", cb); };
 }
-const readSeen = () => { try { return window.localStorage.getItem(SEEN_KEY) ?? ""; } catch { return ""; } };
+let memorySeen = "";
+const readSeen = () => { try { return latestSeenSignal(memorySeen, [{ signalAt: window.localStorage.getItem(SEEN_KEY) ?? "" }]); } catch { return memorySeen; } };
 const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
 /** Several bells can be mounted (mobile bar + page header); notify once per signal. */
@@ -78,12 +80,13 @@ export default function SignalBell() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const live = feed.items.filter(s => s.source === "live");
-  const unread = live.filter(s => !seen || Date.parse(s.signalAt) > Date.parse(seen)).length;
+  const unread = live.filter(s => isUnreadSignal(s, seen)).length;
 
   const markRead = useCallback(() => {
-    try { window.localStorage.setItem(SEEN_KEY, new Date().toISOString()); } catch {}
+    memorySeen = latestSeenSignal(readSeen(), feed.items.filter(s => s.source === "live"));
+    try { window.localStorage.setItem(SEEN_KEY, memorySeen); } catch {}
     window.dispatchEvent(new Event(SEEN_EVENT));
-  }, []);
+  }, [feed.items]);
 
   useEffect(() => {
     if (!open) return;
@@ -100,7 +103,7 @@ export default function SignalBell() {
   }
 
   return <div ref={box} className="relative">
-    <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="dialog"
+    <button type="button" onClick={() => { if (!open) markRead(); setOpen(!open); }} aria-expanded={open} aria-haspopup="dialog"
       aria-label={unread ? t.bell.unread(unread) : t.bell.label}
       className="relative rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
       {unread ? <BellRing size={16} className="text-[var(--ha-cyan)]"/> : <Bell size={16}/>}
@@ -111,7 +114,7 @@ export default function SignalBell() {
       className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] shadow-[0_30px_80px_-20px_rgba(0,0,0,.85)]">
       <div className="flex items-center justify-between border-b border-[var(--ha-line)] px-4 py-3">
         <span className="text-[12px] font-bold tracking-[.14em] text-[var(--ha-ink)]">{t.bell.title}</span>
-        <button type="button" onClick={markRead} title={t.bell.markRead} className="rounded p-1 text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/></button>
+        <button type="button" onClick={markRead} title={t.bell.markRead} aria-label={t.bell.markRead} className="relative inline-flex items-center gap-1.5 rounded p-1.5 text-[11px] font-semibold text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/>{t.bell.markRead}{unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}</button>
       </div>
       {permission === "default" && <button type="button" onClick={enableAlerts}
         className="flex w-full items-center gap-2 border-b border-[var(--ha-line)] bg-[var(--ha-cyan-soft)] px-4 py-2.5 text-left text-[12px] font-semibold text-[var(--ha-cyan)]">
@@ -121,13 +124,13 @@ export default function SignalBell() {
         {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feedErrorText(locale, feed.error)}</p>}
         {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
         {live.slice(0, 20).map(s => {
-          const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
-          return <Link key={s.id} href={`/signals/${s.id}`} onClick={() => setOpen(false)}
+          const isNew = isUnreadSignal(s, seen);
+          return <Link key={s.id} href={`/signals/${s.id}`} onClick={() => { markRead(); setOpen(false); }}
             className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
             <div className="flex items-center justify-between gap-2">
               <span className={"rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " +
-                (isNew && canNotifyNew(s) ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{s.status === "PENDING" ? (canNotifyNew(s) ? t.bell.waitingEntry : t.bell.timePassed) : s.status === "OPEN" ? t.bell.running : s.status === "EXPIRED" ? t.bell.cancelled : s.status === "WIN" ? t.bell.profit : s.status === "LOSS" ? t.bell.loss : s.status === "TIMEOUT" ? t.bell.done : s.status}</span>
-              <span className="text-[11px] text-[var(--ha-faint)]">{timeAgo(s.signalAt, locale)}</span>
+                (isNew ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{s.status === "PENDING" ? (canNotifyNew(s) ? t.bell.waitingEntry : t.bell.timePassed) : s.status === "OPEN" ? t.bell.running : s.status === "EXPIRED" ? t.bell.cancelled : s.status === "WIN" ? t.bell.profit : s.status === "LOSS" ? t.bell.loss : s.status === "TIMEOUT" ? t.bell.done : s.status}</span>
+              <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">{isNew && <span className="h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}{timeAgo(s.signalAt, locale)}</span>
             </div>
             <div className="mt-1.5 text-[13px]">
               <b className={s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>{s.side}</b>
@@ -143,7 +146,7 @@ export default function SignalBell() {
           </Link>;
         })}
       </div>
-      <Link href="/signals" onClick={() => setOpen(false)}
+      <Link href="/signals" onClick={() => { markRead(); setOpen(false); }}
         className="block border-t border-[var(--ha-line)] px-4 py-3 text-center text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-raised)]">
         {t.bell.viewAll}
       </Link>

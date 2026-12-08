@@ -159,11 +159,14 @@ function ScoreGauge({ score, bias }: { score: number; bias: keyof typeof BIAS_UI
   </svg>;
 }
 
-function Meter({ label, value, pct, icon: Icon }: { label: string; value: string; pct: number; icon: typeof Activity }) {
+const scoreNumber = (value: number | null, suffix = "", digits = 0) => value !== null && Number.isFinite(value) ? value.toFixed(digits) + suffix : "—";
+const scoreText = (value: number) => Number.isFinite(value) ? (value > 0 ? "+" : "") + value.toFixed(0) : "—";
+
+function Meter({ label, value, numeric, pct, icon: Icon }: { label: string; value: string; numeric: string; pct: number | null; icon: typeof Activity }) {
   return <div className="rounded-xl border border-[var(--ha-line)] bg-[var(--ha-bg)] px-3 py-2.5">
     <div className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{label}</div>
-    <div className="mt-1 text-[13px] font-semibold capitalize">{value}</div>
-    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--ha-raised)]"><div className="h-full rounded-full bg-[var(--ha-cyan)]" style={{ width: `${Math.max(4, Math.min(100, pct))}%` }}/></div>
+    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2"><span className="text-[13px] font-semibold capitalize">{value}</span><span className="text-[20px] font-bold leading-tight tabular-nums text-[var(--ha-ink)]">{numeric}</span></div>
+    <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[var(--ha-raised)]"><div className="h-full rounded-full bg-[var(--ha-cyan)]" style={{ width: `${pct === null || !Number.isFinite(pct) ? 0 : Math.max(0, Math.min(100, pct))}%` }}/></div>
   </div>;
 }
 
@@ -215,15 +218,15 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
               <ScoreGauge score={a.market.score} bias={a.market.bias}/>
               <div className="min-w-0">
                 <div className={"flex items-center gap-1.5 text-[26px] font-bold leading-none " + ui.tone}><BiasIcon size={24}/>{ui.label}</div>
-                <div className="mt-1 text-[12px] text-[var(--ha-muted)]">Skor {a.market.score > 0 ? "+" : ""}{a.market.score.toFixed(0)} · keyakinan {Math.round(a.market.confidence)}%</div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><div><div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ha-muted)]">Skor</div><div className={"text-[24px] font-bold leading-tight tabular-nums " + ui.tone}>{scoreText(a.market.score)} <span className="text-[10px] font-normal text-[var(--ha-faint)]">/ 100</span></div></div><div><div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--ha-muted)]">Keyakinan</div><div className="text-[24px] font-bold leading-tight tabular-nums">{scoreNumber(a.market.confidence, "%")}</div></div></div>
                 <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{agree}/{MTF.length} timeframe searah</div>
               </div>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <Meter label="Tren" value={word(a.trend.direction)} pct={a.trend.strength} icon={a.market.bias === "BEARISH" ? TrendingDown : TrendingUp}/>
-              <Meter label="Momentum" value={word(a.momentum.direction)} pct={a.momentum.strength} icon={Activity}/>
-              <Meter label={forex ? "Aktivitas" : "Volume"} value={word(a.volume.condition)} pct={Math.min(100, a.volume.ratio * 50)} icon={Waves}/>
-              <Meter label="Volatilitas" value={word(a.volatility.level)} pct={Math.min(100, (a.volatility.percentage ?? 1) * 25)} icon={Gauge}/>
+              <Meter label="Tren" value={word(a.trend.direction)} numeric={scoreNumber(a.trend.strength, "/100")} pct={a.trend.strength} icon={a.market.bias === "BEARISH" ? TrendingDown : TrendingUp}/>
+              <Meter label="Momentum" value={word(a.momentum.direction)} numeric={scoreNumber(a.momentum.strength, "/100")} pct={a.momentum.strength} icon={Activity}/>
+              <Meter label={forex ? "Aktivitas" : "Volume"} value={word(a.volume.condition)} numeric={scoreNumber(a.volume.ratio, "×", 2)} pct={Math.min(100, a.volume.ratio * 50)} icon={Waves}/>
+              <Meter label="Volatilitas" value={word(a.volatility.level)} numeric={scoreNumber(a.volatility.percentage, "%", 2)} pct={a.volatility.percentage === null ? null : Math.min(100, a.volatility.percentage * 25)} icon={Gauge}/>
             </div>
           </>}
       </div>
@@ -237,6 +240,7 @@ function InsightRail({ symbol, timeframe, analysis, price, forex, onRetry }: { s
           return <div key={f} className={"rounded-xl border px-2 py-2 text-center " + (b ? b.soft : "border-[var(--ha-line)] bg-[var(--ha-bg)]")}>
             <div className="text-[10px] font-semibold text-[var(--ha-faint)]">{f.toUpperCase()}</div>
             <div className={"mt-0.5 text-[12px] font-bold " + (b ? b.tone : "text-[var(--ha-faint)]")}>{analysis[f]?.loading ? "…" : b ? b.label : "—"}</div>
+            {d && <div className={"mt-1 text-[18px] font-bold tabular-nums " + (b?.tone ?? "")}>{scoreText(d.market.score)}</div>}
           </div>;
         })}
       </div>
