@@ -8,21 +8,23 @@ import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
 import GlobalSearch from "./global-search";
-
-const TABS = [
-  { href: "/radar", label: "Radar", icon: Radar },
-  { href: "/terminal", label: "Terminal", icon: LayoutDashboard },
-  { href: "/signals", label: "Signal", icon: BellRing },
-  { href: "/analyst", label: "Analyst", icon: MessageCircle },
-] as const;
+import UserMenu from "./user-menu";
+import { useI18n } from "@/components/i18n/provider";
 
 /** Thumb-reach tab bar for phones; everything else lives behind "Lainnya". */
 function BottomTabs({ onMore }: { onMore: () => void }) {
+  const { t } = useI18n();
+  const tabs = [
+    { href: "/radar", label: t.nav.radar, icon: Radar },
+    { href: "/terminal", label: t.nav.terminal, icon: LayoutDashboard },
+    { href: "/signals", label: t.nav.signal, icon: BellRing },
+    { href: "/analyst", label: t.nav.analyst, icon: MessageCircle },
+  ];
   const route = usePathname();
-  const inTabs = TABS.some(t => route === t.href || route.startsWith(t.href + "/"));
-  return <nav aria-label="Navigasi utama" className="ha-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ha-line)] bg-[rgba(3,9,15,.94)] backdrop-blur-xl lg:hidden">
+  const inTabs = tabs.some(tab => route === tab.href || route.startsWith(tab.href + "/"));
+  return <nav aria-label={t.nav.mainNav} className="ha-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ha-line)] bg-[rgba(3,9,15,.94)] backdrop-blur-xl lg:hidden">
     <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
-      {TABS.map(({ href, label, icon: Icon }) => {
+      {tabs.map(({ href, label, icon: Icon }) => {
         const on = route === href || route.startsWith(href + "/");
         return <Link key={href} href={href} aria-current={on ? "page" : undefined}
           className={"relative flex flex-col items-center justify-center gap-1 text-[11px] font-medium transition " + (on ? "text-[var(--ha-cyan)]" : "text-[var(--ha-faint)] active:text-[var(--ha-ink)]")}>
@@ -30,9 +32,9 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
           <Icon size={21} strokeWidth={on ? 2.2 : 1.8}/>{label}
         </Link>;
       })}
-      <button type="button" onClick={onMore} aria-label="More menu"
+      <button type="button" onClick={onMore} aria-label={t.nav.moreMenu}
         className={"flex flex-col items-center justify-center gap-1 text-[11px] font-medium " + (inTabs ? "text-[var(--ha-faint)]" : "text-[var(--ha-cyan)]")}>
-        <Menu size={21} strokeWidth={1.8}/>More
+        <Menu size={21} strokeWidth={1.8}/>{t.nav.more}
       </button>
     </div>
   </nav>;
@@ -43,25 +45,26 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
  * and a bottom tab bar. Page headers sit below the top bar with `top-14 lg:top-0`.
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
+  const { t } = useI18n();
   const route = usePathname();
   const pageTitles: Record<string, string> = {
-    "/radar": "Radar",
-    "/terminal": "Terminal",
-    "/signals": "Signal",
-    "/analyst": "Analyst",
-    "/outlook": "Outlook",
-    "/course": "Course",
-    "/journal": "Journal",
-    "/portfolio": "Portfolio",
-    "/risk": "Risk Calculator",
-    "/account": "Account",
-    "/billing": "Billing",
-    "/settings": "Settings",
-    "/track-record": "Track Record",
+    "/radar": t.nav.radar,
+    "/terminal": t.nav.terminal,
+    "/signals": t.nav.signal,
+    "/analyst": t.nav.analyst,
+    "/outlook": t.nav.outlook,
+    "/course": t.nav.course,
+    "/journal": t.nav.journal,
+    "/portfolio": t.nav.portfolio,
+    "/risk": t.nav.risk,
+    "/account": t.nav.account,
+    "/billing": t.nav.billing,
+    "/settings": t.nav.settings,
+    "/track-record": t.nav.trackRecord,
   };
   const pageTitle = Object.entries(pageTitles).find(
     ([href]) => route === href || route.startsWith(href + "/")
-  )?.[1] ?? "Hidden Alpha";
+  )?.[1] ?? t.shell.hiddenAlpha;
   const [open, setOpen] = useState(false);
   const close = useCallback(() => setOpen(false), []);
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
@@ -69,7 +72,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
       <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:static lg:justify-end lg:px-5">
         <div className="mr-auto flex min-w-0 items-center gap-1.5 lg:hidden">
-          <Link href="/radar" aria-label="Hidden Alpha home" className="shrink-0">
+          <Link href="/radar" aria-label={t.nav.home} className="shrink-0">
             <LogoMark compact framed={false} className="h-9 w-9"/>
           </Link>
           <span className="truncate text-[18px] font-semibold tracking-tight">
@@ -78,6 +81,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <GlobalSearch/>
         <div className="shrink-0 lg:hidden"><SignalBell/></div>
+        <UserMenu/>
       </div>
       {children}
     </div>

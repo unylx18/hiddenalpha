@@ -314,7 +314,7 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
         </p>
       </section>
       </>}
-      <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length} enabled={telegramEnabled}/></div>
+      {telegramEnabled && <div className="order-4 md:order-none"><RadarAlertsPanel favorites={fav.length} enabled/></div>}
     </div>
   </main>;
 }

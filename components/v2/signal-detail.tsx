@@ -4,26 +4,26 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
 import { formatR } from "@/lib/trading/v2/closed-trade";
-import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
-import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
-import { liveStop, markR, stopPhaseLabel } from "@/lib/trading/v2/signal-row";
+import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { liveStop, markR } from "@/lib/trading/v2/signal-row";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
+import { useI18n } from "@/components/i18n/provider";
+import { localeTag } from "@/lib/i18n/locale";
+import { cancelText, engineCopy, formatWhen, pendingText, sizeText, stopPhaseText } from "@/lib/i18n/trade-copy";
 import CoinIcon from "./coin-icon";
 import SignalChart from "./signal-chart";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 
-const when = (iso: string | null) => iso
-  ? new Date(iso).toLocaleString("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hour12: false }) + " WIB"
-  : "—";
 const termTf = (tf: string) => (["15m", "4h", "1d"].includes(tf) ? tf : "1h");
 
 function StatusPill({ s }: { s: FeedSignal }) {
+  const { t, locale } = useI18n();
   const win = (s.resultR ?? 0) > 0;
-  const [label, cls] = s.status === "PENDING" ? ["Menunggu entry", "border-[rgba(245,185,66,.45)] text-[var(--ha-warn)]"]
-    : s.status === "OPEN" ? ["Aktif", "border-[rgba(34,200,245,.5)] text-[var(--ha-cyan)]"]
-    : s.status === "EXPIRED" ? [cancelReasonLabel(s.cancelReason), "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
-    : win ? ["Profit", "border-[rgba(31,196,127,.5)] text-[var(--ha-bull)]"] : ["Selesai", "border-[var(--ha-line-strong)] text-[var(--ha-muted)]"];
+  const [label, cls] = s.status === "PENDING" ? [t.signal.waitingEntry, "border-[rgba(245,185,66,.45)] text-[var(--ha-warn)]"]
+    : s.status === "OPEN" ? [t.signal.activeStatus, "border-[rgba(34,200,245,.5)] text-[var(--ha-cyan)]"]
+    : s.status === "EXPIRED" ? [cancelText(locale, s.cancelReason), "border-[var(--ha-line-strong)] text-[var(--ha-faint)]"]
+    : win ? [t.signal.profit, "border-[rgba(31,196,127,.5)] text-[var(--ha-bull)]"] : [t.signal.finished, "border-[var(--ha-line-strong)] text-[var(--ha-muted)]"];
   return <span className={"inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[12px] font-semibold " + cls}>
     {(s.status === "OPEN" || s.status === "PENDING") && <span className="relative flex h-2 w-2"><span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-current opacity-60"/><span className="relative inline-flex h-2 w-2 rounded-full bg-current"/></span>}
     {label}
@@ -40,6 +40,7 @@ function Level({ k, v, cls = "", hint }: { k: string; v: string; cls?: string; h
 
 /** Share the result card (PNG): native share sheet on phones, otherwise open/download it. */
 function ShareCard({ id, name }: { id: string; name: string }) {
+  const { t } = useI18n();
   const url = `/card/signal/${id}`;
   const [busy, setBusy] = useState(false);
   async function share() {
@@ -56,29 +57,31 @@ function ShareCard({ id, name }: { id: string; name: string }) {
   return <div className="space-y-2">
     <a href={url} target="_blank" rel="noopener" className="block overflow-hidden rounded-xl border border-[var(--ha-line)]">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src={url} alt={`Kartu hasil ${name}`} className="aspect-square w-full bg-[var(--ha-bg)] object-cover" loading="lazy"/>
+      <img src={url} alt={t.signal.shareAlt(name)} className="aspect-square w-full bg-[var(--ha-bg)] object-cover" loading="lazy"/>
     </a>
-    <button type="button" onClick={share} disabled={busy} className="ha-btn-primary w-full justify-center">{busy ? <Loader2 size={15} className="animate-spin"/> : <Share2 size={15}/>}Bagikan kartu hasil</button>
+    <button type="button" onClick={share} disabled={busy} className="ha-btn-primary w-full justify-center">{busy ? <Loader2 size={15} className="animate-spin"/> : <Share2 size={15}/>}{t.signal.share}</button>
   </div>;
 }
 
 /** Only use timestamps actually persisted by the engine; do not infer partial-fill time. */
 function LifecycleTimeline({ s }: { s: FeedSignal }) {
+  const { t, locale } = useI18n();
+  const when = (iso: string | null) => formatWhen(iso, locale) + (iso ? " WIB" : "");
   const events: { label: string; at: string | null; detail: string; tone?: string }[] = [
-    { label: "Signal dipublikasikan", at: s.signalAt, detail: `Entry ${formatPrice(s.entry)} · SL awal ${formatPrice(s.stop)}` },
+    { label: t.signal.publishedEvent, at: s.signalAt, detail: `Entry ${formatPrice(s.entry)} · ${t.trade.stopInitial} ${formatPrice(s.stop)}` },
   ];
-  if (s.filledAt) events.push({ label: "Entry tereksekusi", at: s.filledAt, detail: formatPrice(s.entry) });
+  if (s.filledAt) events.push({ label: t.signal.filledEvent, at: s.filledAt, detail: formatPrice(s.entry) });
   if (s.stopUpdatedAt && (s.stopPhase !== "initial" || liveStop(s) !== s.stop)) {
-    events.push({ label: "Pembaruan SL terakhir", at: s.stopUpdatedAt, detail: `${stopPhaseLabel(s.stopPhase)} · ${formatPrice(liveStop(s))}` });
+    events.push({ label: t.signal.stopUpdate, at: s.stopUpdatedAt, detail: `${stopPhaseText(locale, s.stopPhase)} · ${formatPrice(liveStop(s))}` });
   }
-  if (s.partialPrice !== null) events.push({ label: "Partial profit", at: null, detail: `${s.partialFraction === null ? "" : (s.partialFraction * 100).toLocaleString("id-ID") + "% · "}${formatPrice(s.partialPrice)} · waktu partial belum tercatat`, tone: "text-[var(--ha-bull)]" });
-  if (s.status === "EXPIRED") events.push({ label: "Entry dibatalkan", at: s.closedAt, detail: cancelReasonLabel(s.cancelReason), tone: "text-[var(--ha-warn)]" });
-  else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: "Posisi ditutup", at: s.closedAt, detail: `${s.exitPrice === null ? "Harga exit —" : "Exit " + formatPrice(s.exitPrice)} · ${formatR(s.resultR)}` });
-  else if (s.status === "PENDING") events.push({ label: "Menunggu entry", at: null, detail: s.validUntil ? `Berlaku sampai ${when(s.validUntil)}` : "Belum terisi" });
-  else if (s.status === "OPEN") events.push({ label: "Posisi berjalan", at: null, detail: "Dipantau otomatis" });
+  if (s.partialPrice !== null) events.push({ label: t.signal.partial, at: null, detail: `${s.partialFraction === null ? "" : (s.partialFraction * 100).toLocaleString(localeTag(locale)) + "% · "}${formatPrice(s.partialPrice)} · ${t.signal.partialTime}`, tone: "text-[var(--ha-bull)]" });
+  if (s.status === "EXPIRED") events.push({ label: t.signal.cancelledEvent, at: s.closedAt, detail: cancelText(locale, s.cancelReason), tone: "text-[var(--ha-warn)]" });
+  else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: t.signal.closedEvent, at: s.closedAt, detail: `${s.exitPrice === null ? t.signal.exitUnknown : "Exit " + formatPrice(s.exitPrice)} · ${formatR(s.resultR)}` });
+  else if (s.status === "PENDING") events.push({ label: t.signal.waitingEntry, at: null, detail: s.validUntil ? t.signal.validUntil(when(s.validUntil)) : t.signal.notFilledYet });
+  else if (s.status === "OPEN") events.push({ label: t.signal.positionOpen, at: null, detail: t.signal.watchedAuto });
   return <section className="ha-panel p-4 md:p-5">
-    <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Clock3 size={15} className="text-[var(--ha-cyan)]"/>Signal lifecycle</h2>
-    <p className="mt-1 text-[11px] text-[var(--ha-faint)]">Waktu WIB · berdasarkan data engine yang tersimpan</p>
+    <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Clock3 size={15} className="text-[var(--ha-cyan)]"/>{t.signal.lifecycle}</h2>
+    <p className="mt-1 text-[11px] text-[var(--ha-faint)]">{t.signal.lifecycleHint}</p>
     <ol className="mt-4 space-y-3 border-l border-[var(--ha-line)] pl-4">
       {events.map((event, i) => <li key={i} className="relative">
         <span className="absolute -left-[21px] top-1.5 h-2.5 w-2.5 rounded-full border-2 border-[var(--ha-surface)] bg-[var(--ha-cyan)]"/>
@@ -90,6 +93,8 @@ function LifecycleTimeline({ s }: { s: FeedSignal }) {
 }
 
 export default function SignalDetail({ id }: { id: string }) {
+  const { t, locale } = useI18n();
+  const when = (iso: string | null) => formatWhen(iso, locale) + (iso ? " WIB" : "");
   const feed = useSignalFeed(30_000);
   const [own, setOwn] = useState<FeedSignal | null>(null);
   const [missing, setMissing] = useState(false);
@@ -107,11 +112,11 @@ export default function SignalDetail({ id }: { id: string }) {
   const prices = useLivePrices(s && (s.status === "OPEN" || s.status === "PENDING") ? [s.symbol] : []);
 
   if (!s) return <main className="grid min-h-[60vh] place-items-center px-4 text-center">
-    {missing ? <div><p className="text-[15px] font-semibold">Sinyal tidak ditemukan.</p><Link href="/signals" className="mt-2 inline-block text-[13px] text-[var(--ha-cyan)]">← Kembali ke Sinyal</Link></div>
+    {missing ? <div><p className="text-[15px] font-semibold">{t.signal.notFound}</p><Link href="/signals" className="mt-2 inline-block text-[13px] text-[var(--ha-cyan)]">← {t.signal.back}</Link></div>
       : <Loader2 className="animate-spin text-[var(--ha-faint)]"/>}
   </main>;
 
-  const e = ENGINES[s.engine];
+  const e = engineCopy(locale, s.engine);
   const long = s.side === "LONG";
   const rr = s.takeProfit !== null ? Math.abs(s.takeProfit - s.entry) / Math.abs(s.entry - s.stop) : null;
   const closed = s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT";
@@ -121,10 +126,10 @@ export default function SignalDetail({ id }: { id: string }) {
 
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
-      <Link href="/signals" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]" aria-label="Kembali ke Sinyal"><ArrowLeft size={15}/></Link>
+      <Link href="/signals" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]" aria-label={t.signal.back}><ArrowLeft size={15}/></Link>
       <div className="min-w-0">
-        <h1 className="truncate text-[16px] font-semibold tracking-tight">Detail sinyal</h1>
-        <p className="text-[11px] text-[var(--ha-faint)]">{e?.name ?? s.timeframe} · dipublikasikan {when(s.signalAt)}</p>
+        <h1 className="truncate text-[16px] font-semibold tracking-tight">{t.signal.detailTitle}</h1>
+        <p className="text-[11px] text-[var(--ha-faint)]">{e?.name ?? s.timeframe} · {t.signal.published(when(s.signalAt))}</p>
       </div>
     </header>
 
@@ -138,18 +143,18 @@ export default function SignalDetail({ id }: { id: string }) {
               <span className={"rounded-md px-2 py-0.5 text-[12px] font-bold tracking-wider " + (long ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
               <StatusPill s={s}/>
             </div>
-            <div className="mt-0.5 text-[12px] text-[var(--ha-faint)]">{e?.name} · timeframe {s.timeframe}</div>
+            <div className="mt-0.5 text-[12px] text-[var(--ha-faint)]">{e?.name} · {t.signal.timeframe(s.timeframe)}</div>
           </div>
           {price !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Harga sekarang</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.livePrice}</div>
             <div className="text-[22px] font-bold tabular-nums">{formatPrice(price)}</div>
           </div>}
           {s.status === "OPEN" && price !== null && markR(s, price) !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Mengambang</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.floating}</div>
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
           {closed && usd !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Hasil simulasi</div>
+            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.simResult}</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>
@@ -157,13 +162,13 @@ export default function SignalDetail({ id }: { id: string }) {
         {(s.status === "OPEN" || s.status === "PENDING") && price !== null && <div className="mt-4"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price} large/></div>}
 
         <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
-          <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" ? pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : s.filledAt ? `masuk ${when(s.filledAt)}` : undefined}/>
-          <Level k={stopPhaseLabel(s.stopPhase)} v={formatPrice(liveStop(s))} cls="text-[var(--ha-bear)]" hint={`${s.stopUpdatedAt ? `diperbarui ${when(s.stopUpdatedAt)} · ` : ""}awal ${formatPrice(s.stop)} (${stopDistancePct(s).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%)`}/>
-          {s.takeProfit !== null ? <Level k="Target" v={formatPrice(s.takeProfit)} cls="text-[var(--ha-bull)]" hint={rr ? `risk:reward 1:${rr.toLocaleString("id-ID", { maximumFractionDigits: 1 })}` : undefined}/>
-            : <Level k="Exit trailing" v={s.exitLevel !== null ? formatPrice(s.exitLevel) : "Trailing"} cls="text-[var(--ha-warn)]" hint="ikut bergerak saat harga jalan"/>}
-          <Level k="Ukuran posisi" v={sizeLabel(s, 1)} hint="risiko 1% modal"/>
+          <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" ? pendingText(locale, { side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : s.filledAt ? t.signal.filledAt(when(s.filledAt)) : undefined}/>
+          <Level k={stopPhaseText(locale, s.stopPhase)} v={formatPrice(liveStop(s))} cls="text-[var(--ha-bear)]" hint={`${s.stopUpdatedAt ? `${t.signal.updatedAt(when(s.stopUpdatedAt))} · ` : ""}${t.signal.initialWord} ${formatPrice(s.stop)} (${stopDistancePct(s).toLocaleString(localeTag(locale), { maximumFractionDigits: 2 })}%)`}/>
+          {s.takeProfit !== null ? <Level k={t.signal.target} v={formatPrice(s.takeProfit)} cls="text-[var(--ha-bull)]" hint={rr ? t.signal.reward(rr.toLocaleString(localeTag(locale), { maximumFractionDigits: 1 })) : undefined}/>
+            : <Level k={t.signal.trailExit} v={s.exitLevel !== null ? formatPrice(s.exitLevel) : t.signal.trailing} cls="text-[var(--ha-warn)]" hint={t.signal.trailHint}/>}
+          <Level k={t.risk.sizeTitle} v={sizeText(locale, s, 1)} hint={t.signal.sizeHint}/>
           {closed ? <Level k="Exit" v={s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"} hint={when(s.closedAt)}/>
-            : s.status === "EXPIRED" ? <Level k="Batal" v="Tidak tereksekusi" hint={when(s.closedAt)}/> : <Level k="Dipantau" v="24 jam" hint="otomatis sampai posisi tutup"/>}
+            : s.status === "EXPIRED" ? <Level k={t.signal.cancelled} v={t.signal.notFilled} hint={when(s.closedAt)}/> : <Level k={t.signal.watched} v={t.signal.dayWatch} hint={t.signal.untilClose}/>}
         </div>
       </section>
 
@@ -176,21 +181,21 @@ export default function SignalDetail({ id }: { id: string }) {
           <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#f0445a]"/>Stop loss</span>
           {s.takeProfit !== null ? <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#1fc47f]"/>Target</span>
             : <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dotted border-[#f5b942]"/>Exit trailing</span>}
-          <span className="ml-auto text-[var(--ha-faint)]">Waktu chart: WIB</span>
+          <span className="ml-auto text-[var(--ha-faint)]">{t.signal.chartTime}</span>
         </div>
         <SignalChart s={s}/>
       </section>
 
       <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr]">
         {s.reasons.length > 0 && <section className="ha-panel p-4">
-          <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Target size={15} className="text-[var(--ha-cyan)]"/>Kenapa sinyal ini muncul</h2>
+          <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Target size={15} className="text-[var(--ha-cyan)]"/>{t.signal.why}</h2>
           <ul className="mt-2 space-y-1.5 text-[13px] leading-6 text-[var(--ha-muted)]">{s.reasons.map((r, i) => <li key={i} className="flex gap-2"><CircleDot size={12} className="mt-1.5 shrink-0 text-[var(--ha-faint)]"/>{r}</li>)}</ul>
           {e && <p className="mt-3 text-[12px] text-[var(--ha-faint)]">{e.style}</p>}
         </section>}
         <section className="ha-panel flex flex-col gap-2 p-4">
           {closed && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}
-          <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="ha-btn-primary justify-center"><CandlestickChart size={15}/>Buka di Terminal</Link>
-          <Link href={`/risk?entry=${s.entry}&side=${s.side}&stop=${s.stop}`} className="ha-btn-ghost justify-center"><Calculator size={15}/>Hitung ukuran posisi</Link>
+          <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="ha-btn-primary justify-center"><CandlestickChart size={15}/>{t.signal.openTerminal}</Link>
+          <Link href={`/risk?entry=${s.entry}&side=${s.side}&stop=${s.stop}`} className="ha-btn-ghost justify-center"><Calculator size={15}/>{t.signal.sizeCalc}</Link>
         </section>
       </div>
     </div>

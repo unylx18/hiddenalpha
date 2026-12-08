@@ -7,6 +7,7 @@ import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
 import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
 import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
+import { useI18n } from "@/components/i18n/provider";
 
 const SEEN_KEY = "hiddenalpha:v2:signals-last-seen";
 const SEEN_EVENT = "hiddenalpha:v2:signals-seen";
@@ -54,6 +55,7 @@ function notify(fresh: FeedSignal[]) {
 }
 
 export default function SignalBell() {
+  const { t, locale } = useI18n();
   const feed = useSignalFeed(30_000, notify);
   const seen = useSyncExternalStore(subscribe, readSeen, () => "");
   const permission = useSyncExternalStore(subscribe, permissionSnapshot, () => "unsupported");
@@ -83,33 +85,33 @@ export default function SignalBell() {
 
   return <div ref={box} className="relative">
     <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="dialog"
-      aria-label={unread ? `${unread} new signals` : "Signal notifications"}
+      aria-label={unread ? t.bell.unread(unread) : t.bell.label}
       className="relative rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] transition hover:text-[var(--ha-ink)] focus-visible:outline-2 focus-visible:outline-[var(--ha-cyan)]">
       {unread ? <BellRing size={16} className="text-[var(--ha-cyan)]"/> : <Bell size={16}/>}
       {unread > 0 && <span className="absolute -right-1.5 -top-1.5 min-w-[18px] rounded-full bg-[var(--ha-cyan)] px-1 text-center text-[10px] font-bold leading-[18px] text-[#03121c]">{unread > 99 ? "99+" : unread}</span>}
     </button>
 
-    {open && <div role="dialog" aria-label="Signal notifications"
+    {open && <div role="dialog" aria-label={t.bell.label}
       className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] shadow-[0_30px_80px_-20px_rgba(0,0,0,.85)]">
       <div className="flex items-center justify-between border-b border-[var(--ha-line)] px-4 py-3">
-        <span className="text-[12px] font-bold tracking-[.14em] text-[var(--ha-ink)]">NOTIFICATIONS</span>
-        <button type="button" onClick={markRead} title="Mark all as read" className="rounded p-1 text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/></button>
+        <span className="text-[12px] font-bold tracking-[.14em] text-[var(--ha-ink)]">{t.bell.title}</span>
+        <button type="button" onClick={markRead} title={t.bell.markRead} className="rounded p-1 text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/></button>
       </div>
       {permission === "default" && <button type="button" onClick={enableAlerts}
         className="flex w-full items-center gap-2 border-b border-[var(--ha-line)] bg-[var(--ha-cyan-soft)] px-4 py-2.5 text-left text-[12px] font-semibold text-[var(--ha-cyan)]">
-        <BellRing size={14}/> Enable desktop alerts for new signals
+        <BellRing size={14}/> {t.bell.enable}
       </button>}
       <div className="max-h-[420px] overflow-y-auto">
         {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.error}</p>}
-        {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? "Loading…" : "No signals yet. New ones appear here automatically."}</p>}
+        {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
         {live.slice(0, 20).map(s => {
           const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
           return <Link key={s.id} href={`/signals/${s.id}`} onClick={() => setOpen(false)}
             className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
             <div className="flex items-center justify-between gap-2">
               <span className={"rounded border px-1.5 py-0.5 text-[10px] font-bold tracking-wider " +
-                (isNew && canNotifyNew(s) ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{s.status === "PENDING" ? (canNotifyNew(s) ? "MENUNGGU ENTRY" : "BATAS WAKTU LEWAT") : s.status === "OPEN" ? "BERJALAN" : s.status === "EXPIRED" ? "BATAL" : s.status === "WIN" ? "PROFIT" : s.status === "LOSS" ? "LOSS" : s.status === "TIMEOUT" ? "SELESAI" : s.status}</span>
-              <span className="text-[11px] text-[var(--ha-faint)]">{timeAgo(s.signalAt)}</span>
+                (isNew && canNotifyNew(s) ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{s.status === "PENDING" ? (canNotifyNew(s) ? t.bell.waitingEntry : t.bell.timePassed) : s.status === "OPEN" ? t.bell.running : s.status === "EXPIRED" ? t.bell.cancelled : s.status === "WIN" ? t.bell.profit : s.status === "LOSS" ? t.bell.loss : s.status === "TIMEOUT" ? t.bell.done : s.status}</span>
+              <span className="text-[11px] text-[var(--ha-faint)]">{timeAgo(s.signalAt, locale)}</span>
             </div>
             <div className="mt-1.5 text-[13px]">
               <b className={s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>{s.side}</b>
@@ -120,14 +122,14 @@ export default function SignalBell() {
               Entry {formatPrice(s.entry)} · {s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
             </div>
             {s.status === "PENDING" && canNotifyNew(s) && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
-            {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">Berjalan</div>}
+            {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">{t.bell.runningLine}</div>}
             {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</div>}
           </Link>;
         })}
       </div>
       <Link href="/signals" onClick={() => setOpen(false)}
         className="block border-t border-[var(--ha-line)] px-4 py-3 text-center text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-raised)]">
-        View all signals
+        {t.bell.viewAll}
       </Link>
     </div>}
   </div>;

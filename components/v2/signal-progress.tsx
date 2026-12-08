@@ -2,6 +2,8 @@
 
 import { useMemo } from "react";
 import { signalProgress, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { useI18n } from "@/components/i18n/provider";
+import { localeTag } from "@/lib/i18n/locale";
 import { useUniverse } from "./use-universe";
 
 /** Last prices for the given symbols, from the shared market snapshot (refreshed every 15 s). */
@@ -21,22 +23,24 @@ export function useLivePrices(symbols: string[]) {
   return useLivePriceSnapshot(symbols).prices;
 }
 
-const pctTxt = (v: number) => `${v > 0 ? "+" : ""}${v.toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`;
+const pctTxt = (v: number, locale: "id" | "en") => `${v > 0 ? "+" : ""}${v.toLocaleString(localeTag(locale), { maximumFractionDigits: 2 })}%`;
 
 /**
  * Live indicator for a running signal: a bar from stop (left) to target (right) with the price
  * marker, or, for trailing trades, the open move and the profit already locked.
  */
 export function ProgressMeter({ s, price, large = false }: { s: FeedSignal; price: number; large?: boolean }) {
+  const { t, locale } = useI18n();
   const p = signalProgress(s, price);
   if (!p) return null;
+  const pct = (v: number) => v.toLocaleString(localeTag(locale), { maximumFractionDigits: 2 });
   if (p.kind === "pending") return <div className={"text-[var(--ha-warn)] " + (large ? "text-[13px]" : "text-[11px]")}>
-    Harga {p.distPct.toLocaleString("id-ID", { maximumFractionDigits: 2 })}% dari entry
+    {t.signal.progressFromEntry(pct(p.distPct))}
   </div>;
   if (p.kind === "trail") return <div className={large ? "text-[13px]" : "text-[11px]"}>
-    <span className={"font-semibold tabular-nums " + (p.movePct >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{pctTxt(p.movePct)}</span>
-    <span className="text-[var(--ha-faint)]"> berjalan</span>
-    {p.lockedPct !== null && <span className="text-[var(--ha-bull)]"> · terkunci {pctTxt(p.lockedPct)}</span>}
+    <span className={"font-semibold tabular-nums " + (p.movePct >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{pctTxt(p.movePct, locale)}</span>
+    <span className="text-[var(--ha-faint)]">{t.signal.openMove}</span>
+    {p.lockedPct !== null && <span className="text-[var(--ha-bull)]">{t.signal.locked(pctTxt(p.lockedPct, locale))}</span>}
   </div>;
   // 0 = at stop, 0.5 = at entry, 1 = at target.
   const pos = p.toward === "target" ? 0.5 + p.frac / 2 : 0.5 - p.frac / 2;
@@ -52,7 +56,7 @@ export function ProgressMeter({ s, price, large = false }: { s: FeedSignal; pric
     <div className={"flex justify-between tabular-nums " + (large ? "text-[12px]" : "text-[10px]")}>
       <span className="text-[var(--ha-bear)] opacity-80">SL</span>
       <span className={good ? "font-semibold text-[var(--ha-bull)]" : "text-[var(--ha-bear)]"}>
-        {Math.round(p.frac * 100)}% ke {good ? "target" : "stop"} · {pctTxt(p.movePct)}
+        {t.signal.toward(Math.round(p.frac * 100), good ? t.signal.goalTarget : t.signal.goalStop, pctTxt(p.movePct, locale))}
       </span>
       <span className="text-[var(--ha-bull)] opacity-80">TP</span>
     </div>

@@ -8,24 +8,26 @@ import {
 } from "lucide-react";
 import {Logo as BrandLogo} from "./logo-mark";
 import {useAccount} from "@/components/account/account-context";
+import {useI18n} from "@/components/i18n/provider";
 import {tierLabel} from "@/lib/billing/plans";
 
-const workspaceLinks=[
-  {name:"Radar",href:"/radar",icon:Radar},
-  {name:"Terminal",href:"/terminal",icon:LayoutDashboard},
-  {name:"Signal",href:"/signals",icon:BellRing},
-  {name:"Outlook",href:"/outlook",icon:Telescope},
-] as const;
-const learnLinks=[
-  {name:"Analyst",href:"/analyst",icon:MessageCircle},
-  {name:"Course",href:"/course",icon:GraduationCap},
-] as const;
-const toolLinks=[
-  {name:"Trading Journal",href:"/journal",icon:BookOpen},
-  {name:"Portfolio",href:"/portfolio",icon:Wallet},
-  {name:"Risk Calculator",href:"/risk",icon:ShieldCheck},
-] as const;
 function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
+  const {t}=useI18n();
+  const workspaceLinks=[
+    {name:t.nav.radar,href:"/radar",icon:Radar},
+    {name:t.nav.terminal,href:"/terminal",icon:LayoutDashboard},
+    {name:t.nav.signal,href:"/signals",icon:BellRing},
+    {name:t.nav.outlook,href:"/outlook",icon:Telescope},
+  ];
+  const learnLinks=[
+    {name:t.nav.analyst,href:"/analyst",icon:MessageCircle},
+    {name:t.nav.course,href:"/course",icon:GraduationCap},
+  ];
+  const toolLinks=[
+    {name:t.nav.journal,href:"/journal",icon:BookOpen},
+    {name:t.nav.portfolio,href:"/portfolio",icon:Wallet},
+    {name:t.nav.risk,href:"/risk",icon:ShieldCheck},
+  ];
   const route=usePathname();
   function makeLink({name,href,icon:Icon}:{name:string;href:string;icon:typeof LayoutDashboard}){
     const selected=route===href||route.startsWith(href+"/");
@@ -37,17 +39,17 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
       <span className="min-w-0 flex-1 truncate">{name}</span>
     </Link>;
   }
-  return <nav aria-label="Navigasi Hidden Alpha" className="space-y-6">
+  return <nav aria-label={t.nav.navLabel} className="space-y-6">
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Markets</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">{t.nav.markets}</div>
       <div className="space-y-0.5">{workspaceLinks.map(item=>makeLink(item))}</div>
     </div>
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Research & Learning</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">{t.nav.research}</div>
       <div className="space-y-0.5">{learnLinks.map(item=>makeLink(item))}</div>
     </div>
     <div>
-      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">Tools</div>
+      <div className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[.16em] text-[var(--ha-faint)]">{t.nav.tools}</div>
       <div className="space-y-0.5">{toolLinks.map(item=>makeLink(item))}</div>
     </div>
   </nav>;
@@ -57,20 +59,21 @@ function Logo(){
 }
 function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   const account=useAccount();
+  const {t}=useI18n();
   if(!account)return null;
   const a=account.access;
-  const label=tierLabel(a.tier);
+  const label=a.tier==="trial"?t.nav.trial:a.tier==="lifetime"?t.nav.lifetime:a.tier==="none"?t.nav.none:tierLabel(a.tier);
   const urgent=a.tier==="trial"&&(a.daysLeft??0)<=2;
   return <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a1e2d] p-3">
     <div className="truncate text-[11px] font-semibold text-[#e9f7ff]" title={account.email}>{account.displayName||account.email}</div>
     <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
-      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · sisa ${a.daysLeft} hari`:""}</span>
+      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · ${t.nav.daysLeft(a.daysLeft)}`:""}</span>
     </div>
     {a.tier==="trial"&&<Link href="/billing" onClick={onNavigate} className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#22c8f5] px-3 py-2 text-[11px] font-bold text-[#03121c] hover:brightness-110">
-      <CreditCard size={13}/> Upgrade ke Pro</Link>}
+      <CreditCard size={13}/> {t.nav.upgrade}</Link>}
     <div className="mt-2 flex items-center justify-between border-t border-[#14364d] pt-2 text-[10px]">
-      <Link href="/account" onClick={onNavigate} className="font-semibold text-[#8eb2c5] hover:text-[#8fe3fb]">Akun & paket</Link>
-      <form action="/auth/signout" method="post"><button className="inline-flex items-center gap-1 font-semibold text-[#8eb2c5] hover:text-[#f0505c]"><LogOut size={11}/> Keluar</button></form>
+      <Link href="/account" onClick={onNavigate} className="font-semibold text-[#8eb2c5] hover:text-[#8fe3fb]">{t.nav.accountPlan}</Link>
+      <form action="/auth/signout" method="post"><button className="inline-flex items-center gap-1 font-semibold text-[#8eb2c5] hover:text-[#f0505c]"><LogOut size={11}/> {t.nav.logOut}</button></form>
     </div>
   </div>;
 }
@@ -82,6 +85,7 @@ export function TerminalSidebar(){
   </aside>;
 }
 export function MobileTerminalNav({open,onClose}:{open:boolean;onClose:()=>void;}){
+  const {t}=useI18n();
   const closeRef=useRef<HTMLButtonElement>(null);
   useEffect(()=>{
     if(!open)return;
@@ -109,13 +113,13 @@ export function MobileTerminalNav({open,onClose}:{open:boolean;onClose:()=>void;
   },[open,onClose]);
   if(!open)return null;
   return <div className="fixed inset-0 z-50 lg:hidden">
-    <button type="button" aria-label="Close navigation overlay" onClick={onClose}
+    <button type="button" aria-label={t.nav.closeOverlay} onClick={onClose}
       className="absolute inset-0 h-full w-full bg-black/75 backdrop-blur-sm"/>
-    <div id="hiddenalpha-v2-mobile-drawer" role="dialog" aria-modal="true" aria-label="Hidden Alpha navigation"
+    <div id="hiddenalpha-v2-mobile-drawer" role="dialog" aria-modal="true" aria-label={t.nav.drawer}
       className="relative flex h-full w-[min(88vw,330px)] flex-col overflow-y-auto border-r border-[#1d4a66] bg-[#071723] shadow-[0_0_50px_rgba(0,0,0,.65)]">
       <div className="flex items-center justify-between border-b border-[#14364d] pr-3">
         <Logo/>
-        <button ref={closeRef} type="button" aria-label="Close menu" onClick={onClose}
+        <button ref={closeRef} type="button" aria-label={t.nav.closeMenu} onClick={onClose}
           className="rounded-lg border border-[#1d4a66] p-2 text-[#8fe3fb] focus-visible:outline-2 focus-visible:outline-[#22c8f5]">
           <X size={18}/>
         </button>

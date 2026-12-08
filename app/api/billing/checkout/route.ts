@@ -19,7 +19,7 @@ export async function POST(request: Request) {
   const plan = PLANS[body.plan];
 
   const secret = process.env.XENDIT_SECRET_KEY;
-  if (!secret || !process.env.SUPABASE_SERVICE_ROLE_KEY) return fail(503, "Pembayaran online belum diaktifkan.");
+  if (!secret || !process.env.SUPABASE_SERVICE_ROLE_KEY) return fail(503, "Pembayaran online segera hadir. Hubungi kami untuk aktivasi.");
 
   const admin = createAdminClient();
   // Re-use an unpaid invoice for the same plan instead of creating a new one per click.

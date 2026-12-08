@@ -13,6 +13,7 @@ import {
   tradeNetPnl, validateClosedTrade, type ClosedTrade, type JournalDirection,
   type JournalSymbol,
 } from "@/lib/trading/v2/journal";
+import { useI18n } from "@/components/i18n/provider";
 
 const UPDATE_EVENT = "hiddenalpha:v2:journal-updated";
 const panel = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
@@ -109,6 +110,8 @@ function RealizedPnlChart({trades}: {trades: ClosedTrade[]}) {
 }
 
 export default function V2TradingJournal() {
+  const { t } = useI18n();
+  const j = t.journal;
   const raw = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
   const decoded = useMemo(() => {
     try { return { trades: decodeJournalStorage(raw), storageError: "" }; }
@@ -217,13 +220,13 @@ export default function V2TradingJournal() {
 
   return <main className="min-w-0 font-sans text-[#8fe3fb]">
     <header className="sticky top-14 z-30 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 text-[var(--ha-ink)] backdrop-blur-xl lg:top-0 lg:px-6">
-      <h1 className="text-[18px] font-semibold tracking-tight">Jurnal Trading</h1>
-      <p className="text-[11px] text-[var(--ha-faint)]">Catat trade yang sudah selesai dan lihat performamu</p>
+      <h1 className="text-[18px] font-semibold tracking-tight">{j.title}</h1>
+      <p className="text-[11px] text-[var(--ha-faint)]">{j.subtitle}</p>
     </header>
     <div className="mx-auto max-w-[1420px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <p className="flex items-start gap-2 text-[11px] leading-5 text-[var(--ha-faint)]">
         <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[var(--ha-cyan)]"/>
-        Jurnal tersimpan di browser ini saja. Unduh cadangan CSV secara berkala supaya datanya tidak hilang.
+        {j.localNote}
       </p>
 
       {decoded.storageError && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}
@@ -231,16 +234,16 @@ export default function V2TradingJournal() {
       {alert && <div role="status" className="rounded border border-[#14364d] bg-[#0a1e2d] p-3 text-[12px] text-[#8fe6bd]">{alert}</div>}
 
       <div className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4">
-        <SummaryCard label="Total closed trades" value={String(stats.totalTrades)} note={stats.wins+" wins / "+stats.losses+" losses / "+stats.breakeven+" breakeven"}/>
-        <SummaryCard label="Net realized P&L" value={usd(stats.netPnlUsdEquivalent)} note="USD/USDT equivalent · net of reported fees"
+        <SummaryCard label={j.totalClosed} value={String(stats.totalTrades)} note={j.winLoss(stats.wins, stats.losses, stats.breakeven)}/>
+        <SummaryCard label={j.netPnl} value={usd(stats.netPnlUsdEquivalent)} note={j.netHint}
           color={stats.netPnlUsdEquivalent>=0?"text-[#1fc47f]":"text-[#f0505c]"}/>
-        <SummaryCard label="Win rate" value={stats.winRatePercent===null?"—":stats.winRatePercent.toFixed(1)+"%"} note="Winning closed trades / all closed trades"/>
-        <SummaryCard label="Profit factor" value={stats.profitFactor===null?"—":stats.profitFactor===Infinity?"∞":stats.profitFactor.toFixed(2)} note="Gross wins / absolute gross losses"/>
+        <SummaryCard label={j.winRate} value={stats.winRatePercent===null?"—":stats.winRatePercent.toFixed(1)+"%"} note={j.winHint}/>
+        <SummaryCard label={j.profitFactor} value={stats.profitFactor===null?"—":stats.profitFactor===Infinity?"∞":stats.profitFactor.toFixed(2)} note={j.pfHint}/>
       </div>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:gap-3">
-        <SummaryCard label="Max realized drawdown" value={usd(stats.maxRealizedDrawdownUsd)} note="From cumulative closed-trade P&L; not account equity" color="text-[#ff9fa7]"/>
-        <SummaryCard label="Total fees recorded" value={usd(stats.totalFeesUsd)} note="No unreported funding or swaps included"/>
-        <SummaryCard label="Average R" value={stats.averageR===null?"—":stats.averageR.toFixed(2)+"R"} note={stats.rSamples+" trades with an initial risk USD value"}/>
+        <SummaryCard label={j.maxDd} value={usd(stats.maxRealizedDrawdownUsd)} note={j.maxDdHint} color="text-[#ff9fa7]"/>
+        <SummaryCard label={j.fees} value={usd(stats.totalFeesUsd)} note={j.feesHint}/>
+        <SummaryCard label={j.avgR} value={stats.averageR===null?"—":stats.averageR.toFixed(2)+"R"} note={j.avgRHint(stats.rSamples)}/>
       </div>
 
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(300px,.9fr)_minmax(0,1.25fr)]">
