@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Logo } from "@/components/v2/logo-mark";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 
 /** Centered card used by login, signup, onboarding and billing pages. */
 export function AuthShell({ title, subtitle, children, wide = false }: {
@@ -11,6 +12,7 @@ export function AuthShell({ title, subtitle, children, wide = false }: {
       <Link href="/" className="flex items-center gap-2.5">
         <Logo size={32}/>
       </Link>
+      <LanguageSwitcher compact/>
     </header>
     <main className={"relative mx-auto px-5 pb-16 pt-6 " + (wide ? "max-w-4xl" : "max-w-md")}>
       <div className="mb-6 text-center">

@@ -94,7 +94,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         </div>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
           <div style={{ fontSize: 26, color: cyan, display: "flex" }}>hiddenalpha.vercel.app</div>
-          <div style={{ fontSize: 18, color: "#5f7d92", display: "flex" }}>Simulasi, risiko 1% per sinyal, sebelum biaya. Bukan saran keuangan.</div>
+          <div style={{ fontSize: 18, color: "#5f7d92", display: "flex" }}>{`Simulasi, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya. Bukan saran keuangan.`}</div>
         </div>
       </div>
     </div>,

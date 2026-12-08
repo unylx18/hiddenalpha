@@ -1,10 +1,13 @@
 import { createClient } from "@/lib/supabase/server";
 import { accessFromSubscription, type AccessState, type SubscriptionRow } from "@/lib/billing/plans";
+import { parseLocale, type Locale } from "@/lib/i18n/locale";
 
 export type Account = {
   userId: string;
   email: string;
   displayName: string | null;
+  /** Null when the locale column is not deployed yet. Cookie is the fallback. */
+  locale: Locale | null;
   onboarded: boolean;
   subscription: SubscriptionRow | null;
   access: AccessState;
@@ -18,16 +21,19 @@ export async function getAccount(): Promise<Account | null> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return null;
 
-  const [{ data: profile }, { data: subscription }, { data: admin }] = await Promise.all([
+  const [{ data: profile }, { data: subscription }, { data: admin }, localeResult] = await Promise.all([
     supabase.from("profiles").select("display_name,onboarded_at").eq("id", user.id).maybeSingle(),
     supabase.from("subscriptions").select("plan,status,trial_ends_at,current_period_end").eq("user_id", user.id).maybeSingle(),
     supabase.rpc("ha_is_admin"),
+    supabase.from("profiles").select("locale").eq("id", user.id).maybeSingle(),
   ]);
   const sub = (subscription as SubscriptionRow | null) ?? null;
+  const localeRow = localeResult.error ? null : localeResult.data as { locale?: unknown } | null;
   return {
     userId: user.id,
     email: user.email ?? "",
     displayName: (profile?.display_name as string | null) ?? null,
+    locale: parseLocale(localeRow?.locale),
     onboarded: Boolean(profile?.onboarded_at),
     subscription: sub,
     access: accessFromSubscription(sub),

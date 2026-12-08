@@ -17,6 +17,7 @@ import {
 import {
   JOURNAL_STORAGE_KEY, calculateJournalStatistics, decodeJournalStorage,
 } from "@/lib/trading/v2/journal";
+import { useI18n } from "@/components/i18n/provider";
 
 const panel = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
 const EMPTY_SNAPSHOT = JSON.stringify(EMPTY_PORTFOLIO);
@@ -93,6 +94,8 @@ function triggerFileDownload(filename:string, text:string, contentType:string) {
 }
 
 export default function V2Portfolio() {
+  const { t } = useI18n();
+  const p = t.portfolio;
   const raw = useSyncExternalStore(subscribePortfolio,portfolioSnapshot,portfolioServerSnapshot);
   const journalRaw = useSyncExternalStore(subscribeJournal,journalSnapshot,journalServerSnapshot);
   const parsed = useMemo(()=>{
@@ -204,26 +207,26 @@ export default function V2Portfolio() {
   return <main className="min-w-0 font-sans text-[#8fe3fb]">
     <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 text-[var(--ha-ink)] backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
-        <h1 className="text-[18px] font-semibold tracking-tight">Portofolio</h1>
-        <p className="text-[11px] text-[var(--ha-faint)]">Aset, kas dan untung-rugi yang kamu catat sendiri</p>
+        <h1 className="text-[18px] font-semibold tracking-tight">{p.title}</h1>
+        <p className="text-[11px] text-[var(--ha-faint)]">{p.subtitle}</p>
       </div>
-      <Link href="/journal" className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--ha-line-strong)] px-3 py-2 text-[12px] font-semibold"><BookOpen size={14}/> Jurnal</Link>
+      <Link href="/journal" className="ml-auto inline-flex items-center gap-1.5 rounded-lg border border-[var(--ha-line-strong)] px-3 py-2 text-[12px] font-semibold"><BookOpen size={14}/> {p.journal}</Link>
     </header>
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <p className="flex items-start gap-2 text-[11px] leading-5 text-[var(--ha-faint)]">
         <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[var(--ha-cyan)]"/>
-        Data portofolio kamu isi sendiri dan tersimpan di browser ini saja, bukan harga live. Unduh cadangan JSON secara berkala.
+        {p.localNote}
       </p>
       {parsed.error&&<div role="alert" className="rounded-lg border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Saved portfolio cannot be read: {parsed.error}. Existing browser data was not overwritten.</div>}
       {error&&<div role="alert" className="rounded-lg border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">{error}</div>}
       {status&&<div role="status" className="rounded-lg border border-[#1d4a66] bg-[#0a1e2d] p-3 text-[12px] text-[#8fe6bd]">{status}</div>}
       <div className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4">
-        <Metric title="Marked holdings + tracked cash" value={empty?"—":usd(analytics.markedPortfolioValueUsd)} description="Not full net worth · no loans, derivatives or external wallets"/>
-        <Metric title="Holdings marked value" value={analytics.holdingCount?usd(analytics.markedHoldingsValueUsd):"—"} description={analytics.holdingCount+" manually entered long-only holdings"}/>
-        <Metric title="Unrealized P&L" value={analytics.holdingCount?usd(analytics.unrealizedPnlUsd):"—"}
+        <Metric title={p.markedCash} value={empty?"—":usd(analytics.markedPortfolioValueUsd)} description={p.markedCashHint}/>
+        <Metric title={p.holdingsValue} value={analytics.holdingCount?usd(analytics.markedHoldingsValueUsd):"—"} description={p.holdingsCount(analytics.holdingCount)}/>
+        <Metric title={p.unrealized} value={analytics.holdingCount?usd(analytics.unrealizedPnlUsd):"—"}
           tone={analytics.unrealizedPnlUsd>=0?"text-[#1fc47f]":"text-[#f0505c]"}
-          description={analytics.unrealizedReturnPercent===null?"Requires holdings":"From current manual marks · "+analytics.unrealizedReturnPercent.toFixed(2)+"% on cost"}/>
-        <Metric title="Tracked cash (USD)" value={usd(parsed.portfolio.cashUsd)} description={empty?"No portfolio data entered yet":"Cash is not automatically reconciled to journal trades"}/>
+          description={analytics.unrealizedReturnPercent===null?p.needHoldings:p.onCost(analytics.unrealizedReturnPercent.toFixed(2))}/>
+        <Metric title={p.cash} value={usd(parsed.portfolio.cashUsd)} description={empty?p.noData:p.cashNotTied}/>
       </div>
 
       <div className="grid gap-4 xl:grid-cols-[minmax(310px,.9fr)_minmax(0,1.45fr)]">

@@ -6,6 +6,8 @@ import { Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authCallbackUrl } from "@/lib/auth/site-url";
 import { TRIAL_DAYS } from "@/lib/billing/plans";
+import { useI18n } from "@/components/i18n/provider";
+import type { Dictionary } from "@/lib/i18n/dictionary";
 
 type Mode = "login" | "signup";
 
@@ -15,22 +17,24 @@ function GoogleIcon() {
   </svg>;
 }
 
-/** Supabase returns English messages; show the common ones in Indonesian. */
-function translateAuthError(message: string): string {
+/** Supabase returns English messages; map the common ones. */
+function translateAuthError(message: string, t: Dictionary["auth"]): string {
   const m = message.toLowerCase();
-  if (m.includes("invalid login credentials")) return "Email atau password salah.";
-  if (m.includes("email not confirmed")) return "Email belum dikonfirmasi. Cek inbox kamu.";
-  if (m.includes("already registered") || m.includes("already been registered")) return "Email ini sudah terdaftar. Silakan masuk.";
-  if (m.includes("password should be at least")) return "Password minimal 8 karakter.";
-  if (m.includes("rate limit") || m.includes("too many")) return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi.";
-  if (m.includes("provider is not enabled")) return "Login Google belum diaktifkan. Pakai email dulu.";
-  if (m.includes("invalid email") || m.includes("unable to validate email")) return "Format email tidak valid.";
-  return message || "Terjadi kesalahan. Coba lagi.";
+  if (m.includes("invalid login credentials")) return t.errCredentials;
+  if (m.includes("email not confirmed")) return t.errConfirm;
+  if (m.includes("already registered") || m.includes("already been registered")) return t.errRegistered;
+  if (m.includes("password should be at least")) return t.errPassword;
+  if (m.includes("rate limit") || m.includes("too many")) return t.errRate;
+  if (m.includes("provider is not enabled")) return t.errGoogle;
+  if (m.includes("invalid email") || m.includes("unable to validate email")) return t.errEmail;
+  return message || t.errGeneric;
 }
 
 const input = "w-full rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ha-ink)] outline-none transition placeholder:text-[var(--ha-faint)] focus:border-[var(--ha-cyan)]";
 
 export default function AuthForm({ mode, next, referral }: { mode: Mode; next: string; referral?: string | null }) {
+  const { t } = useI18n();
+  const a = t.auth;
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -62,21 +66,21 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
         });
         if (error) throw error;
         if (data.session) window.location.assign(afterSignup);
-        else setNotice(`Link konfirmasi sudah dikirim ke ${email}. Buka link itu untuk memulai trial ${referral ? 14 : TRIAL_DAYS} hari.`);
+        else setNotice(a.confirmSent(email, referral ? 14 : TRIAL_DAYS));
       }
     } catch (err) {
-      setError(translateAuthError(err instanceof Error ? err.message : ""));
+      setError(translateAuthError(err instanceof Error ? err.message : "", a));
     } finally { setBusy(""); }
   }
 
   async function magicLink() {
-    if (!email) { setError("Isi email dulu."); return; }
+    if (!email) { setError(a.needEmail); return; }
     setError(""); setNotice(""); setBusy("magic");
     const { error } = await createClient().auth.signInWithOtp({
       email, options: { emailRedirectTo: callback(mode === "signup" ? afterSignup : next) },
     });
     setBusy("");
-    if (error) setError(translateAuthError(error.message)); else setNotice(`Cek ${email}, link masuk sudah dikirim.`);
+    if (error) setError(translateAuthError(error.message, a)); else setNotice(a.magicSent(email));
   }
 
   async function google() {
@@ -84,43 +88,43 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google", options: { redirectTo: callback(mode === "signup" ? afterSignup : next) },
     });
-    if (error) { setBusy(""); setError(translateAuthError(error.message)); }
+    if (error) { setBusy(""); setError(translateAuthError(error.message, a)); }
   }
 
   async function resetPassword() {
-    if (!email) { setError("Isi email dulu, lalu tekan Lupa?"); return; }
+    if (!email) { setError(a.needEmailReset); return; }
     setError(""); setNotice(""); setBusy("reset");
     const { error } = await createClient().auth.resetPasswordForEmail(email, { redirectTo: callback("/reset-password") });
     setBusy("");
-    if (error) setError(translateAuthError(error.message)); else setNotice(`Kalau ${email} terdaftar, link reset password sedang dikirim.`);
+    if (error) setError(translateAuthError(error.message, a)); else setNotice(a.resetSent(email));
   }
 
   return <div className="ha-panel p-6 shadow-[0_30px_80px_-30px_rgba(0,0,0,.8)]">
     <button type="button" onClick={google} disabled={!!busy}
       className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-2.5 text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-[#f1f3f4] disabled:opacity-60">
-      {busy === "google" ? <Loader2 size={16} className="animate-spin"/> : <GoogleIcon/>} Lanjut dengan Google
+      {busy === "google" ? <Loader2 size={16} className="animate-spin"/> : <GoogleIcon/>} {a.google}
     </button>
 
     <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-[.16em] text-[var(--ha-faint)]">
-      <span className="h-px flex-1 bg-[var(--ha-line)]"/>atau<span className="h-px flex-1 bg-[var(--ha-line)]"/>
+      <span className="h-px flex-1 bg-[var(--ha-line)]"/>{a.or}<span className="h-px flex-1 bg-[var(--ha-line)]"/>
     </div>
 
     <form onSubmit={submit} className="space-y-3.5">
       {mode === "signup" && <label className="block">
-        <span className="mb-1.5 block text-[12px] font-semibold text-[var(--ha-muted)]">Nama</span>
-        <input className={input} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={80} placeholder="Mau dipanggil siapa?"/>
+        <span className="mb-1.5 block text-[12px] font-semibold text-[var(--ha-muted)]">{a.name}</span>
+        <input className={input} value={name} onChange={e => setName(e.target.value)} autoComplete="name" maxLength={80} placeholder={a.namePlaceholder}/>
       </label>}
       <label className="block">
-        <span className="mb-1.5 block text-[12px] font-semibold text-[var(--ha-muted)]">Email</span>
+        <span className="mb-1.5 block text-[12px] font-semibold text-[var(--ha-muted)]">{a.email}</span>
         <input className={input} type="email" required value={email} onChange={e => setEmail(e.target.value)} autoComplete="email" placeholder="you@example.com"/>
       </label>
       <label className="block">
         <span className="mb-1.5 flex items-center justify-between text-[12px] font-semibold text-[var(--ha-muted)]">
-          Password
-          {mode === "login" && <button type="button" onClick={resetPassword} className="font-semibold text-[var(--ha-cyan)] hover:underline">Lupa?</button>}
+          {a.password}
+          {mode === "login" && <button type="button" onClick={resetPassword} className="font-semibold text-[var(--ha-cyan)] hover:underline">{a.forgot}</button>}
         </span>
         <input className={input} type="password" required minLength={8} value={password} onChange={e => setPassword(e.target.value)}
-          autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? "Minimal 8 karakter" : ""}/>
+          autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? a.passwordPlaceholder : ""}/>
       </label>
 
       {error && <p role="alert" className="rounded-lg border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-3 py-2 text-[12px] text-[var(--ha-bear)]">{error}</p>}
@@ -128,22 +132,22 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
 
       <button type="submit" disabled={!!busy} className="ha-btn-primary w-full justify-center py-3 text-[14px] disabled:opacity-60">
         {busy === "password" && <Loader2 size={16} className="animate-spin"/>}
-        {mode === "login" ? "Masuk" : `Mulai trial gratis ${referral ? 14 : TRIAL_DAYS} hari`}
+        {mode === "login" ? a.loginSubmit : a.signupSubmit(referral ? 14 : TRIAL_DAYS)}
       </button>
       <button type="button" onClick={magicLink} disabled={!!busy}
         className="ha-btn-ghost w-full justify-center py-2.5 text-[13px] disabled:opacity-60">
-        {busy === "magic" ? <Loader2 size={15} className="animate-spin"/> : <Mail size={15}/>} Kirim link masuk ke email saja
+        {busy === "magic" ? <Loader2 size={15} className="animate-spin"/> : <Mail size={15}/>} {a.magic}
       </button>
     </form>
 
     <p className="mt-5 text-center text-[13px] text-[var(--ha-muted)]">
       {mode === "login"
-        ? <>Belum punya akun? <Link href="/signup" className="font-semibold text-[var(--ha-cyan)] hover:underline">Coba gratis</Link></>
-        : <>Sudah punya akun? <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-[var(--ha-cyan)] hover:underline">Masuk</Link></>}
+        ? <>{a.noAccount} <Link href="/signup" className="font-semibold text-[var(--ha-cyan)] hover:underline">{a.tryFree}</Link></>
+        : <>{a.hasAccount} <Link href={`/login?next=${encodeURIComponent(next)}`} className="font-semibold text-[var(--ha-cyan)] hover:underline">{a.logIn}</Link></>}
     </p>
     {mode === "signup" && <p className="mt-3 text-center text-[11px] leading-5 text-[var(--ha-faint)]">
-      Trial tanpa kartu. Dengan melanjutkan, kamu setuju dengan <Link href="/terms" className="underline">Syarat Layanan</Link>,{" "}
-      <Link href="/privacy" className="underline">Kebijakan Privasi</Link> dan <Link href="/risk-disclosure" className="underline">Pengungkapan Risiko</Link>.
+      {a.legal} <Link href="/terms" className="underline">{a.terms}</Link>,{" "}
+      <Link href="/privacy" className="underline">{a.privacy}</Link>, <Link href="/risk-disclosure" className="underline">{a.risk}</Link>.
     </p>}
   </div>;
 }

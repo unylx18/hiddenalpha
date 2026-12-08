@@ -2,16 +2,21 @@ import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/auth-shell";
 import AuthForm from "@/components/auth/auth-form";
 import { TRIAL_DAYS } from "@/lib/billing/plans";
+import { dictionary } from "@/lib/i18n/dictionary";
+import { getLocale } from "@/lib/i18n/server";
 
-export const metadata: Metadata = { title: "Coba gratis" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dictionary[await getLocale()].auth.signupTitle };
+}
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const { ref } = await searchParams;
+  const t = dictionary[await getLocale()].auth;
   const referral = ref && /^[A-Z2-9a-z]{7}$/.test(ref) ? ref.toUpperCase() : null;
-  return <AuthShell title={`Coba Hidden Alpha gratis ${referral ? 14 : TRIAL_DAYS} hari`}
+  return <AuthShell title={t.signupHeading(referral ? 14 : TRIAL_DAYS)}
     subtitle={referral
-      ? <>Kamu diundang teman: trial jadi <b className="text-[var(--ha-ink)]">14 hari</b>. Akses penuh ke sinyal, terminal dan risk tools, tanpa kartu.</>
-      : "Akses penuh ke sinyal, terminal dan risk tools. Tanpa kartu."}>
+      ? <>{t.signupInvited} <b className="text-[var(--ha-ink)]">{t.signupInvitedDays}</b>{t.signupInvitedRest}</>
+      : t.signupSubtitle}>
     <AuthForm mode="signup" next="/onboarding" referral={referral}/>
   </AuthShell>;
 }
