@@ -134,9 +134,8 @@ export default function AccountSettings(props: {
       </form>
     </Card>
 
-    <Card icon={Send} title={a.telegram}>
-      {!props.telegramBot ? <p className="text-[13px] leading-6 text-[var(--ha-muted)]">{a.telegramOff}</p>
-        : tg ? <div className="space-y-3">
+    {props.telegramBot ? <Card icon={Send} title={a.telegram}>
+      {tg ? <div className="space-y-3">
           <p className="flex items-center gap-2 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> {a.telegramConnected(tg.username ?? "")}</p>
           <p className="text-[12px] text-[var(--ha-muted)]">{a.telegramActive}</p>
           <button onClick={disconnectTelegram} disabled={tgBusy} className="ha-btn-ghost">{a.disconnect}</button>
@@ -151,7 +150,7 @@ export default function AccountSettings(props: {
           <p className="text-[11px] text-[var(--ha-faint)]">{a.telegramHint}</p>
           {tgError && <p className="text-[12px] text-[var(--ha-bear)]">{tgError}</p>}
         </div>}
-    </Card>
+    </Card> : null}
 
     <Card icon={Gift} title={a.referralTitle}>
       {props.referralCode ? <div className="space-y-3">

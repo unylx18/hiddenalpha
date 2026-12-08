@@ -9,6 +9,7 @@ import { tierLabel } from "@/lib/billing/plans";
 import { AuthShell } from "@/components/auth/auth-shell";
 import AccountSettings from "@/components/account/account-settings";
 import RedeemCode from "@/components/account/redeem-code";
+import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { dictionary } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/i18n/server";
 
@@ -24,11 +25,15 @@ export default async function AccountPage() {
   const t = dictionary[account.locale ?? await getLocale()];
   const copy = t.account;
   const supabase = await createClient();
-  const [{ data: profile }, { data: link }, { data: referrals }] = await Promise.all([
+  const telegramOn = telegramAlertsEnabled();
+  const [{ data: profile }, linkResult, { data: referrals }] = await Promise.all([
     supabase.from("profiles").select("referral_code").eq("id", account.userId).maybeSingle(),
-    supabase.from("telegram_links").select("username,linked_at").eq("user_id", account.userId).maybeSingle(),
+    telegramOn
+      ? supabase.from("telegram_links").select("username,linked_at").eq("user_id", account.userId).maybeSingle()
+      : Promise.resolve({ data: null }),
     supabase.from("referrals").select("rewarded_at"),
   ]);
+  const link = linkResult.data;
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const access = account.access;
@@ -54,8 +59,11 @@ export default async function AccountPage() {
       referralCount={referrals?.length ?? 0}
       referralRewarded={referrals?.filter(r => r.rewarded_at).length ?? 0}
       telegram={link ? { username: link.username, linkedAt: link.linked_at } : null}
-      telegramBot={process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || null}
+      telegramBot={telegramOn ? process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME || null : null}
       origin={origin}
     />
+    <form action="/auth/signout" method="post" className="mt-6 text-center">
+      <button className="text-[13px] font-semibold text-[var(--ha-muted)] hover:text-[var(--ha-ink)]">{copy.logOut}</button>
+    </form>
   </AuthShell>;
 }

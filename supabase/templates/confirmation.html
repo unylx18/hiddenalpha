@@ -1,16 +1,15 @@
 <!--
-  Hidden Alpha — konfirmasi pendaftaran (Bahasa Indonesia).
-  Tempel di Supabase Dashboard → Authentication → Emails → Confirm signup.
+  Confirm signup. Supabase → Authentication → Emails → Confirm signup.
   Subject: Konfirmasi email kamu untuk Hidden Alpha
-  {{ .ConfirmationURL }} diisi Supabase. Jangan menggantinya dengan URL buatan sendiri.
-  Langkah dashboard: supabase/templates/README.md
+  Link goes to hiddenalpha.vercel.app, not {{ .SiteURL }} (that is still localhost)
+  and not {{ .ConfirmationURL }} (that opens supabase.co, then the Site URL).
 -->
 <div style="background:#04121c;padding:32px 16px;font-family:Arial,sans-serif;color:#e9f7ff">
   <div style="max-width:480px;margin:0 auto;background:#071d2c;border:1px solid #14364d;border-radius:14px;padding:28px">
     <p style="margin:0 0 18px;font-weight:800;letter-spacing:-.5px">HIDDEN <span style="color:#22c8f5">ALPHA</span></p>
     <h1 style="font-size:20px;margin:0 0 10px">Satu langkah lagi</h1>
     <p style="color:#8eb2c5;line-height:1.6;margin:0 0 22px">Tekan tombol di bawah untuk mengonfirmasi email dan memulai trial gratis 7 hari kamu.</p>
-    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Konfirmasi email</a>
-    <p style="color:#5f8196;font-size:12px;line-height:1.6;margin:22px 0 0">Kalau kamu tidak mendaftar di Hidden Alpha, abaikan email ini. Link ini mengarah ke situs yang terdaftar di Supabase, bukan ke localhost, setelah Site URL di dashboard diganti.</p>
+    <a href="https://hiddenalpha.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&amp;type=signup&amp;next=%2Fonboarding" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Konfirmasi email</a>
+    <p style="color:#5f8196;font-size:12px;line-height:1.6;margin:22px 0 0">Kalau kamu tidak mendaftar di Hidden Alpha, abaikan email ini.</p>
   </div>
 </div>
