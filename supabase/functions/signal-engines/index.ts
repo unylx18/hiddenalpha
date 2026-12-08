@@ -7,17 +7,23 @@
 //   body {mode: "slow"|"fast"}    old crons: settle and publish (kept so a deploy
 //                                 before the cron migration still manages trades)
 //
-// Entries are unchanged (4h breakout, 15m VWAP pullback). Exits are lib/trading/v2/exit-policy.ts:
-// breakeven at +1R, 50% off at +1.5R, the rest trailed at 2× ATR, and a time stop when +1R
-// never prints. Deploy with the Supabase CLI from this repo so that import is bundled.
+// Entries: 4h close beyond the prior 55-bar channel, and a 15m VWAP pullback whose
+// limit is at most INTRADAY_ENTRY.maxPullbackFromCloseR behind the close.
+// Exits are lib/trading/v2/exit-policy.ts: breakeven at +1R, 50% off at +1.5R, the
+// rest trailed at 2× ATR, and a time stop when +1R never prints. Deploy with the
+// Supabase CLI from this repo so those imports are bundled.
 // `stop` stays the initial stop. `current_stop` is the live one and only moves in profit.
 // Every write carries x-engine so the table guard lets only this engine touch its own rows.
+// The correlation cap counts this engine's own book. A MISSED or EXPIRED cancel
+// blocks the same symbol and side until REPUBLISH_COOLDOWN elapses.
 import {
   EXIT_PROFILES, blendedPct, blendedR, statusForClose, stepExit,
 } from "../../../lib/trading/v2/exit-policy.ts";
 import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
 import { correlationAllows } from "../../../lib/trading/v2/correlation-cap.ts";
+import { intradayVwapEntry } from "../../../lib/trading/v2/intraday-entry.ts";
 import { clockExpired, stepPending, timeCapCandlesFor } from "../../../lib/trading/v2/pending-validity.ts";
+import { REPUBLISH_COOLDOWN, cooldownMs, republishBlocked, type CancelStamp } from "../../../lib/trading/v2/republish-cooldown.ts";
 import type { ExitState } from "../../../lib/trading/v2/exit-policy.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -33,7 +39,7 @@ const SWING_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "
   "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
 const INTRA_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
 const MAX_PER_SIDE = 5;
-const M15 = 15 * MIN, DAY = 24 * H;
+const M15 = 15 * MIN;
 type Side = "LONG" | "SHORT";
 type K = { t: number; o: number; h: number; l: number; c: number; v: number };
 
@@ -73,7 +79,6 @@ async function inBatches<T>(items: T[], size: number, fn: (x: T) => Promise<unkn
 }
 
 // ---------- indicators ----------
-const ema = (v: number[], p: number) => { const k = 2 / (p + 1), o: number[] = []; v.forEach((x, i) => o.push(i ? x * k + o[i - 1] * (1 - k) : x)); return o; };
 function atr(c: K[], p = 14) {
   const o: number[] = [];
   c.forEach((x, i) => {
@@ -81,16 +86,6 @@ function atr(c: K[], p = 14) {
     o.push(i < p ? (i ? (o[i - 1] * i + tr) / (i + 1) : tr) : (o[i - 1] * (p - 1) + tr) / p);
   });
   return o;
-}
-function aggregate(rows: K[], from: number, to: number): K[] {
-  const out: K[] = []; const need = to / from; let cur: K | null = null, n = 0;
-  for (const r of rows) {
-    const b = Math.floor(r.t / to) * to;
-    if (!cur || cur.t !== b) { if (cur && n === need) out.push(cur); cur = { ...r, t: b }; n = 1; }
-    else { cur.h = Math.max(cur.h, r.h); cur.l = Math.min(cur.l, r.l); cur.c = r.c; cur.v += r.v; n++; }
-  }
-  if (cur && n === need) out.push(cur);
-  return out;
 }
 const iso = (t: number) => new Date(t).toISOString();
 /** Leverage that a 1% account risk needs at this stop distance, capped at 5x like the rest of the app. */
@@ -211,16 +206,17 @@ async function swingScan(now: number, open: SwingRow[]) {
       reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
-  const live = await liveSides();
+  const [live, cooling] = await Promise.all([liveSides(), recentCancels(SWING, now)]);
   const rows: Record<string, unknown>[] = [];
-  const accepted: { symbol: string; side: Side }[] = [];
+  const accepted: { symbol: string; side: Side; engine: string }[] = [];
   for (const symbol of SWING_UNIVERSE) {
     const row = found.get(symbol);
     if (!row) continue;
     const side = row.side as Side;
     if (perSide(side) + rows.filter(x => x.side === side).length >= MAX_PER_SIDE) continue;
-    if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
-    accepted.push({ symbol, side });
+    if (republishBlocked(cooling, { symbol, side, engine: SWING }, now)) continue;
+    if (!correlationAllows([...live, ...accepted], { symbol, side, engine: SWING })) continue;
+    accepted.push({ symbol, side, engine: SWING });
     rows.push(row);
   }
   await insert(SWING, rows);
@@ -231,25 +227,6 @@ async function swingScan(now: number, open: SwingRow[]) {
 type IntraRow = { id: string; symbol: string; side: Side; entry: string; stop: string; take_profit: string; signal_at: string; status: string;
   filled_at: string | null; last_checked_at: string | null; current_stop: string | null; stop_phase: ExitState["phase"] | null;
   partial_price: string | null; extreme: string | null; reached_1r: boolean | null };
-
-function vwapPullback(c: K[]) {
-  const i = c.length - 1;
-  if (i < 60) return null;
-  let day = -1, pv = 0, vv = 0, vwap = c[i].c;
-  for (const x of c) { const d = Math.floor(x.t / DAY); if (d !== day) { day = d; pv = 0; vv = 0; } const tp = (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; vwap = vv ? pv / vv : x.c; }
-  const h1 = aggregate(c, M15, H).filter(x => x.t + H <= c[i].t + M15);
-  const j = h1.length - 1;
-  if (j < 55) return null;
-  const e = ema(h1.map(x => x.c), 50), slope = (e[j] - e[j - 5]) / e[j];
-  const k = c[i], a = atr(c)[i];
-  const side: Side | null = slope > 0.002 && k.c > e[j] && k.l > vwap && k.l - vwap < 0.5 * a ? "LONG"
-    : slope < -0.002 && k.c < e[j] && k.h < vwap && vwap - k.h < 0.5 * a ? "SHORT" : null;
-  if (!side) return null;
-  const profile = INITIAL_STOP["intraday-15m"];
-  const chosen = initialStop({ side, entry: vwap, atr: a, priorBars: c.slice(Math.max(0, i - profile.structureLookback), i), profile });
-  const dir = side === "LONG" ? 1 : -1;
-  return { side, entry: vwap, stop: chosen.stop, tp: vwap + dir * 2 * chosen.distance };
-}
 
 async function intraSettle(row: IntraRow, now: number) {
   const signalAt = Date.parse(row.signal_at), dir = row.side === "LONG" ? 1 : -1;
@@ -299,30 +276,46 @@ async function intraScan(now: number, busy: Set<string>) {
   await inBatches(INTRA_UNIVERSE.filter(s => !busy.has(s)), 6, async symbol => {
     const c = await klines(symbol, "15", 1000, now);
     if (!c.length || c.at(-1)!.t + M15 !== barClose) return;
-    const o = vwapPullback(c);
+    const o = intradayVwapEntry(c);
     if (!o) return;
     rows.push({ engine: INTRA, source: "live", symbol, timeframe: "15m", side: o.side, entry: o.entry, stop: o.stop, take_profit: o.tp,
       current_stop: o.stop, stop_phase: "initial", leverage: leverageFor(o.entry, o.stop), confidence: 50, status: "PENDING", signal_at: iso(barClose), bar_time: iso(barClose - M15),
       valid_until: iso(barClose + timeCapCandlesFor(INTRA)! * M15),
-      reasons: [`Pullback ke VWAP harian searah tren 1 jam (${o.side === "LONG" ? "naik" : "turun"})`, "Entry limit di VWAP. Breakeven di +1R, 50% di +1,5R, sisanya trailing atau target 2R"] });
+      reasons: o.reasons });
   });
-  const live = await liveSides();
+  const [live, cooling] = await Promise.all([liveSides(), recentCancels(INTRA, now)]);
   const kept: Record<string, unknown>[] = [];
-  const accepted: { symbol: string; side: Side }[] = [];
+  const accepted: { symbol: string; side: Side; engine: string }[] = [];
   for (const symbol of INTRA_UNIVERSE) {
     const row = rows.find(r => r.symbol === symbol);
     if (!row) continue;
     const side = row.side as Side;
-    if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
-    accepted.push({ symbol, side });
+    if (republishBlocked(cooling, { symbol, side, engine: INTRA }, now)) continue;
+    if (!correlationAllows([...live, ...accepted], { symbol, side, engine: INTRA })) continue;
+    accepted.push({ symbol, side, engine: INTRA });
     kept.push(row);
   }
   await insert(INTRA, kept);
   return kept.length;
 }
 
-async function liveSides(): Promise<{ symbol: string; side: Side }[]> {
-  return select(SWING, "ha_signals?select=symbol,side&source=eq.live&status=in.(PENDING,OPEN)&limit=300");
+async function liveSides(): Promise<{ symbol: string; side: Side; engine: string }[]> {
+  return select(SWING, "ha_signals?select=symbol,side,engine&source=eq.live&status=in.(PENDING,OPEN)&limit=300");
+}
+
+async function recentCancels(engine: string, now: number): Promise<CancelStamp[]> {
+  const windowMs = cooldownMs(engine);
+  if (windowMs == null) return [];
+  const since = new Date(now - windowMs).toISOString();
+  const rows = await select<{ symbol: string; side: Side; cancel_reason: string | null; closed_at: string | null }[]>(
+    engine,
+    `ha_signals?select=symbol,side,cancel_reason,closed_at&engine=eq.${engine}&source=eq.live&status=eq.EXPIRED&cancel_reason=in.(${REPUBLISH_COOLDOWN.reasons.join(",")})&closed_at=gte.${since}&order=closed_at.desc&limit=300`,
+  );
+  return rows.flatMap(r => {
+    const closedAt = r.closed_at ? Date.parse(r.closed_at) : NaN;
+    if (!Number.isFinite(closedAt)) return [];
+    return [{ symbol: r.symbol, side: r.side, engine, reason: r.cancel_reason, closedAt }];
+  });
 }
 
 // ---------- runs ----------

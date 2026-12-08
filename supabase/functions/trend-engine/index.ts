@@ -8,6 +8,8 @@
 //   - exit when a daily close crosses the opposite 10-day channel, or when the stop is hit
 //     (checked on 1h candles; a gap through the stop fills at the candle open);
 //   - one open trade per symbol, at most 5 per side, symbols in the fixed research order.
+// The correlation cap counts this engine's own book. Trend shorts do not consume
+// the swing or intraday cap, and those books do not consume the trend cap.
 // Every write carries the header x-engine: trend-d1 (the table guard only lets this engine
 // touch trend rows).
 // The protective stop moves to breakeven (entry ± 0.15%) once price trades +1R.
@@ -152,8 +154,8 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
   const inserts: Record<string, unknown>[] = [];
   const count = (s: Side) => open.filter(x => x.side === s).length + inserts.filter(x => x.side === s).length;
   const busy = new Set(open.map(x => x.symbol));
-  const live = await (await rest("ha_signals?select=symbol,side&source=eq.live&status=in.(PENDING,OPEN)&limit=300", { headers: { Prefer: "" } })).json() as { symbol: string; side: Side }[];
-  const accepted: { symbol: string; side: Side }[] = [];
+  const live = await (await rest("ha_signals?select=symbol,side,engine&source=eq.live&status=in.(PENDING,OPEN)&limit=300", { headers: { Prefer: "" } })).json() as { symbol: string; side: Side; engine?: string }[];
+  const accepted: { symbol: string; side: Side; engine: string }[] = [];
   for (const symbol of UNIVERSE) {
     if (busy.has(symbol)) continue;
     try {
@@ -163,7 +165,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
       const { hh, ll } = channel(d, i, 20), c = d[i].c;
       const side: Side | null = c > hh ? "LONG" : c < ll ? "SHORT" : null;
       if (!side || count(side) >= MAX_PER_SIDE) continue;
-      if (!correlationAllows([...live, ...accepted], { symbol, side })) continue;
+      if (!correlationAllows([...live, ...accepted], { symbol, side, engine: ENGINE })) continue;
       const a = atr(d)[i];
       // Entry: open of the 00:00 UTC hourly candle (the first price after the decision).
       const h1 = await klines(symbol, "60", 2, now, dayClose, false);
@@ -191,7 +193,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
         ],
       });
       busy.add(symbol);
-      accepted.push({ symbol, side });
+      accepted.push({ symbol, side, engine: ENGINE });
     } catch (e) { console.error("scan", symbol, String(e)); }
   }
   if (inserts.length) await rest("ha_signals?on_conflict=symbol,timeframe,signal_at", {
