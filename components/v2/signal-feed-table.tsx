@@ -183,7 +183,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{t.signal.executionAccount} · {t.signal.realizedBalance} <span className="ml-1 inline-block rounded border border-[var(--ha-line-strong)] px-1.5 py-0.5 text-[9px] normal-case tracking-normal">{t.signal.simulated}</span></div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{t.signal.executionAccount} · {t.signal.realizedBalance}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>

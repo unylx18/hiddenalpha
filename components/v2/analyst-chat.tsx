@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, CheckCheck, Loader2, MessageCircle, Send, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, CheckCheck, Loader2, MessageCircle, Send, ShieldCheck, Sparkles, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAccount } from "@/components/account/account-context";
 import { Mark } from "./brand";
+import CommunityChat from "./community-chat";
 
 type Msg = { id: string; user_id: string; sender: "user" | "analyst"; body: string; created_at: string; read_at: string | null };
 type Thread = { user_id: string; email: string; display_name: string | null; last_body: string; last_sender: string; last_at: string; unread: number };
@@ -115,7 +116,7 @@ function CustomerChat({ userId }: { userId: string }) {
     setMsgs(prev => prev.some(m => m.id === data.id) ? prev : [...prev, data as Msg]);
     return true;
   }, [userId, setMsgs]);
-  return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] flex-col lg:h-screen">
+  return <div className="flex h-full min-h-0 flex-col">
     <header className="flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:px-6">
       <div className="relative grid h-11 w-11 place-items-center rounded-full border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)]">
         <Mark size={26}/>
@@ -174,7 +175,7 @@ function AnalystInbox() {
   }, [active, setMsgs, load]);
   const unread = threads.reduce((a, t) => a + Number(t.unread), 0);
 
-  return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] lg:h-screen">
+  return <div className="flex h-full min-h-0">
     <aside className={"w-full shrink-0 flex-col border-r border-[var(--ha-line)] bg-[var(--ha-panel-2)] md:flex md:w-[320px] " + (active ? "hidden" : "flex")}>
       <div className="border-b border-[var(--ha-line)] px-4 py-4">
         <h1 className="text-[16px] font-semibold">Inbox Private Analyst</h1>
@@ -210,6 +211,13 @@ function AnalystInbox() {
 
 export default function AnalystChat() {
   const account = useAccount();
+  const [mode, setMode] = useState<"private" | "public">("private");
   if (!account) return null;
-  return account.isAdmin ? <AnalystInbox/> : <CustomerChat userId={account.userId}/>;
+  return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] min-h-0 flex-col lg:h-[calc(100dvh-56px)]">
+    <nav aria-label="Jenis percakapan" className="grid shrink-0 grid-cols-2 gap-2 border-b border-[var(--ha-line)] px-4 py-2.5">
+      {([{id:"private", label:"Private Analyst", icon:ShieldCheck},{id:"public", label:"Public Chat", icon:Users}] as const).map(({id,label,icon:Icon}) =>
+        <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)} className={"flex items-center justify-center gap-2 rounded-lg border px-2 py-2.5 text-[13px] font-semibold " + (mode === id ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]" : "border-[var(--ha-line)] text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}><Icon size={15}/>{label}</button>)}
+    </nav>
+    <div className="min-h-0 flex-1">{mode === "public" ? <CommunityChat userId={account.userId} isAdmin={account.isAdmin}/> : account.isAdmin ? <AnalystInbox/> : <CustomerChat userId={account.userId}/>}</div>
+  </div>;
 }
