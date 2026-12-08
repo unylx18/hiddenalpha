@@ -71,7 +71,7 @@ test("lifetime access never expires and is labelled permanent", async () => {
   const { tierLabel } = await import("../lib/billing/plans.ts");
   const life = accessFromSubscription({ plan: "lifetime", status: "active", trial_ends_at: null, current_period_end: iso(36500) }, NOW);
   assert.deepEqual(life, { hasAccess: true, tier: "lifetime", endsAt: null, daysLeft: null });
-  assert.equal(tierLabel("lifetime"), "Pro Permanen");
+  assert.equal(tierLabel("lifetime"), "VIP Permanen");
   assert.equal(tierLabel("monthly"), PLANS.monthly.name);
   assert.equal(tierLabel("none"), "Tidak ada paket aktif");
 });
@@ -103,4 +103,18 @@ test("risk-based sizing never suggests more than 5x", async () => {
   assert.equal(leverageForRisk({ entry: 100, stop: 99.85 }, 1), null); // 0.15% stop needs 6.7x
   assert.equal(MAX_LEVERAGE, 5);
   assert.equal(leverageForRisk({ entry: 100, stop: 100 }, 1), null);
+});
+
+test("membership tiers are independent of billing interval and expire safely", async () => {
+  const { membershipFromSubscription } = await import("../lib/billing/plans.ts");
+  const paid = { plan: "monthly", status: "active", trial_ends_at: null, current_period_end: iso(20) };
+  assert.equal(membershipFromSubscription(paid, NOW), "vip");
+  assert.equal(membershipFromSubscription({...paid, vvip_until: iso(5)}, NOW), "vvip");
+  assert.equal(membershipFromSubscription({...paid, vvip_until: iso(-1)}, NOW), "vip");
+  assert.equal(membershipFromSubscription({...paid, current_period_end: iso(-1), vvip_until: iso(5)}, NOW), "none");
+  assert.equal(membershipFromSubscription({...paid, status: "canceled", vvip_until: iso(5)}, NOW), "none");
+  const trial = {plan:"trial",status:"trialing",trial_ends_at:iso(5),current_period_end:null};
+  assert.equal(membershipFromSubscription(trial, NOW), "vip");
+  assert.equal(membershipFromSubscription({...trial,vvip_until:iso(2)}, NOW), "vvip");
+  assert.equal(membershipFromSubscription(null, NOW), "none");
 });

@@ -53,7 +53,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
     <section className="ha-panel mb-5 flex flex-wrap items-center justify-between gap-4 p-5">
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{b.current}</div>
-        <div className="mt-1 text-[20px] font-bold">{planLabel}</div>
+        <div className="mt-1 text-[20px] font-bold">{planLabel} {account.membership === "vvip" && <span className="ml-1 rounded-full bg-[var(--ha-warn)]/15 px-2 py-0.5 text-[11px] font-bold text-[var(--ha-warn)]">VVIP</span>}</div>
         <div className="mt-1 text-[13px] text-[var(--ha-muted)]">
           {a.tier === "lifetime" ? <>{b.lifetime}</> : a.hasAccess ? <>{a.tier === "trial" ? b.ends : b.activeUntil} {fmtDate(a.endsAt)} · {b.daysLeft(a.daysLeft ?? 0)}</> : <>{b.endedOn(fmtDate(a.endsAt))}</>}
         </div>
@@ -64,6 +64,10 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       </div>
     </section>
 
+    <section className="ha-panel mb-5 grid gap-4 p-5 sm:grid-cols-2">
+      <div><h2 className="text-[15px] font-bold">VIP {account.membership === "vip" && <span className="ml-1 text-[10px] text-[var(--ha-cyan)]">• {locale === "id" ? "AKTIF" : "ACTIVE"}</span>}</h2><p className="mt-1 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id" ? "Radar, terminal, sinyal, Private Analyst dan fitur standar. Harga bulanan dan tahunan tetap sama." : "Radar, terminal, signals, Private Analyst and standard features. Monthly and annual prices are unchanged."}</p></div>
+      <div className="rounded-xl border border-[var(--ha-warn)]/40 p-3"><h2 className="text-[15px] font-bold text-[var(--ha-warn)]">VVIP {account.membership === "vvip" && <span className="text-[10px]">• {locale === "id" ? "AKTIF" : "ACTIVE"}</span>}</h2><p className="mt-1 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id" ? "Semua fitur VIP + Public Chat eksklusif. Aktivasi melalui admin; belum tersedia untuk pembelian mandiri." : "All VIP features + exclusive Public Chat. Admin activation; self-service purchase is not yet available."}</p>{account.membership === "vvip" && account.vvipUntil && <p className="mt-2 text-[12px] text-[var(--ha-warn)]">{locale === "id" ? "Grant sampai" : "Grant until"} {fmtDate(account.vvipUntil)}</p>}</div>
+    </section>
     <div className="mb-5"><RedeemCode/></div>
 
     {a.tier !== "lifetime" && <section className="grid gap-4 md:grid-cols-2">

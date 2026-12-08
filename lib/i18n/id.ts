@@ -42,7 +42,7 @@ export const idDict = {
     logOut: "Keluar",
     accountMenu: "Menu akun",
     trial: "Trial gratis",
-    lifetime: "Pro Permanen",
+    lifetime: "VIP Permanen",
     none: "Tidak ada paket aktif",
   },
   shell: {
@@ -387,7 +387,7 @@ export const idDict = {
     statsLater: (n: number) => `Ringkasan win rate muncul di sini setelah ${n} sinyal. Setiap sinyal yang sudah selesai bisa kamu cek satu per satu.`,
     checkClosed: "Cek sinyal yang sudah selesai →",
     featuresTitle: "Semua yang dibutuhkan trader disiplin",
-    featuresLede: "Satu langganan, semua alat.",
+    featuresLede: "Member VIP dan VVIP, sesuai kebutuhanmu.",
     features: [
       { title: "Radar pasar live", body: "Ratusan pasar crypto futures dalam satu layar: heatmap, pair yang paling bergerak, funding ekstrem dan open interest. Diperbarui tiap 20 detik." },
       { title: "Terminal untuk pair apa pun", body: "Buka chart TradingView dan analisis multi-timeframe untuk koin mana saja, dari BTC sampai koin baru. Cari dengan ⌘K." },
@@ -586,7 +586,7 @@ export const idDict = {
     submit: "Pakai kode",
     monthly: "Berhasil! Pro 1 bulan ditambahkan ke akunmu.",
     yearly: "Berhasil! Pro 1 tahun ditambahkan ke akunmu.",
-    lifetime: "Berhasil! Akunmu sekarang Pro Permanen.",
+    lifetime: "Berhasil! Akunmu sekarang VIP Permanen.",
     invalid: "Kode tidak ditemukan. Periksa lagi penulisannya.",
     expired: "Kode ini sudah kedaluwarsa.",
     usedUp: "Kode ini sudah dipakai sampai batasnya.",

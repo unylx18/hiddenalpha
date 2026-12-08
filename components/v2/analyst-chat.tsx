@@ -215,7 +215,7 @@ export default function AnalystChat() {
   if (!account) return null;
   return <div className="flex h-[calc(100dvh-120px-env(safe-area-inset-bottom))] min-h-0 flex-col lg:h-[calc(100dvh-56px)]">
     <nav aria-label="Jenis percakapan" className="grid shrink-0 grid-cols-2 gap-2 border-b border-[var(--ha-line)] px-4 py-2.5">
-      {([{id:"private", label:"Private Analyst", icon:ShieldCheck},{id:"public", label:"Public Chat", icon:Users}] as const).map(({id,label,icon:Icon}) =>
+      {([{id:"private", label:"Private Analyst", icon:ShieldCheck},{id:"public", label:"Public Chat · VVIP", icon:Users}] as const).map(({id,label,icon:Icon}) =>
         <button key={id} type="button" aria-pressed={mode === id} onClick={() => setMode(id)} className={"flex items-center justify-center gap-2 rounded-lg border px-2 py-2.5 text-[13px] font-semibold " + (mode === id ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]" : "border-[var(--ha-line)] text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}><Icon size={15}/>{label}</button>)}
     </nav>
     <div className="min-h-0 flex-1">{mode === "public" ? <CommunityChat userId={account.userId} isAdmin={account.isAdmin}/> : account.isAdmin ? <AnalystInbox/> : <CustomerChat userId={account.userId}/>}</div>

@@ -67,7 +67,7 @@ function AccountCard({onNavigate}:{onNavigate?:()=>void}){
   return <div className="mx-3 mb-3 rounded-xl border border-[#14364d] bg-[#0a1e2d] p-3">
     <div className="truncate text-[11px] font-semibold text-[#e9f7ff]" title={account.email}>{account.displayName||account.email}</div>
     <div className="mt-1 flex items-center justify-between gap-2 text-[10px]">
-      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{label}{a.daysLeft!==null&&a.hasAccess?` · ${t.nav.daysLeft(a.daysLeft)}`:""}</span>
+      <span className={urgent?"font-bold text-[#f5b942]":"text-[#8eb2c5]"}>{account.membership === "vvip" ? "VVIP · " : ""}{label}{a.daysLeft!==null&&a.hasAccess?` · ${t.nav.daysLeft(a.daysLeft)}`:""}</span>
     </div>
     {a.tier==="trial"&&<Link href="/billing" onClick={onNavigate} className="mt-2.5 flex items-center justify-center gap-1.5 rounded-lg bg-[#22c8f5] px-3 py-2 text-[11px] font-bold text-[#03121c] hover:brightness-110">
       <CreditCard size={13}/> {t.nav.upgrade}</Link>}

@@ -182,6 +182,9 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           </div>;
         })}
       </div>
+      <div className="ha-panel mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
+        <div><h3 className="text-[16px] font-bold text-[var(--ha-warn)]">VVIP</h3><p className="mt-1 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id" ? "Semua fitur VIP + Public Chat eksklusif. Aktivasi VVIP melalui admin; pembelian mandiri belum tersedia." : "All VIP features + exclusive Public Chat. Admin activation; self-service purchase is not yet available."}</p></div>
+      </div>
     </section>
 
     <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">

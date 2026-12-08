@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Loader2, MessageCircle, RefreshCw, Send, ShieldCheck, Trash2, Users } from "lucide-react";
+import Link from "next/link";
+import { LockKeyhole, Loader2, MessageCircle, RefreshCw, Send, ShieldCheck, Trash2, Users } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import CommunityModeration, { type CommunityStatus, formatRestriction } from "./community-moderation";
 
@@ -93,12 +94,13 @@ export default function CommunityChat({ userId }: { userId: string; isAdmin: boo
   return <section className="flex h-full min-h-0 flex-col">
     <header className="flex shrink-0 items-center gap-3 border-b border-[var(--ha-line)] px-4 py-3">
       <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]"><Users size={22}/></div>
-      <div className="min-w-0 flex-1"><h1 className="text-[16px] font-semibold">Public Chat</h1><p className="text-[12px] text-[var(--ha-muted)]">Diskusi market bersama member Hidden Alpha.</p></div>
+      <div className="min-w-0 flex-1"><h1 className="text-[16px] font-semibold">Public Chat <span className="ml-1 text-[10px] font-bold tracking-wide text-[var(--ha-warn)]">VVIP</span></h1><p className="text-[12px] text-[var(--ha-muted)]">Diskusi market bersama member Hidden Alpha.</p></div>
       {canManage && <button type="button" onClick={()=>setManage(v=>!v)} aria-pressed={manage} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-line)] p-2 text-[12px] font-semibold text-[var(--ha-cyan)]"><ShieldCheck size={15}/>Moderasi</button>}
       <button type="button" aria-label="Muat ulang chat" disabled={refreshing} onClick={() => { setRefreshing(true); void reload(); }} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)]"><RefreshCw size={15} className={refreshing ? "animate-spin" : ""}/></button>
     </header>
     <div className="shrink-0 border-b border-[var(--ha-line)] px-4 py-2 text-[11px] leading-5 text-[var(--ha-muted)]">Pesan dapat dibaca member lain. Jaga privasi, hindari spam, dan jangan bagikan kredensial atau data pribadi. Diskusi bukan saran keuangan.</div>
     {manage && canManage && status ? <CommunityModeration status={status} onClose={()=>setManage(false)} onChanged={()=>void reload()}/> : <>
+    {status && (status.membership === "vip" || status.membership === "none") ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 px-6 text-center"><LockKeyhole size={28} className="text-[var(--ha-warn)]"/><h2 className="text-[18px] font-bold">Khusus member VVIP</h2><p className="max-w-sm text-[13px] leading-6 text-[var(--ha-muted)]">Public Chat adalah komunitas eksklusif VVIP. Private Analyst dan fitur trading tetap dapat digunakan sesuai membership kamu.</p><Link href="/billing" className="ha-btn-ghost">Lihat membership</Link></div> : <>
     {status?.kicked_until && <p role="alert" className="px-4 py-3 text-[13px] text-[var(--ha-bear)]">Akses Public Chat dibatasi sampai {formatRestriction(status.kicked_until)}.</p>}
     {!status?.kicked_until && status?.muted_until && <p role="alert" className="px-4 py-3 text-[13px] text-[var(--ha-warn)]">Kamu di-mute sampai {formatRestriction(status.muted_until)}. Kamu masih dapat membaca chat.</p>}
     <div ref={list} onScroll={() => { if (list.current) stick.current = list.current.scrollHeight - list.current.scrollTop - list.current.clientHeight < 100; }} className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 py-4" aria-label="Pesan public chat" role="log">
@@ -127,6 +129,7 @@ export default function CommunityChat({ userId }: { userId: string; isAdmin: boo
       <div className="flex items-end gap-2"><textarea rows={1} maxLength={2000} value={draft} onChange={e => setDraft(e.target.value)} onKeyDown={e => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }} disabled={busy || loading || !!loadError || !canPost} placeholder="Tulis pesan public…" aria-label="Pesan public" className="min-h-11 max-h-32 min-w-0 flex-1 resize-none rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] px-3 py-2.5 text-[14px] outline-none [field-sizing:content] focus:border-[var(--ha-cyan)]"/>
         <button type="submit" disabled={busy || loading || !!loadError || !canPost || !draft.trim()} aria-label="Kirim pesan public" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[var(--ha-cyan)] text-[#03121c] disabled:opacity-40">{busy ? <Loader2 size={17} className="animate-spin"/> : <Send size={17}/>}</button></div>
     </form>
+    </>}
     </>}
   </section>;
 }

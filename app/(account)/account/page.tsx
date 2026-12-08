@@ -43,7 +43,7 @@ export default async function AccountPage() {
     <section className="ha-panel mb-5 flex flex-wrap items-center justify-between gap-4 p-5">
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{copy.plan}</div>
-        <div className="mt-1 text-[18px] font-bold">{planLabel}</div>
+        <div className="mt-1 text-[18px] font-bold">{planLabel} {account.membership === "vvip" && <span className="ml-1 rounded-full bg-[var(--ha-warn)]/15 px-2 py-0.5 text-[11px] font-bold text-[var(--ha-warn)]">VVIP</span>}</div>
         <div className="mt-1 text-[13px] text-[var(--ha-muted)]">{access.tier === "lifetime" ? copy.lifetime : access.hasAccess ? copy.daysLeft(access.daysLeft ?? 0) : copy.ended}</div>
       </div>
       <div className="flex flex-wrap gap-2">

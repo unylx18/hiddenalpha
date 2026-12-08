@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getAccount } from "@/lib/auth/account";
 import { createClient } from "@/lib/supabase/server";
 import { AuthShell } from "@/components/auth/auth-shell";
+import MembershipAdmin, { type MembershipRow } from "@/components/account/membership-admin";
 import PromoAdmin, { type PromoRow } from "@/components/account/promo-admin";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
@@ -21,9 +22,10 @@ export default async function AdminPage() {
       </div>
     </AuthShell>;
   }
-  const [{ data }, { data: shadow }] = await Promise.all([
+  const [{ data }, { data: shadow }, { data: members }] = await Promise.all([
     supabase.rpc("ha_list_promo_codes"),
     supabase.rpc("ha_shadow_summary"),
+    supabase.rpc("ha_membership_members", { p_query: "" }),
   ]);
   const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; profit_factor: number | null;
     t_stat: number | null; open_now: number; first_signal: string | null }[];
@@ -33,7 +35,8 @@ export default async function AdminPage() {
     SC5: "Scalp 5m · pullback ke VWAP searah tren 1 jam",
   };
   const passes = (r: (typeof rows)[number]) => r.closed >= 50 && (r.avg_net_r ?? 0) > 0 && (r.profit_factor ?? 0) >= 1.1;
-  return <AuthShell wide title="Admin" subtitle="Kode premium dan forward test sinyal.">
+  return <AuthShell wide title="Admin" subtitle="Membership, kode premium dan forward test sinyal.">
+    <MembershipAdmin initial={(members ?? []) as MembershipRow[]}/>
     <section className="ha-panel mb-6 overflow-x-auto p-5">
       <h2 className="text-[15px] font-bold">Forward test (mode bayangan)</h2>
       <p className="mt-1 text-[12px] leading-5 text-[var(--ha-muted)]">Aturan kandidat berjalan live tapi tidak terlihat pelanggan. Syarat naik ke sinyal live (ditetapkan 3 Des 2026, sebelum hasil terlihat): ≥ 50 trade selesai, rata-rata R bersih &gt; 0 dan profit factor ≥ 1,1 setelah biaya &amp; funding. Backtest memperkirakan Scalp 5m dan Intraday 15m rugi, dan Swing 4 jam sekitar impas, jadi jangan berharap banyak yang lolos. t ≥ 2 berarti hasilnya kecil kemungkinan cuma kebetulan.</p>

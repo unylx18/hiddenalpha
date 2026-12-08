@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Loader2, Search, ShieldCheck, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 
-export type CommunityStatus = { role: "analyst" | "moderator" | "member"; can_read: boolean; can_post: boolean; can_moderate: boolean; muted_until: string | null; kicked_until: string | null };
+export type CommunityStatus = { role: "analyst" | "moderator" | "member"; membership: "admin" | "vip" | "vvip" | "none"; can_read: boolean; can_post: boolean; can_moderate: boolean; muted_until: string | null; kicked_until: string | null };
 type Member = { user_id: string; display_name: string; role: CommunityStatus["role"]; muted_until: string | null; kicked_until: string | null };
 type Action = "mute" | "unmute" | "kick" | "restore" | "promote" | "demote";
 const LABELS: Record<Action,string> = {mute:"Mute",unmute:"Unmute",kick:"Kick",restore:"Izinkan masuk",promote:"Jadikan Moderator",demote:"Cabut Moderator"};
