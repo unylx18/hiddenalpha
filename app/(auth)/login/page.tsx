@@ -13,8 +13,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const { next, error } = await searchParams;
   const t = dictionary[await getLocale()].auth;
   return <AuthShell title={t.loginHeading} subtitle={t.loginSubtitle}>
-    {error === "link" && <p role="alert" className="mb-4 rounded-lg border border-[var(--ha-warn)]/40 px-3 py-2 text-center text-[12px] text-[var(--ha-warn)]">
-      {t.linkExpired}
+    {(error === "link" || error === "oauth") && <p role="alert" className="mb-4 rounded-lg border border-[var(--ha-warn)]/40 px-3 py-2 text-center text-[12px] text-[var(--ha-warn)]">
+      {error === "oauth" ? t.oauthError : t.linkExpired}
     </p>}
     <AuthForm mode="login" next={safeNext(next)}/>
   </AuthShell>;

@@ -8,6 +8,7 @@ import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
 import GlobalSearch from "./global-search";
+import UserMenu from "./user-menu";
 import { useI18n } from "@/components/i18n/provider";
 
 /** Thumb-reach tab bar for phones; everything else lives behind "Lainnya". */
@@ -80,6 +81,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <GlobalSearch/>
         <div className="shrink-0 lg:hidden"><SignalBell/></div>
+        <UserMenu/>
       </div>
       {children}
     </div>

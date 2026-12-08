@@ -1,14 +1,15 @@
 # Template email Supabase (Bahasa Indonesia)
 
-Konfirmasi pendaftaran juga ada sebagai file: `supabase/templates/confirmation.html`.
-Langkah Site URL dan redirect allowlist: `supabase/templates/README.md`.
-Tanpa perubahan dashboard itu, link di email tetap membuka `http://localhost:3000`.
+Confirm signup, magic link, dan reset password yang dipakai production ada di
+`supabase/templates/` (`confirmation.html`, `magic-link.html`, `recovery.html`).
+Salinan yang sama ada di bawah. `{{ .ConfirmationURL }}` membuka supabase.co lalu
+Site URL. Selama Site URL masih localhost, link itu jatuh ke `http://localhost:3000`.
 
-Tempel di Supabase → Authentication → Emails → Templates. Isi **Subject** dan
-**Body (HTML)** untuk masing-masing. `{{ .ConfirmationURL }}` diisi otomatis oleh
-Supabase. Agar email tidak masuk spam dan pengirimnya bernama "Hidden Alpha",
-pasang juga SMTP sendiri (Authentication → Emails → SMTP Settings), misalnya
-Resend dengan domain kamu.
+Langkah Site URL, redirect allowlist, dan subject: `supabase/templates/README.md`.
+
+Template ganti email di bawah masih memakai `{{ .ConfirmationURL }}`. Setelah Site URL
+production disimpan, link itu aman. Agar pengirimnya bukan "Supabase", pasang SMTP
+sendiri (Authentication → Emails → SMTP), misalnya Resend.
 
 Gaya yang dipakai: latar gelap, tombol cyan, sesuai aplikasi.
 
@@ -24,7 +25,7 @@ Gaya yang dipakai: latar gelap, tombol cyan, sesuai aplikasi.
     <p style="margin:0 0 18px;font-weight:800;letter-spacing:-.5px">HIDDEN <span style="color:#22c8f5">ALPHA</span></p>
     <h1 style="font-size:20px;margin:0 0 10px">Satu langkah lagi</h1>
     <p style="color:#8eb2c5;line-height:1.6;margin:0 0 22px">Tekan tombol di bawah untuk mengonfirmasi email dan memulai trial gratis 7 hari kamu.</p>
-    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Konfirmasi email</a>
+    <a href="https://hiddenalpha.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&amp;type=signup&amp;next=%2Fonboarding" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Konfirmasi email</a>
     <p style="color:#5f8196;font-size:12px;line-height:1.6;margin:22px 0 0">Kalau kamu tidak mendaftar di Hidden Alpha, abaikan email ini.</p>
   </div>
 </div>
@@ -40,7 +41,7 @@ Gaya yang dipakai: latar gelap, tombol cyan, sesuai aplikasi.
     <p style="margin:0 0 18px;font-weight:800;letter-spacing:-.5px">HIDDEN <span style="color:#22c8f5">ALPHA</span></p>
     <h1 style="font-size:20px;margin:0 0 10px">Masuk ke akunmu</h1>
     <p style="color:#8eb2c5;line-height:1.6;margin:0 0 22px">Tekan tombol di bawah untuk masuk. Link ini hanya berlaku sekali dan akan kedaluwarsa dalam 1 jam.</p>
-    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Masuk ke Hidden Alpha</a>
+    <a href="https://hiddenalpha.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&amp;type=magiclink&amp;next=%2Fradar" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Masuk ke Hidden Alpha</a>
     <p style="color:#5f8196;font-size:12px;line-height:1.6;margin:22px 0 0">Tidak meminta link ini? Abaikan saja, akunmu tetap aman.</p>
   </div>
 </div>
@@ -56,7 +57,7 @@ Gaya yang dipakai: latar gelap, tombol cyan, sesuai aplikasi.
     <p style="margin:0 0 18px;font-weight:800;letter-spacing:-.5px">HIDDEN <span style="color:#22c8f5">ALPHA</span></p>
     <h1 style="font-size:20px;margin:0 0 10px">Buat password baru</h1>
     <p style="color:#8eb2c5;line-height:1.6;margin:0 0 22px">Kami menerima permintaan reset password untuk akunmu. Tekan tombol di bawah untuk membuat password baru.</p>
-    <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Reset password</a>
+    <a href="https://hiddenalpha.vercel.app/auth/confirm?token_hash={{ .TokenHash }}&amp;type=recovery&amp;next=%2Freset-password" style="display:inline-block;background:#22c8f5;color:#03121c;font-weight:700;text-decoration:none;padding:12px 22px;border-radius:10px">Reset password</a>
     <p style="color:#5f8196;font-size:12px;line-height:1.6;margin:22px 0 0">Tidak meminta reset? Abaikan email ini; password lamamu tetap berlaku.</p>
   </div>
 </div>

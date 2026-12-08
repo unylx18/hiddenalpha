@@ -8,6 +8,7 @@ import { MIN_SIGNALS_FOR_STATS, getClosedSignals, getTrackRecord } from "@/lib/t
 import { isLiveEngine } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
+import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { formatJourneyCapital, formatJourneyCompact, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
 import { localeTag } from "@/lib/i18n/locale";
@@ -17,12 +18,11 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = dictionary[await getLocale()].home;
   return {
     title: { absolute: t.metaTitle },
-    description: t.metaDescription,
+    description: telegramAlertsEnabled() ? t.metaDescription : t.metaDescriptionNoTelegram,
   };
 }
 export const revalidate = 60;
 
-const featureIcons = [Radar, LineChart, ShieldCheck, BellRing, Send, BookOpen];
 
 async function liveMarket(): Promise<{ pulse: MarketPulse; top: RadarRow[]; at: number } | null> {
   try { const u = await getUniverse(); return { pulse: marketPulse(u.rows), top: u.rows.slice(0, 12), at: u.fetchedAt }; }
@@ -82,12 +82,15 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
   const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;
   const sinceLabel = record?.since ? new Date(record.since).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" }) : "";
   const journeyLabel = t.capital.journeyStat(formatJourneyCompact(locale));
-  const telegramOn = Boolean(process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME?.trim());
+  const telegramOn = telegramAlertsEnabled();
   const features = [
     t.home.features[0], t.home.features[1], t.home.features[2], t.home.features[3],
-    { title: t.home.telegramTitle, body: telegramOn ? t.home.telegramOn : t.home.telegramOff },
+    ...(telegramOn ? [{ title: t.home.telegramTitle, body: t.home.telegramOn }] : []),
     t.home.features[4],
   ];
+  const featureIcons = telegramOn
+    ? [Radar, LineChart, ShieldCheck, BellRing, Send, BookOpen]
+    : [Radar, LineChart, ShieldCheck, BellRing, BookOpen];
 
   return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <SiteHeader/>
@@ -170,8 +173,10 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
             <div className="mt-2 text-[34px] font-bold tabular-nums">{formatIdr(p.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{id === "yearly" ? t.home.perYear : t.home.perMonth}</span></div>
             <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{id === "yearly" ? t.home.yearlyNote(formatIdr(Math.round(p.priceIdr / 12))) : t.home.monthlyNote}</div>
             <ul className="mt-5 space-y-2 text-[13px] text-[var(--ha-muted)]">
-              {t.home.planPoints.map(x =>
-                <li key={x} className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--ha-bull)]"/>{x}</li>)}
+              {t.home.planPoints.map((x, i) => {
+                const line = i === 2 && !telegramOn ? t.home.signalsPoint : x;
+                return <li key={line} className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--ha-bull)]"/>{line}</li>;
+              })}
             </ul>
             <Link href="/signup" className={(id === "yearly" ? "ha-btn-primary" : "ha-btn-ghost") + " mt-6 w-full justify-center py-3"}>{t.home.tryFirst}</Link>
           </div>;
