@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { dictionary } from "@/lib/i18n/dictionary";
 import type { FeedSignal, FeedStats } from "@/lib/trading/v2/signal-feed";
 
 export type EngineStat = { engine: string; active_engine: boolean; closed: number; wins: number; net_r: number; first_signal: string | null; last_signal: string | null; open_now: number };
@@ -71,16 +72,11 @@ export function useSignalFeed(intervalMs = 30_000, onNew?: (fresh: FeedSignal[])
 
 export function timeAgo(iso: string, locale: "id" | "en" = "id", now = Date.now()) {
   const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000));
-  if (locale === "en") {
-    if (s < 60) return "just now";
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-    return `${Math.floor(s / 86400)}d ago`;
-  }
-  if (s < 60) return "baru saja";
-  if (s < 3600) return `${Math.floor(s / 60)} mnt lalu`;
-  if (s < 86400) return `${Math.floor(s / 3600)} jam lalu`;
-  return `${Math.floor(s / 86400)} hari lalu`;
+  const b = dictionary[locale].bell;
+  if (s < 60) return b.justNow;
+  if (s < 3600) return b.minutesAgo(Math.floor(s / 60));
+  if (s < 86400) return b.hoursAgo(Math.floor(s / 3600));
+  return b.daysAgo(Math.floor(s / 86400));
 }
 
 export function formatPrice(v: number) {

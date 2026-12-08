@@ -76,7 +76,7 @@ function LifecycleTimeline({ s }: { s: FeedSignal }) {
   }
   if (s.partialPrice !== null) events.push({ label: t.signal.partial, at: null, detail: `${s.partialFraction === null ? "" : (s.partialFraction * 100).toLocaleString(localeTag(locale)) + "% · "}${formatPrice(s.partialPrice)} · ${t.signal.partialTime}`, tone: "text-[var(--ha-bull)]" });
   if (s.status === "EXPIRED") events.push({ label: t.signal.cancelledEvent, at: s.closedAt, detail: cancelText(locale, s.cancelReason), tone: "text-[var(--ha-warn)]" });
-  else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: t.signal.closedEvent, at: s.closedAt, detail: `${s.exitPrice === null ? t.signal.exitUnknown : "Exit " + formatPrice(s.exitPrice)} · ${formatR(s.resultR)}` });
+  else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: t.signal.closedEvent, at: s.closedAt, detail: `${s.exitPrice === null ? t.signal.exitUnknown : t.signal.exitAt(formatPrice(s.exitPrice))} · ${formatR(s.resultR)}` });
   else if (s.status === "PENDING") events.push({ label: t.signal.waitingEntry, at: null, detail: s.validUntil ? t.signal.validUntil(when(s.validUntil)) : t.signal.notFilledYet });
   else if (s.status === "OPEN") events.push({ label: t.signal.positionOpen, at: null, detail: t.signal.watchedAuto });
   return <section className="ha-panel p-4 md:p-5">
@@ -162,12 +162,12 @@ export default function SignalDetail({ id }: { id: string }) {
         {(s.status === "OPEN" || s.status === "PENDING") && price !== null && <div className="mt-4"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price} large/></div>}
 
         <div className="mt-4 grid grid-cols-2 gap-2 md:grid-cols-5">
-          <Level k="Entry" v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" ? pendingText(locale, { side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : s.filledAt ? t.signal.filledAt(when(s.filledAt)) : undefined}/>
+          <Level k={t.signal.entry} v={formatPrice(s.entry)} cls="text-[var(--ha-cyan)]" hint={s.status === "PENDING" ? pendingText(locale, { side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : s.filledAt ? t.signal.filledAt(when(s.filledAt)) : undefined}/>
           <Level k={stopPhaseText(locale, s.stopPhase)} v={formatPrice(liveStop(s))} cls="text-[var(--ha-bear)]" hint={`${s.stopUpdatedAt ? `${t.signal.updatedAt(when(s.stopUpdatedAt))} · ` : ""}${t.signal.initialWord} ${formatPrice(s.stop)} (${stopDistancePct(s).toLocaleString(localeTag(locale), { maximumFractionDigits: 2 })}%)`}/>
           {s.takeProfit !== null ? <Level k={t.signal.target} v={formatPrice(s.takeProfit)} cls="text-[var(--ha-bull)]" hint={rr ? t.signal.reward(rr.toLocaleString(localeTag(locale), { maximumFractionDigits: 1 })) : undefined}/>
             : <Level k={t.signal.trailExit} v={s.exitLevel !== null ? formatPrice(s.exitLevel) : t.signal.trailing} cls="text-[var(--ha-warn)]" hint={t.signal.trailHint}/>}
           <Level k={t.risk.sizeTitle} v={sizeText(locale, s, 1)} hint={t.signal.sizeHint}/>
-          {closed ? <Level k="Exit" v={s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"} hint={when(s.closedAt)}/>
+          {closed ? <Level k={t.signal.markerExit} v={s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"} hint={when(s.closedAt)}/>
             : s.status === "EXPIRED" ? <Level k={t.signal.cancelled} v={t.signal.notFilled} hint={when(s.closedAt)}/> : <Level k={t.signal.watched} v={t.signal.dayWatch} hint={t.signal.untilClose}/>}
         </div>
       </section>
@@ -177,10 +177,10 @@ export default function SignalDetail({ id }: { id: string }) {
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-[var(--ha-line)] px-4 py-2.5 text-[12px] text-[var(--ha-muted)]">
           <span className="font-semibold text-[var(--ha-ink)]">{s.symbol} · {s.timeframe}</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#22c8f5]"/>Entry</span>
-          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#f0445a]"/>Stop loss</span>
-          {s.takeProfit !== null ? <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#1fc47f]"/>Target</span>
-            : <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dotted border-[#f5b942]"/>Exit trailing</span>}
+          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 bg-[#22c8f5]"/>{t.signal.entry}</span>
+          <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#f0445a]"/>{t.signal.stopLoss}</span>
+          {s.takeProfit !== null ? <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dashed border-[#1fc47f]"/>{t.signal.target}</span>
+            : <span className="inline-flex items-center gap-1.5"><span className="h-0.5 w-4 border-t-2 border-dotted border-[#f5b942]"/>{t.signal.trailExit}</span>}
           <span className="ml-auto text-[var(--ha-faint)]">{t.signal.chartTime}</span>
         </div>
         <SignalChart s={s}/>

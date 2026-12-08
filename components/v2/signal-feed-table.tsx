@@ -11,7 +11,7 @@ import { liveStop, markR } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
-import { engineCopy, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
+import { engineCopy, feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
@@ -325,7 +325,7 @@ function StopCell({ s }: { s: FeedSignal }) {
 }
 
 function Pnl({ s, usd, price, equity }: { s: FeedSignal; usd: Usd; price?: number | null; equity: number | null }) {
-  const { locale } = useI18n();
+  const { t, locale } = useI18n();
   if (s.status === "OPEN" && price != null) {
     const value = openPnl(s, price, equity);
     if (value != null) {
@@ -345,7 +345,7 @@ function Pnl({ s, usd, price, equity }: { s: FeedSignal; usd: Usd; price?: numbe
   return <span className="inline-flex flex-col items-end md:items-start">
     <span className={"tabular-nums " + weight + " " + tone}>{formatUsd(v)}</span>
     <span className={"text-[11px] tabular-nums " + tone}>{formatR(s.resultR)}{s.resultPct !== null ? ` · ${s.resultPct > 0 ? "+" : ""}${s.resultPct.toFixed(2)}%` : ""}</span>
-    <span className="text-[11px] tabular-nums text-[var(--ha-faint)]">Exit {s.exitPrice !== null ? formatPrice(s.exitPrice) : "—"}{s.closedAt ? ` · ${formatWhen(s.closedAt, locale)}` : ""}</span>
+    <span className="text-[11px] tabular-nums text-[var(--ha-faint)]">{s.exitPrice !== null ? t.signal.exitAt(formatPrice(s.exitPrice)) : t.signal.exitAt("—")}{s.closedAt ? ` · ${formatWhen(s.closedAt, locale)}` : ""}</span>
   </span>;
 }
 
@@ -357,7 +357,7 @@ function SizeCell({ s, risk }: { s: FeedSignal; risk: number }) {
   return <span className="inline-flex flex-col">
     <span className="font-medium text-[var(--ha-ink)]">{sizeText(locale, s, risk)}</span>
     <span className={"text-[11px] " + (lev ? "text-[var(--ha-faint)]" : "text-[var(--ha-warn)]")}>
-      SL {pct}% · {lev ? `lev ${lev}x` : t.signal.needsLessRisk(MAX_LEVERAGE)}
+      {lev ? t.signal.sizeLine(pct, String(lev)) : `${t.signal.stopPct(pct)} · ${t.signal.needsLessRisk(MAX_LEVERAGE)}`}
     </span>
   </span>;
 }
@@ -432,7 +432,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
     </dl>
     {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
-      <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>{sizeText(locale, s, JOURNEY.riskPct)} · SL {stopDistancePct(s).toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 2 })}%</>}</span>
+      <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>{sizeText(locale, s, JOURNEY.riskPct)} · {t.signal.stopPct(stopDistancePct(s).toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 2 }))}</>}</span>
       {follow}
     </div>
   </li>;
@@ -533,7 +533,7 @@ export default function SignalFeedTable() {
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{t.signal.count(visibleRows.length, rows.length)}</span>
         </div>
         {filter === "closed" && <ResultsPanel items={items} usd={usd}/>}
-        {error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
+        {error && <p className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{feedErrorText(locale, error)}</p>}
         {!error && !rows.length && <div className="px-4 py-12 text-center">
           <p className="text-[14px] font-medium">{loading ? t.signal.loading : t.signal.empty}</p>
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">{t.signal.emptyHint}</p>}

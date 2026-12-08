@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { Loader2 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useI18n } from "@/components/i18n/provider";
 
 /** After Xendit redirects back, wait for the webhook to mark the payment PAID, then refresh. */
 export default function PaymentWatcher() {
+  const { t } = useI18n();
   const [timedOut, setTimedOut] = useState(false);
 
   useEffect(() => {
@@ -25,7 +27,7 @@ export default function PaymentWatcher() {
 
   return <p role="status" className="mb-4 flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-4 py-3 text-[13px] text-[var(--ha-bull)]">
     {timedOut
-      ? <>Pembayaran belum terkonfirmasi dari Xendit. Biasanya selesai dalam beberapa menit; muat ulang halaman ini nanti. Kalau lebih dari 1 jam, hubungi support.</>
-      : <><Loader2 size={16} className="animate-spin"/> Pembayaran diterima. Menunggu konfirmasi dari Xendit untuk mengaktifkan paketmu…</>}
+      ? <>{t.billing.watcherTimeout}</>
+      : <><Loader2 size={16} className="animate-spin"/> {t.billing.watcherPending}</>}
   </p>;
 }

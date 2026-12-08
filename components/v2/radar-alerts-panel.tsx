@@ -4,16 +4,19 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { BellRing, Check, Loader2, Send } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { useI18n } from "@/components/i18n/provider";
 
 type Prefs = { move_pct: number | null; funding_on: boolean; market_on: boolean };
 const DEFAULTS: Prefs = { move_pct: 5, funding_on: true, market_on: true };
-const MOVE_OPTIONS: [number | null, string][] = [[null, "Mati"], [3, "±3%"], [5, "±5%"], [10, "±10%"], [20, "±20%"]];
+const MOVE_VALUES: (number | null)[] = [null, 3, 5, 10, 20];
 
 /**
  * Telegram alert settings for Radar favourites. The server checks every 10 minutes and sends
  * each alert at most once per day per coin and direction, so this stays quiet by design.
  */
 export default function RadarAlertsPanel({ favorites, enabled = false }: { favorites: number; enabled?: boolean }) {
+  const { t } = useI18n();
+  const a = t.radar.alerts;
   const [userId, setUserId] = useState<string | null>(null);
   const [linked, setLinked] = useState<{ username: string | null } | null | undefined>(undefined);
   const [prefs, setPrefs] = useState<Prefs>(DEFAULTS);
@@ -50,36 +53,35 @@ export default function RadarAlertsPanel({ favorites, enabled = false }: { favor
   }
 
   const off = !linked;
+  const who = linked?.username ? `@${linked.username}` : a.you;
   return <section className="ha-panel p-4" aria-labelledby="radar-alerts-title">
     <div className="flex flex-wrap items-start gap-3">
       <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--ha-cyan-soft)] text-[var(--ha-cyan)]"><BellRing size={17}/></span>
       <div className="min-w-[220px] flex-1">
-        <h2 id="radar-alerts-title" className="text-[14px] font-semibold">Alert Telegram untuk favorit</h2>
+        <h2 id="radar-alerts-title" className="text-[14px] font-semibold">{a.title}</h2>
         <p className="mt-0.5 text-[12px] leading-5 text-[var(--ha-muted)]">
-          {linked === undefined ? "Memeriksa koneksi Telegram…"
-            : linked ? <>Terkirim ke {linked.username ? `@${linked.username}` : "Telegram kamu"} · berlaku untuk {favorites} koin favorit. Maksimal satu alert per koin per hari.</>
-            : enabled
-              ? <>Tandai koin dengan ☆, lalu hubungkan Telegram supaya kamu dikabari saat koin itu bergerak tajam atau funding-nya ekstrem.</>
-              : <>Alert Telegram belum diaktifkan. Favorit tetap tersimpan di akun ini.</>}
+          {linked === undefined ? a.checking
+            : linked ? a.linked(who, favorites)
+            : enabled ? a.connectHint : a.disabled}
         </p>
       </div>
-      {enabled && linked === null && <Link href="/account" className="ha-btn-primary"><Send size={14}/> Hubungkan Telegram</Link>}
+      {enabled && linked === null && <Link href="/account" className="ha-btn-primary"><Send size={14}/> {a.connect}</Link>}
       {(saving || saved) && <span className="flex items-center gap-1 text-[12px] text-[var(--ha-muted)]">
-        {saving ? <Loader2 size={13} className="animate-spin"/> : <Check size={13} className="text-[var(--ha-bull)]"/>}{saving ? "Menyimpan" : "Tersimpan"}</span>}
+        {saving ? <Loader2 size={13} className="animate-spin"/> : <Check size={13} className="text-[var(--ha-bull)]"/>}{saving ? a.saving : a.saved}</span>}
     </div>
 
     <fieldset disabled={off} className={"mt-4 grid gap-3 sm:grid-cols-3 " + (off ? "opacity-50" : "")}>
       <div>
-        <p className="mb-1.5 text-[11px] uppercase tracking-[.08em] text-[var(--ha-faint)]">Bergerak 24 jam</p>
-        <div className="ha-seg" role="radiogroup" aria-label="Ambang pergerakan 24 jam">
-          {MOVE_OPTIONS.map(([v, label]) => <button key={label} type="button" role="radio" aria-checked={prefs.move_pct === v} aria-pressed={prefs.move_pct === v}
-            onClick={() => void update({ move_pct: v })}>{label}</button>)}
+        <p className="mb-1.5 text-[11px] uppercase tracking-[.08em] text-[var(--ha-faint)]">{a.move}</p>
+        <div className="ha-seg" role="radiogroup" aria-label={a.moveLabel}>
+          {MOVE_VALUES.map(v => <button key={v ?? "off"} type="button" role="radio" aria-checked={prefs.move_pct === v} aria-pressed={prefs.move_pct === v}
+            onClick={() => void update({ move_pct: v })}>{v === null ? a.off : `±${v}%`}</button>)}
         </div>
       </div>
-      <Toggle label="Funding ekstrem" hint="≥ 0,05% per 8 jam" on={prefs.funding_on} onChange={v => void update({ funding_on: v })}/>
-      <Toggle label="Pasar bergejolak" hint="BTC bergerak ≥ 5% dalam 24 jam" on={prefs.market_on} onChange={v => void update({ market_on: v })}/>
+      <Toggle label={a.funding} hint={a.fundingHint} on={prefs.funding_on} onChange={v => void update({ funding_on: v })}/>
+      <Toggle label={a.market} hint={a.marketHint} on={prefs.market_on} onChange={v => void update({ market_on: v })}/>
     </fieldset>
-    <p className="mt-3 text-[11px] text-[var(--ha-faint)]">Alert ini data pasar, bukan sinyal beli atau jual. Sinyal dari engine dikirim terpisah ke Telegram yang sama.</p>
+    <p className="mt-3 text-[11px] text-[var(--ha-faint)]">{a.note}</p>
   </section>;
 }
 

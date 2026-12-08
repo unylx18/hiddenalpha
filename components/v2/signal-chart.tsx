@@ -6,6 +6,8 @@ import {
   type IChartApi, type ISeriesApi, type IPriceLine, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
 import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { useI18n } from "@/components/i18n/provider";
+import type { Dictionary } from "@/lib/i18n/dictionary";
 
 /** Candle length per signal timeframe, in seconds. */
 const TF_SEC: Record<string, number> = { "5m": 300, "15m": 900, "1h": 3600, "4h": 14_400, "1d": 86_400 };
@@ -19,7 +21,14 @@ const decimals = (v: number) => (v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : 6);
  * Candles of the signal's timeframe with its levels drawn on: entry, stop, target (or the trailing
  * exit), the signal bar and the exit. Updates every 30 s while the signal is live.
  */
+function chartMessage(raw: string, copy: Dictionary["signal"]) {
+  if (raw === "Pair atau timeframe tidak dikenal") return copy.chartUnknown;
+  if (raw === "Data candle sedang tidak tersedia") return copy.chartCandles;
+  return copy.chartError;
+}
+
 export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }: { s: FeedSignal; className?: string }) {
+  const { t } = useI18n();
   const host = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const seriesRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -78,7 +87,7 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
         const res = await fetch(`/api/v2/market/candles?symbol=${s.symbol}&tf=${tf}&limit=300${end && end < Date.now() ? `&end=${end}` : ""}`, { cache: "no-store" });
         const j = await res.json() as { success: boolean; candles?: Candle[]; error?: string };
         if (!alive) return;
-        if (!res.ok || !j.success || !j.candles) throw new Error(j.error || "Chart tidak tersedia");
+        if (!res.ok || !j.success || !j.candles) throw new Error(j.error || "chart");
         const series = seriesRef.current, chart = chartRef.current;
         if (!series || !chart) return;
         series.setData(j.candles.map(c => ({ ...c, time: (c.time + WIB) as UTCTimestamp })));
@@ -89,12 +98,12 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
         markers.push({ time: barOf(signalAt - step), position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: "#22c8f5", text: s.side });
         if (closedAt) {
           const win = (s.resultR ?? 0) > 0;
-          markers.push({ time: barOf(closedAt - 1), position: long ? "aboveBar" : "belowBar", shape: "circle", color: win ? "#1fc47f" : "#f0445a", text: win ? "Profit" : "Exit" });
+          markers.push({ time: barOf(closedAt - 1), position: long ? "aboveBar" : "belowBar", shape: "circle", color: win ? "#1fc47f" : "#f0445a", text: win ? t.signal.profit : t.signal.markerExit });
         }
         markersRef.current?.setMarkers(markers);
         setError("");
       } catch (e) {
-        if (alive) setError(e instanceof Error ? e.message : "Chart tidak tersedia");
+        if (alive) setError(e instanceof Error ? e.message : "chart");
       }
     }
     void load().then(() => {
@@ -102,12 +111,12 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
       const chart = chartRef.current;
       if (chart && seriesRef.current?.data().length) chart.timeScale().setVisibleRange({ from: (signalAt - 60 * step + WIB) as UTCTimestamp, to: ((closedAt ?? Math.floor(Date.now() / 1000)) + 8 * step + WIB) as UTCTimestamp });
     });
-    const t = live ? window.setInterval(load, 30_000) : undefined;
-    return () => { alive = false; if (t) window.clearInterval(t); };
-  }, [s.symbol, s.signalAt, s.closedAt, s.side, s.resultR, tf, step, live]);
+    const timer = live ? window.setInterval(load, 30_000) : undefined;
+    return () => { alive = false; if (timer) window.clearInterval(timer); };
+  }, [s.symbol, s.signalAt, s.closedAt, s.side, s.resultR, tf, step, live, t.signal.profit, t.signal.markerExit]);
 
   return <div className={"relative w-full " + className}>
     <div ref={host} className="absolute inset-0"/>
-    {error && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] text-[var(--ha-muted)]">{error}</p>}
+    {error && <p className="absolute inset-x-0 top-1/2 -translate-y-1/2 text-center text-[13px] text-[var(--ha-muted)]">{chartMessage(error, t.signal)}</p>}
   </div>;
 }
