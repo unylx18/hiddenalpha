@@ -26,3 +26,26 @@ test("two shorts still allow a third", () => {
   const open = [{ symbol: "BTCUSDT", side: "SHORT" }, { symbol: "ETHUSDT", side: "SHORT" }];
   assert.equal(correlationAllows(open, { symbol: "XRPUSDT", side: "SHORT" }), true);
 });
+
+test("trend shorts do not consume the intraday or swing cap", () => {
+  const trend = ["BTCUSDT", "XRPUSDT", "ATOMUSDT", "TRXUSDT"].map(symbol => ({
+    symbol, side: "SHORT", engine: "trend-d1",
+  }));
+  assert.equal(correlationAllows(trend, { symbol: "ETHUSDT", side: "SHORT", engine: "intraday-15m" }), true);
+  assert.equal(correlationAllows(trend, { symbol: "ETHUSDT", side: "SHORT", engine: "swing-4h" }), true);
+  assert.equal(correlationAllows(trend, { symbol: "ETHUSDT", side: "SHORT", engine: "trend-d1" }), false);
+});
+
+test("three same-engine majors block only that engine", () => {
+  const open = ["BTCUSDT", "ETHUSDT", "ETCUSDT"].map(symbol => ({
+    symbol, side: "SHORT", engine: "swing-4h",
+  }));
+  assert.equal(correlationAllows(open, { symbol: "XRPUSDT", side: "SHORT", engine: "swing-4h" }), false);
+  assert.equal(correlationAllows(open, { symbol: "XRPUSDT", side: "SHORT", engine: "intraday-15m" }), true);
+  assert.equal(correlationAllows(open, { symbol: "XRPUSDT", side: "LONG", engine: "swing-4h" }), true);
+});
+
+test("an open row with no engine still counts toward a tagged candidate", () => {
+  const open = ["BTCUSDT", "ETHUSDT", "ETCUSDT"].map(symbol => ({ symbol, side: "SHORT" }));
+  assert.equal(correlationAllows(open, { symbol: "XRPUSDT", side: "SHORT", engine: "intraday-15m" }), false);
+});
