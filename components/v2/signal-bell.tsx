@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Bell, BellRing, Check } from "lucide-react";
 import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
-import { cancelReasonLabel, pendingValidityText } from "@/lib/trading/v2/pending-validity";
-import { ENGINES, sizeLabel, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import type { Dictionary } from "@/lib/i18n/dictionary";
+import type { Locale } from "@/lib/i18n/locale";
+import { cancelText, engineCopy, feedErrorText, pendingText, sizeText } from "@/lib/i18n/trade-copy";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
 import { useI18n } from "@/components/i18n/provider";
 
@@ -21,7 +23,11 @@ const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsuppo
 
 /** Several bells can be mounted (mobile bar + page header); notify once per signal. */
 const notified = new Set<string>();
-function notify(fresh: FeedSignal[]) {
+function levels(t: Dictionary, s: FeedSignal) {
+  const target = s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : t.bell.trailExit;
+  return t.bell.levels(formatPrice(s.entry), target, formatPrice(s.stop));
+}
+function notify(fresh: FeedSignal[], t: Dictionary, locale: Locale) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const groups = new Map<string, FeedSignal[]>();
   for (const s of fresh.filter(s => canNotifyNew(s))) {
@@ -34,18 +40,27 @@ function notify(fresh: FeedSignal[]) {
     if (list.every(s => notified.has(s.id))) continue;
     list.forEach(s => notified.add(s.id));
     const tag = list.map(s => s.id).sort().join(",");
-    const cat = ENGINES[list[0].engine]?.name ?? list[0].timeframe;
+    const cat = engineCopy(locale, list[0].engine)?.name ?? list[0].timeframe;
     try {
       if (list.length === 1) {
         const s = list[0];
-        const alert = new Notification(`${s.side} ${s.symbol} · ${cat}${s.status === "OPEN" ? " · aktif" : ""}`, {
-          body: `Entry ${formatPrice(s.entry)} · ${s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL ${formatPrice(s.stop)} · risiko 1% = ${sizeLabel(s)}\n${s.status === "PENDING" ? pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil }) : "Entry sudah terisi; posisi aktif."}`,
+        const status = s.status === "PENDING"
+          ? pendingText(locale, { side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })
+          : t.bell.filled;
+        const alert = new Notification(`${s.side} ${s.symbol} · ${cat}${s.status === "OPEN" ? ` · ${t.bell.active}` : ""}`, {
+          body: `${levels(t, s)} · ${t.bell.riskSize(sizeText(locale, s))}\n${status}`,
           icon: "/icon.svg", tag,
         });
         alert.onclick = () => { window.focus(); window.location.assign(`/signals/${s.id}`); alert.close(); };
       } else {
-        const alert = new Notification(`${list.length} sinyal baru · ${cat}`, {
-          body: list.map(s => `${s.side} ${s.symbol.replace(/USDT$/, "")} · ${s.status === "OPEN" ? "aktif" : "menunggu entry"} ${formatPrice(s.entry)} · SL ${formatPrice(s.stop)}`).join("\n"),
+        const alert = new Notification(t.bell.group(list.length, cat), {
+          body: list.map(s => t.bell.notifyRow(
+            s.side,
+            s.symbol.replace(/USDT$/, ""),
+            s.status === "OPEN" ? t.bell.active : t.bell.waiting,
+            formatPrice(s.entry),
+            formatPrice(s.stop),
+          )).join("\n"),
           icon: "/icon.svg", tag,
         });
         alert.onclick = () => { window.focus(); window.location.assign("/signals"); alert.close(); };
@@ -56,7 +71,8 @@ function notify(fresh: FeedSignal[]) {
 
 export default function SignalBell() {
   const { t, locale } = useI18n();
-  const feed = useSignalFeed(30_000, notify);
+  const onNew = useCallback((fresh: FeedSignal[]) => notify(fresh, t, locale), [t, locale]);
+  const feed = useSignalFeed(30_000, onNew);
   const seen = useSyncExternalStore(subscribe, readSeen, () => "");
   const permission = useSyncExternalStore(subscribe, permissionSnapshot, () => "unsupported");
   const [open, setOpen] = useState(false);
@@ -102,7 +118,7 @@ export default function SignalBell() {
         <BellRing size={14}/> {t.bell.enable}
       </button>}
       <div className="max-h-[420px] overflow-y-auto">
-        {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.error}</p>}
+        {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feedErrorText(locale, feed.error)}</p>}
         {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
         {live.slice(0, 20).map(s => {
           const isNew = !seen || Date.parse(s.signalAt) > Date.parse(seen);
@@ -119,11 +135,11 @@ export default function SignalBell() {
               <span className="ml-1.5 text-[var(--ha-faint)]">{s.timeframe}</span>
             </div>
             <div className="mt-0.5 text-[11px] tabular-nums text-[var(--ha-muted)]">
-              Entry {formatPrice(s.entry)} · {s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : "exit trailing"} · SL {formatPrice(s.stop)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
+              {levels(t, s)} <span className="text-[var(--ha-faint)]">({stopDistancePct(s).toFixed(2)}%)</span>
             </div>
-            {s.status === "PENDING" && canNotifyNew(s) && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingValidityText({ side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
+            {s.status === "PENDING" && canNotifyNew(s) && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-warn)]">{pendingText(locale, { side: s.side, entry: s.entry, stop: s.stop, validUntil: s.validUntil })}</div>}
             {s.status === "OPEN" && <div className="mt-0.5 text-[11px] font-semibold text-[var(--ha-cyan)]">{t.bell.runningLine}</div>}
-            {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{cancelReasonLabel(s.cancelReason)}</div>}
+            {s.status === "EXPIRED" && <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{cancelText(locale, s.cancelReason)}</div>}
           </Link>;
         })}
       </div>

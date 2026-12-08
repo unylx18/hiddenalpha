@@ -64,7 +64,7 @@ function SignalTable({ rows, usd, t, locale }: { rows: ClosedSignal[]; usd: Usd;
           <div className="flex items-center gap-2"><b>{r.symbol.replace("USDT", "")}</b>
             <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{r.side}</span></div>
           <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{when(r.signal_at)} → {when(r.closed_at)}</div>
-          <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">{t.signal.entry} {px(r.entry)} · exit {px(r.exit_price)}</div>
+          <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">{t.signal.entry} {px(r.entry)} · {t.signal.exitInline(px(r.exit_price))}</div>
         </div>
         <span className="text-right">
           {win ? <span className="block text-[17px] font-bold tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_14px_rgba(31,196,127,.45)]">{formatUsd(v)}</span>

@@ -181,7 +181,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
       <button type="button" onClick={resend} disabled={locked || cooldown > 0}
         className="ha-btn-primary w-full justify-center py-3 text-[14px] disabled:opacity-60">
         {busy === "resend" && <Loader2 size={16} className="animate-spin"/>}
-        {cooldown > 0 ? a.resendWait(cooldown) : a.resend}
+        {busy === "resend" ? a.processing : cooldown > 0 ? a.resendWait(cooldown) : a.resend}
       </button>
       {phase === "confirm"
         ? <p className="text-center text-[13px]"><Link href="/login" className="font-semibold text-[var(--ha-cyan)] hover:underline">{a.confirmedLogin}</Link></p>
@@ -193,7 +193,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
     {googleOn && <>
       <button type="button" onClick={google} disabled={locked}
         className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-2.5 text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-[#f1f3f4] disabled:opacity-60">
-        {busy === "google" ? <Loader2 size={16} className="animate-spin"/> : <GoogleIcon/>} {a.google}
+        {busy === "google" ? <Loader2 size={16} className="animate-spin"/> : <GoogleIcon/>} {busy === "google" ? a.processing : a.google}
       </button>
       <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-[.16em] text-[var(--ha-faint)]">
         <span className="h-px flex-1 bg-[var(--ha-line)]"/>{a.or}<span className="h-px flex-1 bg-[var(--ha-line)]"/>
@@ -221,16 +221,16 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
       {error && <p role="alert" className="rounded-lg border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-3 py-2 text-[12px] text-[var(--ha-bear)]">{error}</p>}
       {notice && <p role="status" className="rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2 text-[12px] text-[var(--ha-bull)]">{notice}</p>}
 
-      <button type="submit" disabled={locked} className="ha-btn-primary w-full justify-center py-3 text-[14px] disabled:opacity-60">
+      <button type="submit" disabled={locked} className="ha-btn-primary w-full justify-center py-3 text-[14px] disabled:opacity-60" aria-busy={busy === "password"}>
         {busy === "password" && <Loader2 size={16} className="animate-spin"/>}
-        {mode === "login" ? a.loginSubmit : a.signupSubmit(trialDays)}
+        {busy === "password" ? a.processing : mode === "login" ? a.loginSubmit : a.signupSubmit(trialDays)}
       </button>
     </form>
 
     <p className="mt-4 text-center">
       <button type="button" onClick={magicLink} disabled={locked}
         className="text-[12px] font-medium text-[var(--ha-faint)] underline-offset-2 hover:text-[var(--ha-muted)] hover:underline disabled:opacity-50">
-        {busy === "magic" ? <Loader2 size={12} className="mr-1 inline animate-spin"/> : null}{a.magic}
+        {busy === "magic" ? <Loader2 size={12} className="mr-1 inline animate-spin"/> : null}{busy === "magic" ? a.processing : a.magic}
       </button>
     </p>
 

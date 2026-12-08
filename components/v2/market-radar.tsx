@@ -7,6 +7,9 @@ import { ArrowDown, ArrowUp, RefreshCw, Search, Star } from "lucide-react";
 import CoinIcon from "./coin-icon";
 import RadarAlertsPanel from "./radar-alerts-panel";
 import { createClient } from "@/lib/supabase/client";
+import { useI18n } from "@/components/i18n/provider";
+import { localeTag } from "@/lib/i18n/locale";
+import { pulseDetail, pulseHeadline } from "@/lib/i18n/pulse-copy";
 import { useUniverse } from "./use-universe";
 import { useSignalFeed } from "./use-signal-feed";
 import MarketHeatmap, { heat } from "./market-heatmap";
@@ -16,7 +19,7 @@ import {
 
 type Tab = "all" | "fav" | "gainers" | "losers" | "funding" | "oi";
 type SortKey = "turnover24h" | "change24h" | "price" | "openInterest" | "funding" | "rangePos" | "symbol";
-const TABS: [Tab, string][] = [["all", "Semua"], ["fav", "Favorit"], ["gainers", "Naik"], ["losers", "Turun"], ["funding", "Funding ekstrem"], ["oi", "Open interest"]];
+const TAB_IDS: Tab[] = ["all", "fav", "gainers", "losers", "funding", "oi"];
 const FAV_KEY = "hiddenalpha:favorites";
 /** Movers and heatmap only use liquid markets so illiquid spikes don't dominate. */
 const LIQUID = 5_000_000;
@@ -69,6 +72,8 @@ function useFavorites() {
 }
 
 function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fetchedAt: string | null; stale: boolean }) {
+  const { t, locale } = useI18n();
+  const r = t.radar;
   if (!pulse) return <section className="ha-panel p-5"><div className="ha-skeleton h-6 w-64"/><div className="ha-skeleton mt-3 h-4 w-full max-w-xl"/>
     <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-5">{Array.from({ length: 5 }, (_, i) => <div key={i} className="ha-skeleton h-16"/>)}</div></section>;
   const moodStyle = pulse.mood === "risk-on" ? "border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]"
@@ -76,24 +81,25 @@ function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fet
     : "border-[var(--ha-line-strong)] bg-[var(--ha-raised)] text-[var(--ha-muted)]";
   const upW = pulse.pairs ? (pulse.advancing / pulse.pairs) * 100 : 0, downW = pulse.pairs ? (pulse.declining / pulse.pairs) * 100 : 0;
   const f = pulse.avgFunding8h;
+  const clock = fetchedAt ? new Date(fetchedAt).toLocaleTimeString(localeTag(locale), { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) : "";
   return <section className="ha-panel relative overflow-hidden p-4 md:p-5">
     <div aria-hidden className="pointer-events-none absolute -right-24 -top-24 h-64 w-64 rounded-full bg-[radial-gradient(closest-side,rgba(34,200,245,.12),transparent)]"/>
     <div className="relative flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <div className="flex items-center gap-2">
-          <span className={"rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider " + moodStyle}>{pulse.mood === "mixed" ? "Campur" : pulse.mood}</span>
-          <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="ha-live-dot"/>{stale ? "Data tertunda" : "Live"}{fetchedAt ? ` · ${new Date(fetchedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}</span>
+          <span className={"rounded-full border px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wider " + moodStyle}>{r.mood[pulse.mood]}</span>
+          <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="ha-live-dot"/>{stale ? r.delayed : r.live}{clock ? ` · ${clock}` : ""}</span>
         </div>
-        <h2 className="mt-2 text-[19px] font-semibold tracking-tight md:text-[22px]">{pulse.headline}</h2>
-        <p className="mt-1 max-w-3xl text-[13px] leading-6 text-[var(--ha-muted)]">{pulse.detail}.</p>
+        <h2 className="mt-2 text-[19px] font-semibold tracking-tight md:text-[22px]">{pulseHeadline(locale, pulse.mood)}</h2>
+        <p className="mt-1 max-w-3xl text-[13px] leading-6 text-[var(--ha-muted)]">{pulseDetail(locale, pulse)}.</p>
       </div>
     </div>
     <div className="relative mt-4 grid grid-cols-3 gap-2 md:mt-5 md:grid-cols-5 md:gap-3">
       <div className="col-span-3 rounded-xl border border-[var(--ha-line)] bg-[var(--ha-panel-2)] p-3.5">
-        <div className="ha-label">Breadth 24 jam</div>
+        <div className="ha-label">{r.breadthLabel}</div>
         <div className="mt-2 flex items-baseline justify-between text-[13px] tabular-nums">
-          <span className="text-[var(--ha-bull)]">{pulse.advancing} naik</span>
-          <span className="text-[var(--ha-bear)]">{pulse.declining} turun</span>
+          <span className="text-[var(--ha-bull)]">{r.advancing(pulse.advancing)}</span>
+          <span className="text-[var(--ha-bear)]">{r.declining(pulse.declining)}</span>
         </div>
         <div className="mt-2 flex h-2 overflow-hidden rounded-full bg-[var(--ha-raised)]">
           <div style={{ width: `${upW}%` }} className="bg-[var(--ha-bull)]"/>
@@ -101,9 +107,9 @@ function PulseCard({ pulse, fetchedAt, stale }: { pulse: MarketPulse | null; fet
           <div style={{ width: `${downW}%` }} className="bg-[var(--ha-bear)]"/>
         </div>
       </div>
-      <Stat label="BTC 24 jam" value={pulse.btcChange === null ? "—" : pct(pulse.btcChange)} cls={pulse.btcChange === null ? "" : tone(pulse.btcChange)}/>
-      <Stat label="Volume 24 jam" value={compactUsd(pulse.turnover24h)} hint={`${pulse.pairs} perpetual`}/>
-      <Stat label="Funding rata-rata" value={f === null ? "—" : `${(f * 100).toFixed(4)}%`} hint={`${pulse.extremeFunding} pair ekstrem · per 8 jam`} cls={f === null ? "" : f > 0.0002 ? "text-[var(--ha-warn)]" : f < 0 ? "text-[var(--ha-cyan)]" : ""}/>
+      <Stat label={r.btc} value={pulse.btcChange === null ? "—" : pct(pulse.btcChange)} cls={pulse.btcChange === null ? "" : tone(pulse.btcChange)}/>
+      <Stat label={r.volume} value={compactUsd(pulse.turnover24h)} hint={r.perpetual(pulse.pairs)}/>
+      <Stat label={r.avgFunding} value={f === null ? "—" : `${(f * 100).toFixed(4)}%`} hint={r.extremeHint(pulse.extremeFunding)} cls={f === null ? "" : f > 0.0002 ? "text-[var(--ha-warn)]" : f < 0 ? "text-[var(--ha-cyan)]" : ""}/>
     </div>
   </section>;
 }
@@ -132,24 +138,28 @@ function MoversList({ title, items, icon, onOpen }: { title: string; items: Rada
 }
 
 function Movers({ rows, onOpen }: { rows: RadarRow[]; onOpen: (s: string) => void }) {
+  const { t } = useI18n();
   const liquid = rows.filter(r => r.turnover24h >= LIQUID);
   const up = [...liquid].sort((a, b) => b.change24h - a.change24h).slice(0, 5);
   const down = [...liquid].sort((a, b) => a.change24h - b.change24h).slice(0, 5);
   return <div className="grid gap-5">
-    <MoversList onOpen={onOpen} title="Naik terbesar" items={up} icon={<ArrowUp size={13} className="text-[var(--ha-bull)]"/>}/>
-    <MoversList onOpen={onOpen} title="Turun terbesar" items={down} icon={<ArrowDown size={13} className="text-[var(--ha-bear)]"/>}/>
-    <p className="text-[11px] leading-5 text-[var(--ha-faint)]">Hanya pair dengan volume 24 jam di atas $5 juta, supaya lonjakan di pasar tipis tidak mendominasi.</p>
+    <MoversList onOpen={onOpen} title={t.radar.moversUp} items={up} icon={<ArrowUp size={13} className="text-[var(--ha-bull)]"/>}/>
+    <MoversList onOpen={onOpen} title={t.radar.moversDown} items={down} icon={<ArrowDown size={13} className="text-[var(--ha-bear)]"/>}/>
+    <p className="text-[11px] leading-5 text-[var(--ha-faint)]">{t.radar.moversNote}</p>
   </div>;
 }
 
 function RangeBar({ pos }: { pos: number | null }) {
+  const { t } = useI18n();
   if (pos === null) return <span className="text-[var(--ha-faint)]">—</span>;
-  return <span className="relative inline-block h-1.5 w-16 rounded-full bg-[var(--ha-raised)] align-middle" title={`${Math.round(pos * 100)}% dari range 24 jam`}>
+  return <span className="relative inline-block h-1.5 w-16 rounded-full bg-[var(--ha-raised)] align-middle" title={t.radar.rangeTitle(Math.round(pos * 100))}>
     <span className="absolute top-1/2 h-2.5 w-1 -translate-y-1/2 rounded-full bg-[var(--ha-cyan)]" style={{ left: `calc(${pos * 100}% - 2px)` }}/>
   </span>;
 }
 
 export default function MarketRadar({ telegramEnabled = false }: { telegramEnabled?: boolean }) {
+  const { t } = useI18n();
+  const r = t.radar;
   const router = useRouter();
   const u = useUniverse(true, 20_000);
   const { fav, toggle } = useFavorites();
@@ -195,22 +205,22 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
       <div>
-        <h1 className="sr-only lg:not-sr-only text-[18px] font-semibold tracking-tight">Radar</h1>
-        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? `${u.rows.length} futures markets · Updates every 20s` : u.error ? "Data pasar belum tersedia" : "Loading markets…"}</p>
+        <h1 className="sr-only lg:not-sr-only text-[18px] font-semibold tracking-tight">{r.title}</h1>
+        <p className="text-[12px] text-[var(--ha-faint)]">{u.rows.length ? r.subtitle(u.rows.length) : u.error ? r.unavailable : r.loading}</p>
       </div>
-      <button type="button" onClick={() => void u.reload()} title="Refresh" className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
+      <button type="button" onClick={() => void u.reload()} title={r.refresh} className="ml-auto rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
     </header>
 
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
-      {u.error && !u.rows.length ? <section role="alert" className="ha-panel flex flex-col items-center gap-3 px-5 py-12 text-center"><RefreshCw size={24} className="text-[var(--ha-muted)]"/><h2 className="font-semibold">Data pasar sedang tidak tersedia</h2><p className="max-w-sm text-[13px] text-[var(--ha-muted)]">Sistem akan mencoba kembali secara otomatis. Sinyal tetap dapat diakses.</p><button type="button" onClick={() => void u.reload()} className="ha-btn-ghost">Coba lagi</button><Link href="/signals" className="text-[13px] font-semibold text-[var(--ha-cyan)]">Lihat sinyal</Link></section> : <>
-      {u.error && <p role="status" className="rounded-xl border border-[var(--ha-line)] px-4 py-3 text-[13px] text-[var(--ha-warn)]">Menampilkan data terakhir yang tersedia. Pembaruan sedang terganggu.</p>}
+      {u.error && !u.rows.length ? <section role="alert" className="ha-panel flex flex-col items-center gap-3 px-5 py-12 text-center"><RefreshCw size={24} className="text-[var(--ha-muted)]"/><h2 className="font-semibold">{r.errorTitle}</h2><p className="max-w-sm text-[13px] text-[var(--ha-muted)]">{r.errorBody}</p><button type="button" onClick={() => void u.reload()} className="ha-btn-ghost">{r.retry}</button><Link href="/signals" className="text-[13px] font-semibold text-[var(--ha-cyan)]">{r.seeSignals}</Link></section> : <>
+      {u.error && <p role="status" className="rounded-xl border border-[var(--ha-line)] px-4 py-3 text-[13px] text-[var(--ha-warn)]">{r.stale}</p>}
       <PulseCard pulse={u.pulse} fetchedAt={u.fetchedAt} stale={u.stale}/>
 
       <div className="order-2 grid gap-4 md:order-none xl:grid-cols-[minmax(0,1fr)_340px]">
         <section className="ha-panel p-4">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-[14px] font-semibold">Heatmap · 40 pair teramai</h2>
-            {marks.size > 0 && <span className="ml-3 mr-auto inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>ada sinyal aktif ({marks.size})</span>}
+            <h2 className="text-[14px] font-semibold">{r.heatmapTitle(40)}</h2>
+            {marks.size > 0 && <span className="ml-3 mr-auto inline-flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><span className="h-2.5 w-2.5 rounded-sm border-2 border-[var(--ha-cyan)]"/>{r.activeMarks(marks.size)}</span>}
             <span className="flex items-center gap-2 text-[11px] text-[var(--ha-faint)]">
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(-6) }}/>−6%
               <span className="h-2.5 w-2.5 rounded-sm" style={{ background: heat(0) }}/>0
@@ -218,7 +228,7 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
             </span>
           </div>
           <MarketHeatmap rows={heatRows} marks={marks} limit={heatRows.length || 40} onOpen={openTile}/>
-          <p className="mt-2 text-[11px] text-[var(--ha-faint)]">Ukuran kotak mengikuti volume 24 jam, warna mengikuti perubahan harga 24 jam. Klik untuk membuka chart; kotak bergaris cyan = ada sinyal aktif, klik untuk melihat sinyalnya.</p>
+          <p className="mt-2 text-[11px] text-[var(--ha-faint)]">{r.heatmapNote}</p>
         </section>
         <section className="ha-panel p-4"><Movers rows={u.rows} onOpen={open}/></section>
       </div>
@@ -227,33 +237,33 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
       <section className="ha-panel order-3 overflow-hidden md:order-none">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-3 py-3 md:px-4">
           <div className="ha-seg ha-no-scrollbar max-w-full overflow-x-auto" role="tablist">
-            {TABS.map(([id, label]) => <button key={id} type="button" role="tab" aria-pressed={tab === id} aria-selected={tab === id} onClick={() => { setTab(id); setLimit(60); }}>
-              {label}{id === "fav" && fav.length ? <span className="ml-1 text-[var(--ha-faint)]">{fav.length}</span> : null}
+            {TAB_IDS.map(id => <button key={id} type="button" role="tab" aria-pressed={tab === id} aria-selected={tab === id} onClick={() => { setTab(id); setLimit(60); }}>
+              {r.tabs[id]}{id === "fav" && fav.length ? <span className="ml-1 text-[var(--ha-faint)]">{fav.length}</span> : null}
             </button>)}
           </div>
           <label className="flex w-full items-center gap-2 rounded-lg md:ml-auto md:w-auto md:min-w-[200px] border border-[var(--ha-line)] bg-[var(--ha-bg)] px-3 py-2 focus-within:border-[var(--ha-cyan)]">
             <Search size={14} className="text-[var(--ha-faint)]"/>
-            <input value={q} onChange={e => { setQ(e.target.value); setLimit(60); }} placeholder="Cari koin, mis. PEPE" aria-label="Cari koin"
+            <input value={q} onChange={e => { setQ(e.target.value); setLimit(60); }} placeholder={r.searchPlaceholder} aria-label={r.searchLabel}
               className="min-w-0 flex-1 bg-transparent text-[13px] outline-none placeholder:text-[var(--ha-faint)]"/>
           </label>
         </div>
         <ul className="md:hidden">
           {!u.rows.length && Array.from({ length: 8 }, (_, i) => <li key={i} className="px-3 py-2"><div className="ha-skeleton h-10"/></li>)}
-          {u.rows.length > 0 && !rows.length && <li className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{tab === "fav" ? "Belum ada favorit. Tekan ☆ untuk menyimpan koin di sini." : "Tidak ada pair yang cocok."}</li>}
-          {rows.slice(0, limit).map(r => {
-            const f = funding8h(r), starred = fav.includes(r.symbol), hot = f !== null && Math.abs(f) >= EXTREME_FUNDING_8H;
-            return <li key={r.symbol} className="flex items-center border-b border-[var(--ha-line)] last:border-b-0">
-              <button type="button" onClick={() => toggle(r.symbol)} aria-pressed={starred} aria-label={starred ? `Hapus ${r.base} dari favorit` : `Simpan ${r.base} ke favorit`}
+          {u.rows.length > 0 && !rows.length && <li className="px-4 py-10 text-center text-[13px] text-[var(--ha-muted)]">{tab === "fav" ? r.noFavMobile : r.noMatch}</li>}
+          {rows.slice(0, limit).map(row => {
+            const f = funding8h(row), starred = fav.includes(row.symbol), hot = f !== null && Math.abs(f) >= EXTREME_FUNDING_8H;
+            return <li key={row.symbol} className="flex items-center border-b border-[var(--ha-line)] last:border-b-0">
+              <button type="button" onClick={() => toggle(row.symbol)} aria-pressed={starred} aria-label={starred ? r.removeFav(row.base) : r.addFav(row.base)}
                 className={"grid h-14 w-11 shrink-0 place-items-center " + (starred ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)]")}><Star size={16} fill={starred ? "currentColor" : "none"}/></button>
-              <Link href={terminalHref(r.symbol)} className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 active:bg-[var(--ha-panel-2)]">
-                <CoinIcon symbol={r.symbol} size={30}/>
+              <Link href={terminalHref(row.symbol)} className="flex min-w-0 flex-1 items-center gap-2.5 py-2.5 pr-3 active:bg-[var(--ha-panel-2)]">
+                <CoinIcon symbol={row.symbol} size={30}/>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-semibold">{r.base}</span>
-                  <span className={"block truncate text-[11px] " + (hot ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)]")}>Vol {compactUsd(r.turnover24h)}{f !== null ? ` · F ${(f * 100).toFixed(3)}%` : ""}</span>
+                  <span className="block truncate text-[14px] font-semibold">{row.base}</span>
+                  <span className={"block truncate text-[11px] " + (hot ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)]")}>{r.vol} {compactUsd(row.turnover24h)}{f !== null ? ` · F ${(f * 100).toFixed(3)}%` : ""}</span>
                 </span>
                 <span className="text-right">
-                  <span className="block text-[14px] font-semibold tabular-nums">{formatPrice(r.price)}</span>
-                  <span className={"mt-0.5 inline-block min-w-[68px] rounded-md px-1.5 py-0.5 text-center text-[12px] font-semibold tabular-nums " + (r.change24h >= 0 ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{pct(r.change24h)}</span>
+                  <span className="block text-[14px] font-semibold tabular-nums">{formatPrice(row.price)}</span>
+                  <span className={"mt-0.5 inline-block min-w-[68px] rounded-md px-1.5 py-0.5 text-center text-[12px] font-semibold tabular-nums " + (row.change24h >= 0 ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{pct(row.change24h)}</span>
                 </span>
               </Link>
             </li>;
@@ -263,43 +273,43 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
           <table className="w-full min-w-[860px] text-left text-[13px]">
             <thead className="text-[11px] uppercase tracking-[.08em] text-[var(--ha-faint)]">
               <tr className="border-b border-[var(--ha-line)]">
-                <th className="w-10 px-3 py-2.5"><span className="sr-only">Favorit</span></th>
-                {th("symbol", "Pair")}
-                {th("price", "Harga", "text-right")}
-                {th("change24h", "24 jam", "text-right")}
-                {th("rangePos", "Range 24 jam", "text-center")}
-                {th("turnover24h", "Volume", "text-right")}
-                {th("openInterest", "Open interest", "text-right")}
-                {th("funding", "Funding / 8j", "text-right")}
+                <th className="w-10 px-3 py-2.5"><span className="sr-only">{r.favCol}</span></th>
+                {th("symbol", r.col.pair)}
+                {th("price", r.col.price, "text-right")}
+                {th("change24h", r.col.change, "text-right")}
+                {th("rangePos", r.col.range, "text-center")}
+                {th("turnover24h", r.col.volume, "text-right")}
+                {th("openInterest", r.col.oi, "text-right")}
+                {th("funding", r.col.funding, "text-right")}
               </tr>
             </thead>
             <tbody>
               {!u.rows.length && Array.from({ length: 8 }, (_, i) => <tr key={i}><td colSpan={8} className="px-3 py-2"><div className="ha-skeleton h-8"/></td></tr>)}
               {u.rows.length > 0 && !rows.length && <tr><td colSpan={8} className="px-4 py-10 text-center text-[var(--ha-muted)]">
-                {tab === "fav" ? "Belum ada favorit. Tekan ☆ di samping pair untuk menyimpannya di sini." : "Tidak ada pair yang cocok."}</td></tr>}
-              {rows.slice(0, limit).map(r => {
-                const f = funding8h(r);
-                const starred = fav.includes(r.symbol);
-                return <tr key={r.symbol} className="group border-b border-[var(--ha-line)] last:border-b-0 hover:bg-[var(--ha-panel-2)]">
+                {tab === "fav" ? r.noFav : r.noMatch}</td></tr>}
+              {rows.slice(0, limit).map(row => {
+                const f = funding8h(row);
+                const starred = fav.includes(row.symbol);
+                return <tr key={row.symbol} className="group border-b border-[var(--ha-line)] last:border-b-0 hover:bg-[var(--ha-panel-2)]">
                   <td className="px-3 py-2">
-                    <button type="button" onClick={() => toggle(r.symbol)} aria-pressed={starred} aria-label={starred ? `Hapus ${r.base} dari favorit` : `Simpan ${r.base} ke favorit`}
+                    <button type="button" onClick={() => toggle(row.symbol)} aria-pressed={starred} aria-label={starred ? r.removeFav(row.base) : r.addFav(row.base)}
                       className={"rounded p-1 transition " + (starred ? "text-[var(--ha-warn)]" : "text-[var(--ha-faint)] opacity-60 hover:opacity-100 group-hover:opacity-100")}>
                       <Star size={14} fill={starred ? "currentColor" : "none"}/>
                     </button>
                   </td>
                   <td className="px-3 py-2">
-                    <Link href={terminalHref(r.symbol)} className="flex items-center gap-2.5">
-                      <CoinIcon symbol={r.symbol} size={24}/>
-                      <span><span className="font-semibold">{r.base}</span><span className="text-[var(--ha-faint)]">/USDT</span></span>
+                    <Link href={terminalHref(row.symbol)} className="flex items-center gap-2.5">
+                      <CoinIcon symbol={row.symbol} size={24}/>
+                      <span><span className="font-semibold">{row.base}</span><span className="text-[var(--ha-faint)]">/USDT</span></span>
                     </Link>
                   </td>
-                  <td className="px-3 py-2 text-right tabular-nums">{formatPrice(r.price)}</td>
-                  <td className={"px-3 py-2 text-right font-medium tabular-nums " + tone(r.change24h)}>{pct(r.change24h)}</td>
-                  <td className="px-3 py-2 text-center"><RangeBar pos={r.rangePos}/></td>
-                  <td className="px-3 py-2 text-right tabular-nums text-[var(--ha-muted)]">{compactUsd(r.turnover24h)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums text-[var(--ha-muted)]">{compactUsd(r.openInterest)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{formatPrice(row.price)}</td>
+                  <td className={"px-3 py-2 text-right font-medium tabular-nums " + tone(row.change24h)}>{pct(row.change24h)}</td>
+                  <td className="px-3 py-2 text-center"><RangeBar pos={row.rangePos}/></td>
+                  <td className="px-3 py-2 text-right tabular-nums text-[var(--ha-muted)]">{compactUsd(row.turnover24h)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums text-[var(--ha-muted)]">{compactUsd(row.openInterest)}</td>
                   <td className={"px-3 py-2 text-right tabular-nums " + (f === null ? "text-[var(--ha-faint)]" : Math.abs(f) >= EXTREME_FUNDING_8H ? (f > 0 ? "font-semibold text-[var(--ha-warn)]" : "font-semibold text-[var(--ha-cyan)]") : "text-[var(--ha-muted)]")}>
-                    {f === null ? "—" : `${(f * 100).toFixed(4)}%`}{r.fundingHours && r.fundingHours !== 8 ? <span className="ml-1 text-[10px] text-[var(--ha-faint)]">({r.fundingHours}j)</span> : null}
+                    {f === null ? "—" : `${(f * 100).toFixed(4)}%`}{row.fundingHours && row.fundingHours !== 8 ? <span className="ml-1 text-[10px] text-[var(--ha-faint)]">{r.hours(row.fundingHours)}</span> : null}
                   </td>
                 </tr>;
               })}
@@ -307,10 +317,10 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
           </table>
         </div>
         {rows.length > limit && <div className="border-t border-[var(--ha-line)] p-3 text-center">
-          <button type="button" onClick={() => setLimit(l => l + 120)} className="ha-btn-ghost">Tampilkan {Math.min(120, rows.length - limit)} lagi · total {rows.length}</button>
+          <button type="button" onClick={() => setLimit(l => l + 120)} className="ha-btn-ghost">{r.showMore(Math.min(120, rows.length - limit), rows.length)}</button>
         </div>}
         <p className="border-t border-[var(--ha-line)] px-4 py-3 text-[11px] leading-5 text-[var(--ha-faint)]">
-          Funding dinormalkan ke periode 8 jam agar kontrak 1, 4 dan 8 jam bisa dibandingkan. Funding positif tinggi berarti posisi long membayar short (pasar ramai long); negatif sebaliknya. Ini data pasar, bukan sinyal beli atau jual.
+          {r.fundingNote}
         </p>
       </section>
       </>}

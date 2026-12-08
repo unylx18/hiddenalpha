@@ -1,6 +1,5 @@
-import { cancelReasonLabel, missedPrice, pendingValidityText, type PendingSide } from "../trading/v2/pending-validity.ts";
+import { missedPrice, type PendingSide } from "../trading/v2/pending-validity.ts";
 import { ENGINES, sizeForRisk } from "../trading/v2/signal-feed.ts";
-import { stopPhaseLabel } from "../trading/v2/signal-row.ts";
 import { dictionary } from "./dictionary.ts";
 import { localeTag, type Locale } from "./locale.ts";
 
@@ -19,8 +18,7 @@ export function engineCopy(locale: Locale, id: string) {
 }
 
 export function cancelText(locale: Locale, reason: string | null | undefined): string {
-  if (locale === "id") return cancelReasonLabel(reason);
-  const t = dictionary.en.trade;
+  const t = dictionary[locale].trade;
   if (reason === "MISSED") return t.cancelMissed;
   if (reason === "SL_BEFORE_ENTRY") return t.cancelSl;
   if (reason === "EXPIRED") return t.cancelExpired;
@@ -28,10 +26,19 @@ export function cancelText(locale: Locale, reason: string | null | undefined): s
 }
 
 export function stopPhaseText(locale: Locale, phase: string | null | undefined): string {
-  if (locale === "id") return stopPhaseLabel(phase);
-  if (phase === "breakeven") return dictionary.en.trade.breakeven;
-  if (phase === "trailing") return dictionary.en.trade.trailingProfit;
-  return dictionary.en.trade.stopInitial;
+  const t = dictionary[locale].trade;
+  if (phase === "breakeven") return t.breakeven;
+  if (phase === "trailing") return t.trailingProfit;
+  return t.stopInitial;
+}
+
+/** Map the English API failure onto the active language. Unknown text is shown as-is. */
+export function feedErrorText(locale: Locale, message: string): string {
+  const s = dictionary[locale].signal;
+  const m = message.toLowerCase();
+  if (m.includes("not configured")) return s.feedUnconfigured;
+  if (m.includes("unavailable") || m.includes("tidak tersedia")) return s.feedError;
+  return message || s.feedError;
 }
 
 function priceText(v: number): string {
@@ -52,12 +59,11 @@ export function pendingText(locale: Locale, input: {
   stop: number;
   validUntil: string | null;
 }): string {
-  if (locale === "id") return pendingValidityText(input);
   const miss = missedPrice(input.side, input.entry, input.stop);
   const low = Math.min(input.stop, miss);
   const high = Math.max(input.stop, miss);
-  const when = input.validUntil ? wibClock(input.validUntil) : dictionary.en.trade.deadline;
-  return dictionary.en.trade.pendingCancel(priceText(low), priceText(high), when);
+  const when = input.validUntil ? wibClock(input.validUntil) : dictionary[locale].trade.deadline;
+  return dictionary[locale].trade.pendingCancel(priceText(low), priceText(high), when);
 }
 
 export function sizeText(locale: Locale, s: { entry: number; stop: number }, riskPct = 1): string {
