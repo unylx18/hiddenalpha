@@ -98,7 +98,7 @@ export default function SignalDetail({ id }: { id: string }) {
   const feed = useSignalFeed(30_000);
   const [own, setOwn] = useState<FeedSignal | null>(null);
   const [missing, setMissing] = useState(false);
-  const fromFeed = feed.items.find(x => x.id === id) ?? null;
+  const fromFeed = feed.history.find(x => x.id === id) ?? null;
   // Older signals are not in the feed window: fetch this one directly.
   useEffect(() => {
     if (fromFeed || feed.loading) return;
@@ -120,7 +120,7 @@ export default function SignalDetail({ id }: { id: string }) {
   const long = s.side === "LONG";
   const rr = s.takeProfit !== null ? Math.abs(s.takeProfit - s.entry) / Math.abs(s.entry - s.stop) : null;
   const closed = s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT";
-  const j = journey(feed.items);
+  const j = journey(feed.history);
   const usd = j.byId.get(s.id) ?? null;
   const price = prices.get(s.symbol) ?? null;
 

@@ -18,12 +18,13 @@ const px = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: v >
  */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const rows = (await getClosedSignals(500)) ?? [];
+  const rows = await getClosedSignals();
+  if (rows === null) return new Response("Trade history unavailable", { status: 503 });
   const live = rows.filter(r => isLiveEngine(r.engine ?? "alpha-v1"));
   const s = live.find(r => r.id === id);
   if (!s || !s.closed_at) return new Response("Not found", { status: 404 });
 
-  const j = journey(live.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.signal_at, closedAt: r.closed_at })));
+  const j = journey(live.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
   const usd = j.byId.get(s.id) ?? 0, win = usd > 0;
   const long = s.side === "LONG", dir = long ? 1 : -1;
   const entry = Number(s.entry), exit = Number(s.exit_price ?? s.entry);

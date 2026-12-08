@@ -172,9 +172,9 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
   const feed = useSignalFeed(60_000);
   const marks = useMemo(() => {
     const m = new Map<string, "LONG" | "SHORT">();
-    for (const s of feed.items) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
+    for (const s of feed.history) if (s.status === "PENDING" || s.status === "OPEN") m.set(s.symbol, s.side);
     return m;
-  }, [feed.items]);
+  }, [feed.history]);
   const heatRows = useMemo(() => {
     const top = u.rows.slice(0, 40), have = new Set(top.map(r => r.symbol));
     return [...top, ...u.rows.filter(r => marks.has(r.symbol) && !have.has(r.symbol))];

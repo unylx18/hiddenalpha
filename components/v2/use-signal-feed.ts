@@ -5,7 +5,7 @@ import { dictionary } from "@/lib/i18n/dictionary";
 import type { FeedSignal, FeedStats } from "@/lib/trading/v2/signal-feed";
 
 export type EngineStat = { engine: string; active_engine: boolean; closed: number; wins: number; net_r: number; first_signal: string | null; last_signal: string | null; open_now: number };
-export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; engines: EngineStat[]; error: string; loading: boolean; updatedAt: number | null };
+export type FeedState = { items: FeedSignal[]; history: FeedSignal[]; stats: FeedStats | null; engines: EngineStat[]; error: string; loading: boolean; updatedAt: number | null };
 
 /*
  * One shared poller for every component on the page (bell, feed table, ...):
@@ -13,7 +13,7 @@ export type FeedState = { items: FeedSignal[]; stats: FeedStats | null; engines:
  */
 type Listener = { onState: (s: FeedState) => void; onNew?: (fresh: FeedSignal[]) => void; intervalMs: number };
 const listeners = new Set<Listener>();
-let shared: FeedState = { items: [], stats: null, engines: [], error: "", loading: true, updatedAt: null };
+let shared: FeedState = { items: [], history: [], stats: null, engines: [], error: "", loading: true, updatedAt: null };
 let known: Set<string> | null = null;
 let timer: number | undefined;
 let currentInterval = 0;
@@ -27,12 +27,14 @@ async function fetchFeed() {
       const j = await res.json().catch(() => ({}));
       if (!res.ok || !j.success) throw new Error(j.error ?? "Signal feed unavailable");
       const items = j.items as FeedSignal[];
+      if (!Array.isArray(j.history)) throw new Error("Complete signal history unavailable");
+      const history = j.history as FeedSignal[];
       if (known) {
         const fresh = items.filter(s => !known!.has(s.id) && s.source === "live");
         if (fresh.length) listeners.forEach(l => l.onNew?.(fresh));
       }
       known = new Set(items.map(s => s.id));
-      shared = { items, stats: j.stats, engines: Array.isArray(j.engines) ? j.engines : [], error: "", loading: false, updatedAt: Date.now() };
+      shared = { items, history, stats: j.stats, engines: Array.isArray(j.engines) ? j.engines : [], error: "", loading: false, updatedAt: Date.now() };
     } catch (e) {
       shared = { ...shared, loading: false, error: e instanceof Error ? e.message : "Signal feed unavailable" };
     } finally {
@@ -89,5 +91,5 @@ export async function fetchEngineFeed(engine: string): Promise<{ items: FeedSign
   const res = await fetch(`/api/v2/signals?limit=200&engine=${encodeURIComponent(engine)}`, { cache: "no-store" });
   const j = await res.json().catch(() => ({}));
   if (!res.ok || !j.success) throw new Error(j.error ?? "Arsip tidak tersedia");
-  return { items: j.items as FeedSignal[], stats: j.stats as FeedStats };
+  return { items: j.history as FeedSignal[], stats: j.stats as FeedStats };
 }

@@ -75,9 +75,9 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
   const t = dictionary[locale];
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
-  const [record, live, closedRows] = await Promise.all([getTrackRecord(), liveMarket(), getClosedSignals(500)]);
+  const [record, live, closedRows] = await Promise.all([getTrackRecord(), liveMarket(), getClosedSignals()]);
   const trip = journey((closedRows ?? []).filter(r => isLiveEngine(r.engine ?? "alpha-v1"))
-    .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.signal_at, closedAt: r.closed_at })));
+    .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
   const enough = Boolean(record && record.closed >= MIN_SIGNALS_FOR_STATS);
   const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;
   const sinceLabel = record?.since ? new Date(record.since).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" }) : "";
@@ -131,7 +131,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           {[
             [t.home.closedSignals, String(record.closed), false],
             [t.home.winRate, winRate === null ? "—" : `${winRate}%`, false],
-            [journeyLabel, "$" + Math.round(trip.equity).toLocaleString("en-US"), true],
+            [journeyLabel, closedRows === null ? "—" : "$" + Math.round(trip.equity).toLocaleString("en-US"), true],
             [t.home.running, String(record.active), false],
           ].map(([k, v, journey]) => <div key={String(k)} className="rounded-xl border border-[var(--ha-line)] p-4">
             <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>

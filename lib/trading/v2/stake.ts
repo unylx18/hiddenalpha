@@ -48,7 +48,7 @@ export function compactCapital(v: number): string {
  */
 export const JOURNEY = { start: 30_000, riskPct: 1, since: "2026-12-03" } as const;
 
-type JourneyTrade = { id: string; resultR: number | null; filledAt: string | null; closedAt: string | null; signalAt?: string };
+type JourneyTrade = { id: string; resultR: number | null; filledAt: string | null; closedAt: string | null; signalAt?: string; status?: string };
 export type JourneyResult = {
   start: number; equity: number; pnl: number; pct: number;
   /** Dollar result of every closed signal, by id. */
@@ -59,20 +59,27 @@ export type JourneyResult = {
 
 export function journey(trades: readonly JourneyTrade[], start: number = JOURNEY.start, riskPct: number = JOURNEY.riskPct): JourneyResult {
   const closed = trades
-    .filter(t => t.closedAt && t.resultR !== null && Number.isFinite(Number(t.resultR)))
+    .filter(t => t.closedAt && Number.isFinite(Date.parse(t.closedAt)) && t.resultR !== null && Number.isFinite(Number(t.resultR))
+      && (!t.status || t.status === "WIN" || t.status === "LOSS" || t.status === "TIMEOUT"))
     .slice()
     .sort((a, b) => Date.parse(a.closedAt!) - Date.parse(b.closedAt!) || a.id.localeCompare(b.id));
   const byId = new Map<string, number>();
   const curve: JourneyResult["curve"] = [];
-  const done: { at: number; pnl: number }[] = [];
+  const done: { at: number; cumulativePnl: number }[] = [];
   let equity = start;
   for (const t of closed) {
     // Equity when this trade was entered: start plus every result that closed before its entry.
     const entered = Date.parse(t.filledAt ?? t.signalAt ?? t.closedAt!);
-    const base = start + done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), 0);
+    // Binary-search the immutable prefix of closed P&L at entry (O(log n)).
+    let lo = 0, hi = done.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (done[mid].at <= entered) lo = mid + 1; else hi = mid;
+    }
+    const base = start + (done[lo - 1]?.cumulativePnl ?? 0);
     const pnl = Number(t.resultR) * Math.max(0, base) * (riskPct / 100);
     byId.set(t.id, pnl);
-    done.push({ at: Date.parse(t.closedAt!), pnl });
+    done.push({ at: Date.parse(t.closedAt!), cumulativePnl: (done[done.length - 1]?.cumulativePnl ?? 0) + pnl });
     equity += pnl;
     curve.push({ at: t.closedAt!, equity, id: t.id });
   }

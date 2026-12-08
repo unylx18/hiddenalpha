@@ -27,7 +27,7 @@ const px = (v: number | null) => {
 };
 type Usd = (r: ClosedSignal) => number;
 const money = (v: number, locale: Locale) => formatJourneyCapital(locale, v);
-const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.signal_at, closedAt: r.closed_at })));
+const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
 
 function EquityCurve({ rows, t, locale }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale }) {
   const j = journeyOf(rows);
@@ -125,7 +125,7 @@ function Stats({ rows, usd, t }: { rows: ClosedSignal[]; usd: Usd; t: Dictionary
 export default async function TrackRecordPage() {
   const locale = await getLocale();
   const t = dictionary[locale];
-  const all = await getClosedSignals(500);
+  const all = await getClosedSignals();
   const rows = all ? all.filter(r => isLiveEngine(r.engine ?? "alpha-v1")) : null;
   const archive = all ? all.filter(r => (r.engine ?? "alpha-v1") === "alpha-v1") : [];
   const j = journeyOf(rows ?? []), ja = journeyOf(archive);
