@@ -28,7 +28,9 @@
 import { readFileSync, existsSync } from "node:fs";
 
 const MIN = 60_000, H = 60 * MIN, DAY = 24 * H;
-const TAKER = 0.00055, MAKER = 0.0002, SLIP = 0.0001, FUND_8H = 0.0001;
+const GROSS = process.env.GROSS === "1";
+const BROKER = process.env.BROKER === "1"; // MT4/MT5-style XAUUSD: spread only, no commission
+const TAKER = GROSS ? 0 : BROKER ? 0.00005 : 0.00055, MAKER = GROSS ? 0 : BROKER ? 0.00005 : 0.0002, SLIP = GROSS ? 0 : BROKER ? 0.00002 : 0.0001, FUND_8H = GROSS ? 0 : BROKER ? 0.00005 : 0.0001;
 const SPLITS = {
   dev: { sym: "PAXGUSDT", from: Date.UTC(2022, 3, 1), to: Date.UTC(2025, 3, 1) },
   valid: { sym: "XAUTUSDT", from: Date.UTC(2025, 3, 15), to: Date.UTC(2026, 2, 9) },
@@ -214,6 +216,19 @@ const DEV2 = { sym: "XAUTUSDT", from: Date.UTC(2025, 3, 15), to: Date.UTC(2026, 
 function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 function idxLE(a, x) { let lo = 0, hi = a.length - 1, r = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (a[m] <= x) { r = m; lo = m + 1; } else hi = m - 1; } return r; }
 
+/** Same loop as simulate() with a caller-supplied family; ctx gets h1/h4 bars and last-closed index helpers. */
+export function simulateCustom(v, sym, from, to, fam, p) {
+  const d = load(sym), b = tf(d, v.tf), h1 = tf(d, 60), h4 = tf(d, 240), m = d.m1;
+  const ctx = { h1, h4, i1: t => idxLE(h1.t, t - h1.ms), i4: t => idxLE(h4.t, t - h4.ms) };
+  const trades = []; let busyUntil = 0;
+  const i0 = Math.max(1, idxLE(b.t, from - b.ms)), i1 = idxLE(b.t, to - b.ms);
+  for (let i = i0; i <= i1; i++) {
+    const closeT = b.t[i] + b.ms; if (closeT <= busyUntil || closeT > to) continue;
+    const s = fam(b, i, p, ctx); if (!s || !(s.stopDist > 0)) continue;
+    const tr = run(s, m, closeT, b); if (!tr) continue; trades.push(tr); busyUntil = tr.exitT;
+  }
+  return trades;
+}
 export function simulate(v, sym, from, to, opts = {}) {
   const d = load(sym), b = tf(d, v.tf), m = d.m1;
   const ctx = { htf: v.htf ? tf(d, v.htf) : null, rng: mulberry(opts.seed ?? 1) };
@@ -224,6 +239,7 @@ export function simulate(v, sym, from, to, opts = {}) {
   for (let i = i0; i <= i1; i++) {
     const closeT = b.t[i] + b.ms; if (closeT <= busyUntil || closeT > to) continue;
     const s = fam(b, i, p, ctx); if (!s || !(s.stopDist > 0)) continue;
+    if (opts.signalsOnly) { trades.push({ t: closeT, dir: s.dir, stopDist: s.stopDist }); busyUntil = closeT + 4 * b.ms; continue; }
     const day = Math.floor(closeT / DAY); if (s.oncePerDay && day === lastDay) continue;
     const tr = run(s, m, closeT, b); if (!tr) continue;
     if (s.oncePerDay) lastDay = day;
