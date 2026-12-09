@@ -109,10 +109,12 @@ const FAM = {
   // Range fade: low ADX, close outside 2σ band, back to the mean.
   fade: (b, i, p) => {
     if (i < 210 || b.adx[i] > p.adxMax) return null;
+    if (p.fromMin != null) { const mm = utcMin(b.t[i] + b.ms), dd = dow(b.t[i]); if (mm < p.fromMin || mm > p.untilMin || dd === 0 || dd === 6) return null; }
     let s = 0, q = 0; for (let k = i - 19; k <= i; k++) { s += b.c[k]; q += b.c[k] * b.c[k]; }
     const m = s / 20, sd = Math.sqrt(Math.max(q / 20 - m * m, 0)), a = b.atr[i];
-    if (b.c[i] < m - p.z * sd) return { dir: 1, type: "market", stopDist: p.stopAtr * a, exit: { kind: "level", level: m, maxBars: p.maxBars } };
-    if (b.c[i] > m + p.z * sd) return { dir: -1, type: "market", stopDist: p.stopAtr * a, exit: { kind: "level", level: m, maxBars: p.maxBars } };
+    const lim = p.limitK != null;
+    if (b.c[i] < m - p.z * sd) return { dir: 1, type: lim ? "limit" : "market", level: b.c[i] - (p.limitK ?? 0) * a, validBars: 2, stopDist: p.stopAtr * a, exit: { kind: "level", level: m, maxBars: p.maxBars } };
+    if (b.c[i] > m + p.z * sd) return { dir: -1, type: lim ? "limit" : "market", level: b.c[i] + (p.limitK ?? 0) * a, validBars: 2, stopDist: p.stopAtr * a, exit: { kind: "level", level: m, maxBars: p.maxBars } };
     return null;
   },
   // Session breakout: Asian range 00:00–07:00 UTC; London (07:00) or NY (13:30) breakout on this TF.
@@ -172,6 +174,32 @@ export const VARIANTS = [
   { id: "D1-mom", tf: 1440, fam: "tsmom", p: { look: 20, thr: 0.02, stopAtr: 2.5, exit: TRAIL(3, 40) } },
   { id: "D1-mom-L", tf: 1440, fam: "tsmom", p: { look: 20, thr: 0.02, longOnly: true, stopAtr: 2.5, exit: TRAIL(3, 40) } },
 ];
+
+/**
+ * ROUND 2 (written after round 1, before running round 2).
+ * Round 1: nothing passed. PAXGUSDT turned out illiquid (56% flat 1m candles, 40% with no volume),
+ * which shrinks ATR and inflates cost-in-R, so it cannot stand in for XAUUSDT intraday.
+ * Round 2 therefore:
+ *   development = XAUTUSDT 2025-04-15 .. 2026-03-09 (already seen as round-1 validation; stated openly)
+ *   holdout     = XAUUSDT  2026-03-09 .. data end (still untouched)
+ * Designs lean on maker fills (limit entries, limit targets) because taker costs were 0.2–0.4R
+ * per trade on 15m–1h. Pass rule (round 2, 10 variants):
+ *   development n >= 40, avg net R >= 0.08, PF >= 1.2, t >= 2.0, beats >= 80% of random runs;
+ *   holdout n >= 20, avg net R > 0, PF > 1.05.
+ */
+export const VARIANTS_R2 = [
+  { id: "M5-asiaFade", tf: 5, fam: "fade", p: { adxMax: 20, z: 2, stopAtr: 1.5, maxBars: 18, limitK: 0.2, fromMin: 0, untilMin: 405 } },
+  { id: "M15-asiaFade", tf: 15, fam: "fade", p: { adxMax: 20, z: 2, stopAtr: 1.5, maxBars: 12, limitK: 0.2, fromMin: 0, untilMin: 405 } },
+  { id: "M15-pullM", tf: 15, htf: 240, fam: "pullback", p: { rsiLo: 5, k: 0.5, stopAtr: 1.5, valid: 4, exit: TARGET(1.5, 32) } },
+  { id: "H1-pullM", tf: 60, htf: 1440, fam: "pullback", p: { rsiLo: 10, k: 0.3, stopAtr: 2, valid: 3, exit: TARGET(1.5, 48) } },
+  { id: "H1-pull", tf: 60, htf: 1440, fam: "pullback", p: { rsiLo: 10, k: 0.2, stopAtr: 2, valid: 2, exit: TARGET(2, 48) } },
+  { id: "H4-pullM", tf: 240, htf: 1440, fam: "pullback", p: { rsiLo: 10, k: 0.3, stopAtr: 2, valid: 2, exit: TARGET(2, 30) } },
+  { id: "H1-don55", tf: 60, fam: "donchian", p: { n: 55, filter: false, stopAtr: 2.5, exit: TRAIL(3, 360) } },
+  { id: "H4-don20", tf: 240, fam: "donchian", p: { n: 20, filter: true, stopAtr: 2, exit: TRAIL(3, 120) } },
+  { id: "H4-don55-L", tf: 240, fam: "donchian", p: { n: 55, filter: false, longOnly: true, stopAtr: 2.5, exit: TRAIL(3.5, 180) } },
+  { id: "D1-mom-L", tf: 1440, fam: "tsmom", p: { look: 20, thr: 0.02, longOnly: true, stopAtr: 2.5, exit: TRAIL(3, 40) } },
+];
+const DEV2 = { sym: "XAUTUSDT", from: Date.UTC(2025, 3, 15), to: Date.UTC(2026, 2, 9) };
 
 // ---------- simulator ----------
 function mulberry(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
@@ -274,6 +302,18 @@ async function main() {
       console.log(JSON.stringify(rows.at(-1)));
     }
     console.log("PASSED:", rows.filter(r => r.pass).map(r => r.id).join(",") || "none");
+  } else if (cmd === "run2") {
+    for (const v of VARIANTS_R2) {
+      const dev = simulate(v, DEV2.sym, DEV2.from, DEV2.to), sd = stats(dev);
+      const bench = randomBench(v, DEV2, sd.n), beat = bench.filter(x => x < sd.avg).length / bench.length;
+      const ok = sd.n >= 40 && sd.avg >= 0.08 && sd.pf >= 1.2 && sd.t >= 2 && beat >= 0.8;
+      console.log(JSON.stringify({ id: v.id, dev: sd, randMedian: bench[20], beat, pass: ok }));
+    }
+  } else if (cmd === "holdout2") {
+    for (const id of arg.split(",")) {
+      const v = VARIANTS_R2.find(x => x.id === id); const s = stats(simulate(v, SPLITS.holdout.sym, SPLITS.holdout.from, SPLITS.holdout.to));
+      console.log(JSON.stringify({ id, holdout: s, pass: s.n >= 20 && s.avg > 0 && s.pf > 1.05 }));
+    }
   } else if (cmd === "holdout") {
     for (const id of arg.split(",")) {
       const v = VARIANTS.find(x => x.id === id); const tr = simulate(v, SPLITS.holdout.sym, SPLITS.holdout.from, SPLITS.holdout.to);
