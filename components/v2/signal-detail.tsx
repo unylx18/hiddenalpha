@@ -41,7 +41,7 @@ function Level({ k, v, cls = "", hint }: { k: string; v: string; cls?: string; h
 /** Share the result card (PNG): native share sheet on phones, otherwise open/download it. */
 function ShareCard({ id, name }: { id: string; name: string }) {
   const { t } = useI18n();
-  const url = `/card/signal/${id}`;
+  const url = `/card/signal/${id}?v=2`;
   const [busy, setBusy] = useState(false);
   async function share() {
     setBusy(true);
@@ -162,7 +162,6 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
           {closed && usd !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.simResult}</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>
