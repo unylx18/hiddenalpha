@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, Lock, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
+import { useAccount } from "@/components/account/account-context";
+import { TierBadge } from "./tier-badge";
+import PushToggle from "@/components/account/push-toggle";
+import type { SignalTeaser, TierStat, TopWin } from "@/lib/trading/v2/signal-feed";
+import { timeAgo } from "./use-signal-feed";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { LIVE_ENGINES, MAX_LEVERAGE, feedStats, leverageForRisk, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
@@ -129,7 +134,60 @@ function EngineTag({ engine }: { engine: string }) {
   const e = engineCopy(locale, engine);
   if (!e) return null;
   const tone = engine === "trend-d1" ? "border-[rgba(34,200,245,.35)] text-[var(--ha-cyan)]" : engine === "swing-4h" ? "border-[rgba(167,139,250,.4)] text-[#b9a6ff]" : "border-[rgba(245,185,66,.4)] text-[var(--ha-warn)]";
-  return <span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>;
+  return <span className="inline-flex items-center gap-1"><span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>{(engine === "swing-4h" || engine === "trend-d1") && <TierBadge tier="vvip"/>}</span>;
+}
+
+/** Live signals the viewer cannot open yet (like a notification list with the details hidden). */
+function LockedSignals({ teasers, stats, membership }: { teasers: SignalTeaser[]; stats: TierStat[]; membership: string }) {
+  const { t, locale } = useI18n();
+  if (!teasers.length) return null;
+  const x = t.tiers;
+  const onlyVvip = membership !== "none";
+  const line = (tier: "vip" | "vvip") => {
+    const st = stats.find(s => s.tier === tier);
+    if (!st || !st.closed) return null;
+    return x.tierStats(tier.toUpperCase(), `${Math.round((st.wins / st.closed) * 100)}%`, st.closed);
+  };
+  return <section className={"ha-panel overflow-hidden " + (onlyVvip ? "border-[var(--ha-warn)]/35" : "")}>
+    <div className="flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] px-4 py-3">
+      <span className={"flex h-8 w-8 items-center justify-center rounded-full border " + (onlyVvip ? "border-[var(--ha-warn)]/50 text-[var(--ha-warn)]" : "border-[var(--ha-line-strong)] text-[var(--ha-cyan)]")}><Lock size={15}/></span>
+      <div className="min-w-0 flex-1">
+        <h2 className="text-[14px] font-bold">{onlyVvip ? x.vvipTeaserTitle : x.lockedFeedTitle}</h2>
+        <p className="text-[12px] leading-5 text-[var(--ha-muted)]">{onlyVvip ? x.vvipTeaserBody(teasers.length) : x.lockedFeedBody(teasers.length)}</p>
+      </div>
+      <Link href={`/billing?tier=${onlyVvip ? "vvip" : "vip"}`} className="ha-btn-primary px-4 py-2 text-[13px]">{onlyVvip ? x.upgradeVvip : x.choosePlan}</Link>
+    </div>
+    <ul className="divide-y divide-[var(--ha-line)]">
+      {teasers.slice(0, 6).map(s => <li key={s.id} className="flex items-center gap-3 px-4 py-2.5">
+        <TierBadge tier={s.tier} label/>
+        <span className="text-[12px] text-[var(--ha-faint)]">{engineCopy(locale, s.engine)?.name ?? s.timeframe}</span>
+        <span className="min-w-0 flex-1 truncate text-[12px] italic text-[var(--ha-faint)]">{s.tier === "vvip" ? x.lockedVvip : x.lockedVip}</span>
+        <span className="shrink-0 text-[11px] tabular-nums text-[var(--ha-faint)]">{timeAgo(s.signalAt, locale)}</span>
+      </li>)}
+    </ul>
+    {(line("vip") || line("vvip")) && <p className="border-t border-[var(--ha-line)] px-4 py-2.5 text-[11px] text-[var(--ha-faint)]">{[line("vip"), line("vvip")].filter(Boolean).join(" · ")}</p>}
+  </section>;
+}
+
+/** Best finished trades of the last 30 days, for accounts without a plan. */
+function TopWins({ wins }: { wins: TopWin[] }) {
+  const { t, locale } = useI18n();
+  if (!wins.length) return null;
+  return <section>
+    <div className="mb-2 flex items-baseline justify-between gap-3">
+      <h2 className="flex items-center gap-2 text-[14px] font-bold"><Trophy size={15} className="text-[var(--ha-bull)]"/>{t.tiers.topWinsTitle}</h2>
+      <span className="text-[11px] text-[var(--ha-faint)]">{t.tiers.topWinsNote}</span>
+    </div>
+    <div className="ha-no-scrollbar flex gap-2 overflow-x-auto pb-1 md:grid md:grid-cols-3 md:overflow-visible">
+      {wins.map(w => <Link key={w.id} href={`/signals/${w.id}`} className="ha-panel min-w-[220px] shrink-0 border-[var(--ha-bull-line)] bg-[linear-gradient(135deg,rgba(31,196,127,.14),transparent_70%)] px-4 py-3 transition hover:border-[var(--ha-bull)]">
+        <div className="flex items-center gap-2"><CoinIcon symbol={w.symbol} size={22}/><b>{base(w.symbol)}</b>
+          <span className={"text-[10px] font-bold " + (w.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{w.side}</span>
+          <span className="ml-auto"><TierBadge tier={w.tier}/></span></div>
+        <div className="mt-2 text-[22px] font-bold tabular-nums text-[var(--ha-bull)]">+{w.resultR.toFixed(2)}R{w.resultPct !== null && <span className="ml-2 text-[13px] font-semibold opacity-80">+{w.resultPct.toFixed(2)}%</span>}</div>
+        <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{engineCopy(locale, w.engine)?.name} · {formatWhen(w.closedAt, locale)}</div>
+      </Link>)}
+    </div>
+  </section>;
 }
 /** Signals published since 00:00 WIB today. */
 const todayWib = (items: FeedSignal[], now: number) => {
@@ -446,6 +504,8 @@ function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onP
 
 export default function SignalFeedTable() {
   const { t, locale } = useI18n();
+  const account = useAccount();
+  const membership = account?.isAdmin ? "vvip" : account?.membership ?? "none";
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
@@ -498,6 +558,9 @@ export default function SignalFeedTable() {
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
+      <PushToggle compact/>
+      <LockedSignals teasers={feed.teasers} stats={feed.tierStats} membership={membership}/>
+      {membership === "none" && <TopWins wins={feed.topWins}/>}
       <Hero
         items={items}
         all={feed.history}

@@ -6,7 +6,7 @@ import { Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authCallbackUrl } from "@/lib/auth/site-url";
 import { googleAuthEnabled } from "@/lib/auth/providers";
-import { TRIAL_DAYS } from "@/lib/billing/plans";
+import { trialLength } from "@/lib/billing/plans";
 import { useI18n } from "@/components/i18n/provider";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 
@@ -36,7 +36,7 @@ function translateAuthError(message: string, t: Dictionary["auth"]): string {
 const input = "w-full rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ha-ink)] outline-none transition placeholder:text-[var(--ha-faint)] focus:border-[var(--ha-cyan)] disabled:opacity-60";
 
 export default function AuthForm({ mode, next, referral }: { mode: Mode; next: string; referral?: string | null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const a = t.auth;
   const googleOn = googleAuthEnabled();
   const [email, setEmail] = useState("");
@@ -62,7 +62,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
 
   const callback = (target: string) => authCallbackUrl(window.location.origin, target);
   const afterSignup = "/onboarding";
-  const trialDays = referral ? 14 : TRIAL_DAYS;
+  const trialDays = referral ? a.signupInvitedDays : trialLength(locale);
   const locked = busy !== "";
 
   function hold() {

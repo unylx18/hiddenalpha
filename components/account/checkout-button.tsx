@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { Loader2 } from "lucide-react";
-import type { PlanId } from "@/lib/billing/plans";
 import { useI18n } from "@/components/i18n/provider";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 
@@ -19,7 +18,7 @@ function checkoutMessage(raw: string, b: Dictionary["billing"]) {
   return known[raw] ?? b.checkoutUnavailable;
 }
 
-export default function CheckoutButton({ plan, enabled, label }: { plan: PlanId; enabled: boolean; label: string }) {
+export default function CheckoutButton({ plan, enabled, label }: { plan: "monthly" | "yearly"; enabled: boolean; label: string }) {
   const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");

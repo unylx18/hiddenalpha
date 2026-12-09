@@ -1,7 +1,5 @@
 import { createClient } from "@/lib/supabase/server";
-import { ensureTrial } from "@/lib/auth/session";
-import { accessFromSubscription, membershipFromSubscription, type Membership, type AccessState, type SubscriptionRow } from "@/lib/billing/plans";
-import { shouldEnsureTrial } from "@/lib/billing/trial";
+import { accessFromSubscription, membershipFromSubscription, trialClaimable, type Membership, type AccessState, type SubscriptionRow } from "@/lib/billing/plans";
 import { parseLocale, type Locale } from "@/lib/i18n/locale";
 
 export type Account = {
@@ -15,6 +13,8 @@ export type Account = {
   access: AccessState;
   membership: Membership;
   vvipUntil: string | null;
+  /** Never had a trial or plan: the app offers the one-time trial claim. */
+  trialClaimable: boolean;
   /** The analyst (Hidden Alpha team). UI hint only; the database enforces it with ha_is_admin(). */
   isAdmin: boolean;
 };
@@ -31,13 +31,7 @@ export async function getAccount(): Promise<Account | null> {
     supabase.rpc("ha_is_admin"),
     supabase.from("profiles").select("locale").eq("id", user.id).maybeSingle(),
   ]);
-  let sub = (subscriptionResult.data as SubscriptionRow | null) ?? null;
-  if (!accessFromSubscription(sub).hasAccess && shouldEnsureTrial(sub)) {
-    await ensureTrial(supabase);
-    const { data: healed } = await supabase.from("subscriptions")
-      .select("plan,status,trial_ends_at,current_period_end,vvip_until").eq("user_id", user.id).maybeSingle();
-    sub = (healed as SubscriptionRow | null) ?? sub;
-  }
+  const sub = (subscriptionResult.data as SubscriptionRow | null) ?? null;
   const localeRow = localeResult.error ? null : localeResult.data as { locale?: unknown } | null;
   return {
     userId: user.id,
@@ -49,10 +43,11 @@ export async function getAccount(): Promise<Account | null> {
     access: accessFromSubscription(sub),
     membership: membershipFromSubscription(sub),
     vvipUntil: sub?.vvip_until ?? null,
+    trialClaimable: trialClaimable(sub),
     isAdmin: admin === true,
   };
 }
 
 /** Fields safe to hand to client components. */
-export type AccountSummary = Pick<Account, "userId" | "email" | "displayName" | "access" | "membership" | "isAdmin">;
-export const summarize = (a: Account): AccountSummary => ({ userId: a.userId, email: a.email, displayName: a.displayName, access: a.access, membership: a.membership, isAdmin: a.isAdmin });
+export type AccountSummary = Pick<Account, "userId" | "email" | "displayName" | "access" | "membership" | "isAdmin" | "trialClaimable">;
+export const summarize = (a: Account): AccountSummary => ({ userId: a.userId, email: a.email, displayName: a.displayName, access: a.access, membership: a.membership, isAdmin: a.isAdmin, trialClaimable: a.trialClaimable });

@@ -11,7 +11,7 @@ export default function PrivacyPage() {
     <ul>
       <li><b className="text-[var(--ha-ink)]">Data akun:</b> alamat email, nama yang kamu berikan, dan jika masuk dengan Google, profil dasar yang dibagikan Google (nama dan email).</li>
       <li><b className="text-[var(--ha-ink)]">Jawaban pengaturan:</b> market yang kamu trade, tingkat pengalaman, dan risiko per trade pilihanmu.</li>
-      <li><b className="text-[var(--ha-ink)]">Data pembayaran:</b> paket, jumlah invoice, status dan jenis metode pembayaran. Data kartu dan rekening ditangani Xendit; kami tidak pernah melihat atau menyimpannya.</li>
+      <li><b className="text-[var(--ha-ink)]">Data pembayaran:</b> paket, nomor invoice, jumlah, metode pembayaran, nama pengirim, bukti transfer yang kamu upload dan hash transaksi USDT. Bukti transfer disimpan privat dan hanya bisa dilihat kamu dan admin. Untuk mencegah penyalahgunaan trial kami menyimpan hash (bukan data asli) dari email, ID perangkat acak dan alamat IP saat trial diaktifkan.</li>
       <li><b className="text-[var(--ha-ink)]">Telegram (opsional):</b> chat ID dan username Telegram jika kamu menghubungkan bot alert.</li>
       <li><b className="text-[var(--ha-ink)]">Referral:</b> siapa yang mengundangmu dan apakah hadiah sudah diberikan.</li>
       <li><b className="text-[var(--ha-ink)]">Pencegahan penyalahgunaan trial:</b> hash satu arah (SHA-256) dari alamat email yang dinormalkan. Hash ini tidak bisa dibaca kembali menjadi email dan disimpan agar trial hanya diberikan sekali per email.</li>
@@ -29,7 +29,7 @@ export default function PrivacyPage() {
     <p>Kami tidak menjual data pribadimu.</p>
 
     <h2>Pihak yang menerima data</h2>
-    <p>Hanya penyedia yang menjalankan layanan untuk kami: Supabase (database dan autentikasi, region Singapura), Vercel (hosting), Xendit (pembayaran), Telegram (jika kamu memakai alert) dan Google (jika kamu memakai login Google). Masing-masing memproses data hanya untuk menyediakan layanannya kepada kami. Sebagian penyedia memproses data di luar Indonesia.</p>
+    <p>Hanya penyedia yang menjalankan layanan untuk kami: Supabase (database dan autentikasi, region Singapura), Vercel (hosting), Telegram (jika kamu memakai alert), layanan push browser seperti Google/Apple/Mozilla (jika kamu mengaktifkan notifikasi HP) dan Google (jika kamu memakai login Google). Masing-masing memproses data hanya untuk menyediakan layanannya kepada kami. Sebagian penyedia memproses data di luar Indonesia.</p>
 
     <h2>Lama penyimpanan</h2>
     <p>Data akun disimpan selama akunmu aktif. Saat kamu menghapus akun dari halaman Akun, profil, langganan, link Telegram dan data referral langsung dihapus. Catatan pembayaran disimpan tanpa identitasmu selama diwajibkan aturan pajak dan akuntansi.</p>

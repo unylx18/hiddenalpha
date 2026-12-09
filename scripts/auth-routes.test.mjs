@@ -13,6 +13,10 @@ test("app pages need a plan; account pages only a login", () => {
 test("product APIs are gated; webhook and cron are not", () => {
   assert.equal(isProtectedApi("/api/v2/signals"), true);
   assert.equal(isPaidApi("/api/v2/analysis"), true);
+  assert.equal(isPaidApi("/api/v2/forex/quote"), true);
+  assert.equal(isPaidApi("/api/v2/market/radar"), false);
+  assert.equal(isPaidApi("/api/v2/signals"), false);
+  assert.equal(isProtectedApi("/api/trial/claim"), true);
   assert.equal(isProtectedApi("/api/billing/checkout"), true);
   assert.equal(isPaidApi("/api/billing/checkout"), false);
   assert.equal(isProtectedApi("/api/billing/xendit/webhook"), false);

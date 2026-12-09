@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, BellRing, Check } from "lucide-react";
+import { Bell, BellRing, Check, Lock } from "lucide-react";
+import { TierBadge } from "./tier-badge";
+import type { SignalTeaser } from "@/lib/trading/v2/signal-feed";
 import { isUnreadSignal, latestSeenSignal } from "@/lib/trading/v2/notification-read";
 import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
 import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
@@ -80,13 +82,18 @@ export default function SignalBell() {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const live = feed.items.filter(s => s.source === "live");
-  const unread = live.filter(s => isUnreadSignal(s, seen)).length;
+  const unread = live.filter(s => isUnreadSignal(s, seen)).length + feed.teasers.filter(s => isUnreadSignal(s, seen)).length;
+  type Entry = { kind: "signal"; at: string; s: FeedSignal } | { kind: "teaser"; at: string; s: SignalTeaser };
+  const entries: Entry[] = [
+    ...live.map(s => ({ kind: "signal" as const, at: s.signalAt, s })),
+    ...feed.teasers.map(s => ({ kind: "teaser" as const, at: s.signalAt, s })),
+  ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 25);
 
   const markRead = useCallback(() => {
-    memorySeen = latestSeenSignal(readSeen(), feed.items.filter(s => s.source === "live"));
+    memorySeen = latestSeenSignal(readSeen(), [...feed.items.filter(s => s.source === "live"), ...feed.teasers]);
     try { window.localStorage.setItem(SEEN_KEY, memorySeen); } catch {}
     window.dispatchEvent(new Event(SEEN_EVENT));
-  }, [feed.items]);
+  }, [feed.items, feed.teasers]);
 
   useEffect(() => {
     if (!open) return;
@@ -122,8 +129,21 @@ export default function SignalBell() {
       </button>}
       <div className="max-h-[420px] overflow-y-auto">
         {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feedErrorText(locale, feed.error)}</p>}
-        {!feed.error && !live.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
-        {live.slice(0, 20).map(s => {
+        {!feed.error && !entries.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
+        {entries.map(entry => {
+          if (entry.kind === "teaser") {
+            const s = entry.s;
+            const isNew = isUnreadSignal(s, seen);
+            return <Link key={"t" + s.id} href={`/billing?tier=${s.tier}`} onClick={() => { markRead(); setOpen(false); }}
+              className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
+              <div className="flex items-center justify-between gap-2">
+                <TierBadge tier={s.tier} label/>
+                <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">{isNew && <span className="h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}{timeAgo(s.signalAt, locale)}</span>
+              </div>
+              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] italic text-[var(--ha-faint)]"><Lock size={12}/>{t.tiers.locked}</div>
+            </Link>;
+          }
+          const s = entry.s;
           const isNew = isUnreadSignal(s, seen);
           return <Link key={s.id} href={`/signals/${s.id}`} onClick={() => { markRead(); setOpen(false); }}
             className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">

@@ -46,7 +46,7 @@ test("oauth errors go back to login and keep a same-site next", () => {
   assert.equal(loginErrorPath("link", null), "/login?error=link");
 });
 
-test("completeAuthPlan exchanges a code, verifies a hash, then ensures the trial", async () => {
+test("completeAuthPlan exchanges a code or verifies a hash (the trial is claimed later in the app)", async () => {
   const calls = [];
   const supabase = {
     auth: {
@@ -59,7 +59,7 @@ test("completeAuthPlan exchanges a code, verifies a hash, then ensures the trial
   assert.deepEqual(exchanged, { ok: true, next: "/onboarding" });
   const verified = await completeAuthPlan(supabase, { kind: "verify", tokenHash: "h", otpType: "email", next: "/radar" });
   assert.deepEqual(verified, { ok: true, next: "/radar" });
-  assert.deepEqual(calls, [["code", "c1"], ["rpc", "ha_ensure_trial"], ["otp", "email", "h"], ["rpc", "ha_ensure_trial"]]);
+  assert.deepEqual(calls, [["code", "c1"], ["otp", "email", "h"]]);
 
   const denied = await completeAuthPlan(supabase, { kind: "fail", reason: "oauth" });
   assert.deepEqual(denied, { ok: false, reason: "oauth" });

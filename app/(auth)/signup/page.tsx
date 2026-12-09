@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { AuthShell } from "@/components/auth/auth-shell";
 import AuthForm from "@/components/auth/auth-form";
-import { TRIAL_DAYS } from "@/lib/billing/plans";
+import { trialLength } from "@/lib/billing/plans";
 import { dictionary } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/i18n/server";
 
@@ -11,9 +11,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function SignupPage({ searchParams }: { searchParams: Promise<{ ref?: string }> }) {
   const { ref } = await searchParams;
-  const t = dictionary[await getLocale()].auth;
+  const locale = await getLocale();
+  const t = dictionary[locale].auth;
   const referral = ref && /^[A-Z2-9a-z]{7}$/.test(ref) ? ref.toUpperCase() : null;
-  return <AuthShell title={t.signupHeading(referral ? 14 : TRIAL_DAYS)}
+  return <AuthShell title={t.signupHeading(referral ? t.signupInvitedDays : trialLength(locale))}
     subtitle={referral
       ? <>{t.signupInvited} <b className="text-[var(--ha-ink)]">{t.signupInvitedDays}</b>{t.signupInvitedRest}</>
       : t.signupSubtitle}>

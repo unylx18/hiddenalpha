@@ -3,7 +3,8 @@ import Link from "next/link";
 import { ArrowRight, BellRing, BookOpen, Check, LineChart, Radar, Send, ShieldCheck } from "lucide-react";
 import { getUniverse } from "@/lib/market-data/bybit-universe";
 import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
-import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
+import { PLANS, trialLength, formatIdr } from "@/lib/billing/plans";
+import { FEATURE_ROWS } from "@/lib/billing/tiers";
 import { MIN_SIGNALS_FOR_STATS, getClosedSignals, getTrackRecord } from "@/lib/track-record";
 import { isLiveEngine } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
@@ -109,7 +110,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-8 text-[var(--ha-muted)]">{t.home.lede}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">{t.home.trialCta(TRIAL_DAYS)} <ArrowRight size={16}/></Link>
+            <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">{t.home.trialCta(trialLength(locale))} <ArrowRight size={16}/></Link>
             <Link href="/track-record" className="ha-btn-ghost px-5 py-3 text-[15px]">{t.home.seeTrack}</Link>
           </div>
           <p className="mt-3 text-[13px] text-[var(--ha-faint)]">{t.home.noCard}</p>
@@ -163,35 +164,36 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
 
     <section id="harga" className="mx-auto max-w-4xl scroll-mt-20 px-5 pb-20">
       <h2 className="mb-2 text-center text-[26px] font-bold tracking-tight">{t.home.priceTitle}</h2>
-      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">{t.home.priceLede(TRIAL_DAYS)}</p>
+      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">{t.home.priceLede(trialLength(locale))}</p>
       <div className="grid gap-4 md:grid-cols-2">
-        {(["monthly", "yearly"] as const).map(id => {
-          const p = PLANS[id];
-          return <div key={id} className={"ha-panel relative p-6 " + (id === "yearly" ? "shadow-[0_0_0_1px_rgba(34,200,245,.3)]" : "")}>
-            {id === "yearly" && <span className="absolute right-5 top-5 rounded-full bg-[var(--ha-cyan-soft)] px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--ha-cyan)]">{t.home.bestValue}</span>}
-            <div className="text-[14px] font-semibold text-[var(--ha-muted)]">{p.name}</div>
-            <div className="mt-2 text-[34px] font-bold tabular-nums">{formatIdr(p.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{id === "yearly" ? t.home.perYear : t.home.perMonth}</span></div>
-            <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{id === "yearly" ? t.home.yearlyNote(formatIdr(Math.round(p.priceIdr / 12))) : t.home.monthlyNote}</div>
-            <ul className="mt-5 space-y-2 text-[13px] text-[var(--ha-muted)]">
-              {t.home.planPoints.map((x, i) => {
-                const line = i === 2 && !telegramOn ? t.home.signalsPoint : x;
-                return <li key={line} className="flex gap-2"><Check size={15} className="mt-0.5 shrink-0 text-[var(--ha-bull)]"/>{line}</li>;
+        {(["vip", "vvip"] as const).map(tier => {
+          const m = PLANS[tier === "vip" ? "monthly" : "vvip_monthly"], y = PLANS[tier === "vip" ? "yearly" : "vvip_yearly"];
+          const vvip = tier === "vvip";
+          return <div key={tier} className={"ha-panel relative p-6 " + (vvip ? "border-[var(--ha-warn)]/45 shadow-[0_0_0_1px_rgba(245,185,66,.2)]" : "shadow-[0_0_0_1px_rgba(34,200,245,.3)]")}>
+            {vvip && <span className="absolute right-5 top-5 rounded-full bg-[var(--ha-warn)]/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[var(--ha-warn)]">{locale === "id" ? "Paling lengkap" : "Most complete"}</span>}
+            <div className={"text-[14px] font-bold tracking-[.18em] " + (vvip ? "text-[var(--ha-warn)]" : "text-[var(--ha-cyan)]")}>{tier.toUpperCase()}</div>
+            <div className="mt-2 text-[34px] font-bold tabular-nums">{formatIdr(m.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">/{t.home.perMonth}</span></div>
+            <div className="mt-1 text-[12px] text-[var(--ha-faint)]">{locale === "id" ? "atau" : "or"} {formatIdr(y.priceIdr)}/{t.home.perYear} · {locale === "id" ? "hemat" : "save"} {formatIdr(m.priceIdr * 12 - y.priceIdr)}</div>
+            <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">{vvip ? t.tiers.vvipLede : t.tiers.vipLede}</p>
+            <ul className="mt-4 space-y-2 text-[13px]">
+              {FEATURE_ROWS.map(r => {
+                const on = r[tier];
+                return <li key={r.id} className={"flex gap-2 " + (on ? "text-[var(--ha-muted)]" : "text-[var(--ha-faint)] line-through")}>
+                  <Check size={15} className={"mt-0.5 shrink-0 " + (on ? (vvip ? "text-[var(--ha-warn)]" : "text-[var(--ha-bull)]") : "opacity-30")}/>{t.tiers.featureNames[r.id as keyof typeof t.tiers.featureNames]}{on === "partial" ? ` (${t.tiers.partial})` : ""}</li>;
               })}
             </ul>
-            <Link href="/signup" className={(id === "yearly" ? "ha-btn-primary" : "ha-btn-ghost") + " mt-6 w-full justify-center py-3"}>{t.home.tryFirst}</Link>
+            <Link href="/signup" className={(vvip ? "ha-btn-ghost border-[var(--ha-warn)]/50" : "ha-btn-primary") + " mt-6 w-full justify-center py-3"}>{t.home.tryFirst}</Link>
           </div>;
         })}
       </div>
-      <div className="ha-panel mt-4 flex flex-wrap items-center justify-between gap-3 p-5">
-        <div><h3 className="text-[16px] font-bold text-[var(--ha-warn)]">VVIP</h3><p className="mt-1 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id" ? "Semua fitur VIP + Public Chat eksklusif. Aktivasi VVIP melalui admin; pembelian mandiri belum tersedia." : "All VIP features + exclusive Public Chat. Admin activation; self-service purchase is not yet available."}</p></div>
-      </div>
+      <p className="mt-4 text-center text-[12px] text-[var(--ha-faint)]">{locale === "id" ? "Bayar dengan QRIS, transfer bank atau USDT (BEP20). Tanpa perpanjangan otomatis." : "Pay with QRIS, bank transfer or USDT (BEP20). No automatic renewal."}</p>
     </section>
 
     <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">
       <h2 className="mb-8 text-center text-[26px] font-bold tracking-tight">{t.home.faqTitle}</h2>
       <div className="space-y-3">
         {t.home.faqs.map(f => {
-          const q = typeof f.q === "function" ? f.q(TRIAL_DAYS) : f.q;
+          const q = typeof f.q === "function" ? f.q(trialLength(locale)) : f.q;
           return <details key={q} className="ha-panel group p-5">
             <summary className="cursor-pointer list-none text-[14px] font-semibold marker:hidden">{q}</summary>
             <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">{f.a}</p>
@@ -203,7 +205,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
     <section className="mx-auto max-w-4xl px-5 pb-20 text-center">
       <div className="ha-panel p-10">
         <h2 className="text-[24px] font-bold tracking-tight">{t.home.closing}</h2>
-        <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">{t.home.startTrial(TRIAL_DAYS)} <ArrowRight size={16}/></Link>
+        <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">{t.home.startTrial(trialLength(locale))} <ArrowRight size={16}/></Link>
       </div>
     </section>
 

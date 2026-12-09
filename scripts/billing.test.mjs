@@ -1,15 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, TRIAL_DAYS, accessFromSubscription, formatIdr, isPlanId } from "../lib/billing/plans.ts";
+import { PLANS, TRIAL_HOURS, accessFromSubscription, formatIdr, isPlanId } from "../lib/billing/plans.ts";
 import { buildExternalId, buildInvoiceBody, isPaidStatus, isValidCallbackToken, parseInvoice, xenditAuthHeader } from "../lib/billing/xendit.ts";
 
 const NOW = Date.parse("2026-12-02T00:00:00Z");
 const iso = (days) => new Date(NOW + days * 86_400_000).toISOString();
 
 test("plans are whole-rupiah and yearly is cheaper per month", () => {
-  assert.equal(TRIAL_DAYS, 7);
+  assert.equal(TRIAL_HOURS, 6);
   for (const p of Object.values(PLANS)) assert.ok(Number.isInteger(p.priceIdr) && p.priceIdr > 0);
   assert.ok(PLANS.yearly.priceIdr / 12 < PLANS.monthly.priceIdr);
+  assert.ok(PLANS.vvip_yearly.priceIdr / 12 < PLANS.vvip_monthly.priceIdr);
+  assert.equal(isPlanId("vvip_yearly"), true);
   assert.equal(isPlanId("monthly"), true);
   assert.equal(isPlanId("trial"), false);
   assert.equal(isPlanId(undefined), false);

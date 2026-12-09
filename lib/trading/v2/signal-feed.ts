@@ -1,6 +1,7 @@
 /** Shared types and mapping for the public signal feed (server and client). */
 import { isClosedStatus } from "./closed-trade.ts";
 import type { SignalStatus } from "./signal-lifecycle";
+import { signalTier, type SignalTier } from "../../billing/tiers.ts";
 
 export type SignalRow = {
   id: string;
@@ -94,7 +95,14 @@ export type FeedSignal = {
   cancelReason: string | null;
   /** Why the engine fired (plain sentences). */
   reasons: string[];
+  /** Who can open it: VIP (Intraday) or VVIP (Swing 4J, Trend Harian). */
+  tier: SignalTier;
 };
+
+/** A live signal the viewer cannot open: no symbol, side or levels. */
+export type SignalTeaser = { id: string; tier: SignalTier; engine: string; timeframe: string; signalAt: string; status: SignalStatus };
+export type TopWin = { id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; engine: string; tier: SignalTier; signalAt: string; closedAt: string; resultR: number; resultPct: number | null };
+export type TierStat = { tier: SignalTier; closed: number; wins: number; netR: number; openNow: number };
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
 
@@ -112,6 +120,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     partialPrice: num(r.partial_price ?? null), partialFraction: num(r.partial_fraction ?? null),
     cancelReason: r.cancel_reason ?? null,
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
+    tier: signalTier(r.engine),
   };
 }
 

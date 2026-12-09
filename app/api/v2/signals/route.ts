@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow, type SignalTeaser, type TierStat, type TopWin } from "@/lib/trading/v2/signal-feed";
+import { signalTier } from "@/lib/billing/tiers";
 
 import { collectHistory } from "@/lib/trading/v2/history-pages";
 
@@ -7,8 +8,10 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * Signal feed for signed-in subscribers. The proxy rejects guests (401) and
- * expired accounts (402); row-level security enforces the same rule in the DB.
+ * Signal feed for every signed-in account. Row-level security decides which
+ * live signals are readable (VIP: Intraday, VVIP: all). Finished results from
+ * the public track record are merged in for everyone, and signals the viewer
+ * cannot open come back as `teasers` (time and tier only).
  */
 export async function GET(request: Request) {
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
@@ -31,6 +34,12 @@ export async function GET(request: Request) {
       const { data, error } = await select().eq("id", id);
       if (error) throw error;
       history = (data as SignalRow[]).map(toFeedSignal);
+      if (!history.length) {
+        // A finished signal from a tier the viewer does not have: its result is public.
+        const { data: closed } = await db.rpc("ha_public_closed_signals", { p_limit: 500 });
+        const hit = ((closed ?? []) as Partial<SignalRow>[]).find(r => r.id === id);
+        if (hit) history = [toFeedSignal({ confidence: 0, filled_at: null, ambiguous: false, source: "live", reasons: [], ...hit } as SignalRow)];
+      }
     } else {
       const rows = await collectHistory<SignalRow>(async (after, size) => {
         let query = select().in("engine", wantedEngines).order("id").limit(size);
@@ -40,6 +49,16 @@ export async function GET(request: Request) {
         return data as SignalRow[];
       });
       history = rows.map(toFeedSignal).sort((a, b) =>
+        Date.parse(b.signalAt) - Date.parse(a.signalAt) || a.id.localeCompare(b.id));
+    }
+    if (!id) {
+      // Finished results are public (track record): show them even when the live rows are locked.
+      const { data: closed } = await db.rpc("ha_public_closed_signals", { p_limit: 500 });
+      const have = new Set(history.map(s => s.id));
+      const extra = ((closed ?? []) as Partial<SignalRow>[])
+        .filter(r => r.id && !have.has(r.id) && wantedEngines.includes(r.engine ?? ""))
+        .map(r => toFeedSignal({ confidence: 0, filled_at: null, ambiguous: false, source: "live", reasons: [], ...r } as SignalRow));
+      if (extra.length) history = [...history, ...extra].sort((a, b) =>
         Date.parse(b.signalAt) - Date.parse(a.signalAt) || a.id.localeCompare(b.id));
     }
   } catch {
@@ -59,7 +78,22 @@ export async function GET(request: Request) {
     const own = new Set(((mine ?? []) as { signal_id: string }[]).map(m => m.signal_id));
     for (const s of followedItems) { s.followers = byId.get(s.id) ?? 0; s.following = own.has(s.id); }
   }
-  const { data: engines } = await db.rpc("ha_public_engine_stats");
-  return Response.json({ success: true, engine, engines: engines ?? [], items, history, stats: feedStats(history), fetchedAt: new Date().toISOString() },
+  const [{ data: engines }, teaserRes, winsRes, tierRes] = await Promise.all([
+    db.rpc("ha_public_engine_stats"),
+    db.rpc("ha_signal_teasers", { p_limit: 40 }),
+    db.rpc("ha_public_top_wins", { p_days: 30, p_limit: 6 }),
+    db.rpc("ha_public_tier_stats"),
+  ]);
+  const teasers: SignalTeaser[] = ((teaserRes.data ?? []) as { id: string; tier: string; engine: string; timeframe: string; signal_at: string; status: string }[])
+    .map(r => ({ id: r.id, tier: signalTier(r.engine), engine: r.engine, timeframe: r.timeframe, signalAt: r.signal_at, status: r.status as SignalTeaser["status"] }));
+  const topWins: TopWin[] = ((winsRes.data ?? []) as Record<string, unknown>[]).map(r => ({
+    id: String(r.id), symbol: String(r.symbol), timeframe: String(r.timeframe), side: r.side as TopWin["side"], engine: String(r.engine),
+    tier: signalTier(String(r.engine)), signalAt: String(r.signal_at), closedAt: String(r.closed_at),
+    resultR: Number(r.result_r), resultPct: r.result_pct === null ? null : Number(r.result_pct),
+  }));
+  const tierStats: TierStat[] = ((tierRes.data ?? []) as Record<string, unknown>[]).map(r => ({
+    tier: r.tier === "vvip" ? "vvip" : "vip", closed: Number(r.closed), wins: Number(r.wins), netR: Number(r.net_r), openNow: Number(r.open_now),
+  }));
+  return Response.json({ success: true, engine, engines: engines ?? [], items, history, stats: feedStats(history), teasers, topWins, tierStats, fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } });
 }

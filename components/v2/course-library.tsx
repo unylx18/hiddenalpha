@@ -17,11 +17,12 @@ const HUES = [195, 152, 265, 32, 330, 175];
 function NewCourse({ onDone }: { onDone: () => void }) {
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState(""), [description, setDescription] = useState(""), [level, setLevel] = useState<Course["level"]>("pemula");
+  const [tier, setTier] = useState<"vip" | "vvip">("vip");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function save() {
     if (!title.trim()) return;
     setBusy(true); setError("");
-    const { error: e } = await createClient().from("ha_courses").insert({ title: title.trim(), description: description.trim() || null, level, published: true });
+    const { error: e } = await createClient().from("ha_courses").insert({ title: title.trim(), description: description.trim() || null, level, tier, published: true });
     setBusy(false);
     if (e) { setError(e.message); return; }
     setTitle(""); setDescription(""); setOpen(false); onDone();
@@ -33,6 +34,7 @@ function NewCourse({ onDone }: { onDone: () => void }) {
     <textarea value={description} onChange={e => setDescription(e.target.value)} rows={2} placeholder="Deskripsi singkat" className="ha-input w-full"/>
     <div className="flex flex-wrap items-center gap-2">
       <div className="ha-seg">{(Object.keys(LEVEL) as Course["level"][]).map(l => <button key={l} type="button" aria-pressed={level === l} onClick={() => setLevel(l)}>{LEVEL[l].label}</button>)}</div>
+      <div className="ha-seg">{(["vip", "vvip"] as const).map(x => <button key={x} type="button" aria-pressed={tier === x} onClick={() => setTier(x)}>{x === "vip" ? "VIP + VVIP" : "Khusus VVIP"}</button>)}</div>
       <div className="ml-auto flex gap-2">
         <button type="button" onClick={() => setOpen(false)} className="ha-btn-ghost">Batal</button>
         <button type="button" onClick={() => void save()} disabled={busy || !title.trim()} className="ha-btn-primary">{busy ? <Loader2 size={14} className="animate-spin"/> : null}Simpan</button>

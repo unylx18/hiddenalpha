@@ -22,6 +22,15 @@ const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
 //  TELEGRAM_PUBLIC_CHANNEL_ID  public promo channel: finished results only
 const CHANNEL_ID = Deno.env.get("TELEGRAM_CHANNEL_ID") ?? "";
 const PUBLIC_CHANNEL_ID = Deno.env.get("TELEGRAM_PUBLIC_CHANNEL_ID") ?? "";
+//  TELEGRAM_VVIP_CHANNEL_ID    VVIP channel: VVIP signals (Swing 4J, Trend Harian). Without it VVIP signals
+//                              go only to linked VVIP members, never to the VIP channel.
+const VVIP_CHANNEL_ID = Deno.env.get("TELEGRAM_VVIP_CHANNEL_ID") ?? "";
+const isVvip = (s: { engine?: string }) => s.engine === "swing-4h" || s.engine === "trend-d1";
+const channelFor = (s: { engine?: string }) => isVvip(s) ? VVIP_CHANNEL_ID : CHANNEL_ID;
+async function recipientsFor(vvip: boolean) {
+  try { return await rpc("ha_telegram_recipients_tier", { p_tier: vvip ? "vvip" : "vip" }) as { chat_id: number }[]; }
+  catch { return vvip ? [] : await rpc("ha_telegram_recipients", {}) as { chat_id: number }[]; }
+}
 const CATEGORY: Record<string, string> = { "trend-d1": "Trend Harian", "swing-4h": "Swing 4 Jam", "intraday-15m": "Intraday 15m" };
 const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
@@ -237,21 +246,28 @@ async function broadcastBatch(ids: string[]) {
   const safe = ids.filter(id => /^[0-9a-f-]{36}$/i.test(id));
   if (!safe.length) return { sent: 0 };
   const rows = await (await rest(`ha_signals?id=in.(${safe.join(",")})&select=*`)).json() as Signal[];
-  const live = rows.filter(s => eligibleNew(s));
-  if (!live.length) return { sent: 0 };
-  live.sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
-  const text = formatBatch(live);
+  const all = rows.filter(s => eligibleNew(s));
+  if (!all.length) return { sent: 0 };
+  let sent = 0, total = 0;
   const channels: Record<string, boolean> = {};
-  if (CHANNEL_ID) channels.private = Boolean((await send(CHANNEL_ID, text)).body?.ok);
-  const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
-  let sent = 0;
-  for (const { chat_id } of recipients) {
-    const r = await send(chat_id, text);
-    if (r.body?.ok) sent++;
-    else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);
-    await new Promise(res => setTimeout(res, 40));
+  // VIP and VVIP signals go out separately, each only to members of that tier.
+  for (const vvip of [false, true]) {
+    const live = all.filter(s => isVvip(s) === vvip);
+    if (!live.length) continue;
+    live.sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)));
+    const text = formatBatch(live);
+    const channel = vvip ? VVIP_CHANNEL_ID : CHANNEL_ID;
+    if (channel) channels[vvip ? "vvip" : "private"] = Boolean((await send(channel, text)).body?.ok);
+    const recipients = await recipientsFor(vvip);
+    total += recipients.length;
+    for (const { chat_id } of recipients) {
+      const r = await send(chat_id, text);
+      if (r.body?.ok) sent++;
+      else if (r.status === 403) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat_id }).catch(() => null);
+      await new Promise(res => setTimeout(res, 40));
+    }
   }
-  return { sent, recipients: recipients.length, channels, count: live.length };
+  return { sent, recipients: total, channels, count: all.length };
 }
 
 async function broadcast(type: "new" | "closed" | "expired", id: string) {
@@ -263,10 +279,11 @@ async function broadcast(type: "new" | "closed" | "expired", id: string) {
   // Profitable results go out as the share card image, everything else as text.
   const card = type === "closed" && Number(s.result_r ?? 0) > 0;
   const post = (chat: number | string) => card ? sendCard(chat, s.id, text) : send(chat, text);
-  if (CHANNEL_ID) channels.private = Boolean((await post(CHANNEL_ID)).body?.ok);
+  const channel = channelFor(s);
+  if (channel) channels[isVvip(s) ? "vvip" : "private"] = Boolean((await post(channel)).body?.ok);
   if (PUBLIC_CHANNEL_ID && type === "closed") channels.public = Boolean((await post(PUBLIC_CHANNEL_ID)).body?.ok);
   if (type === "expired") return { sent: 0, channels };
-  const recipients = await rpc("ha_telegram_recipients", {}) as { chat_id: number }[];
+  const recipients = await recipientsFor(isVvip(s));
   let sent = 0;
   for (const { chat_id } of recipients) {
     const r = await post(chat_id);

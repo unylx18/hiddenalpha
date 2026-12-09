@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, SUPPORT_EMAIL } from "@/components/legal/legal-page";
-import { PLANS, TRIAL_DAYS, formatIdr } from "@/lib/billing/plans";
+import { PLANS, TRIAL_HOURS, formatIdr } from "@/lib/billing/plans";
 
 export const metadata: Metadata = { title: "Syarat Layanan" };
 
@@ -21,9 +21,9 @@ export default function TermsPage() {
 
     <h2>3. Trial, paket dan pembayaran</h2>
     <ul>
-      <li>Akun baru mendapat trial gratis {TRIAL_DAYS} hari dengan akses penuh, tanpa data pembayaran. Pendaftaran lewat link referral mendapat 14 hari.</li>
-      <li>Setelah trial, akses memerlukan paket berbayar: {PLANS.monthly.name} ({formatIdr(PLANS.monthly.priceIdr)} per bulan) atau {PLANS.yearly.name} ({formatIdr(PLANS.yearly.priceIdr)} per tahun). Harga sudah termasuk pajak yang berlaku kecuali disebutkan lain.</li>
-      <li>Pembayaran diproses oleh Xendit. Paket tidak diperpanjang otomatis; kamu membayar setiap periode dengan menyelesaikan invoice. Membayar sebelum periode berakhir menambah periode baru di atas sisa masa aktif.</li>
+      <li>Akun baru dapat mencoba fitur VIP gratis selama {TRIAL_HOURS} jam, sekali per orang, tanpa data pembayaran. Pendaftaran lewat link referral mendapat 24 jam. Hidden Alpha dapat menolak trial untuk email sementara atau perangkat dan jaringan yang sudah memakai trial.</li>
+      <li>Setelah trial, akses memerlukan paket berbayar: VIP ({formatIdr(PLANS.monthly.priceIdr)} per bulan atau {formatIdr(PLANS.yearly.priceIdr)} per tahun) atau VVIP ({formatIdr(PLANS.vvip_monthly.priceIdr)} per bulan atau {formatIdr(PLANS.vvip_yearly.priceIdr)} per tahun). Harga sudah termasuk pajak yang berlaku kecuali disebutkan lain.</li>
+      <li>Pembayaran dilakukan lewat QRIS, transfer bank atau USDT (BEP20) ke rekening/alamat yang tertera di halaman pembayaran, lalu diverifikasi manual oleh admin. Paket aktif setelah pembayaran terverifikasi. Paket tidak diperpanjang otomatis. Membayar sebelum periode berakhir menambah periode baru di atas sisa masa aktif. Pembayaran USDT ke jaringan atau alamat yang salah tidak dapat kami pulihkan.</li>
       <li>Karena kamu bisa mencoba layanan penuh secara gratis sebelum membayar, pembayaran tidak dapat dikembalikan, kecuali diwajibkan hukum atau kami gagal menyediakan layanan yang sudah kamu bayar.</li>
       <li>Kami dapat mengubah harga untuk periode berikutnya. Perubahan tidak berlaku untuk periode yang sudah dibayar.</li>
     </ul>

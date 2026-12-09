@@ -9,6 +9,7 @@ import { tierLabel } from "@/lib/billing/plans";
 import { AuthShell } from "@/components/auth/auth-shell";
 import AccountSettings from "@/components/account/account-settings";
 import RedeemCode from "@/components/account/redeem-code";
+import PushToggle from "@/components/account/push-toggle";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { dictionary } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/i18n/server";
@@ -37,7 +38,7 @@ export default async function AccountPage() {
   const h = await headers();
   const origin = `${h.get("x-forwarded-proto") ?? "https"}://${h.get("x-forwarded-host") ?? h.get("host")}`;
   const access = account.access;
-  const planLabel = access.tier === "trial" ? t.nav.trial : access.tier === "lifetime" ? t.nav.lifetime : access.tier === "none" ? t.nav.none : tierLabel(access.tier);
+  const planLabel = access.tier === "trial" ? t.nav.trial : access.tier === "lifetime" ? t.nav.lifetime : access.tier === "none" ? t.nav.none : tierLabel(access.tier).replace(/^VIP/, account.membership === "vvip" ? "VVIP" : "VIP");
 
   return <AuthShell wide title={copy.title} subtitle={account.email}>
     <section className="ha-panel mb-5 flex flex-wrap items-center justify-between gap-4 p-5">
@@ -52,6 +53,7 @@ export default async function AccountPage() {
       </div>
     </section>
     <div className="mb-5"><RedeemCode/></div>
+    <div className="mb-5"><PushToggle/></div>
     <AccountSettings
       userId={account.userId}
       displayName={account.displayName ?? ""}

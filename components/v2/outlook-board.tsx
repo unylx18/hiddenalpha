@@ -89,12 +89,13 @@ function Editor({ initial, onClose, onSaved }: { initial: Outlook | null; onClos
   const [title, setTitle] = useState(initial?.title ?? ""), [bias, setBias] = useState<Bias>(initial?.bias ?? "netral"), [horizon, setHorizon] = useState<Horizon>(initial?.horizon ?? "mingguan");
   const [symbols, setSymbols] = useState((initial?.symbols ?? []).map(s => s.replace(/USDT$/, "")).join(", ")), [summary, setSummary] = useState(initial?.summary ?? ""), [body, setBody] = useState(initial?.body ?? "");
   const [image, setImage] = useState<File | null>(null), [published, setPublished] = useState(initial?.published ?? true);
+  const [tier, setTier] = useState<"vip" | "vvip">((initial as { tier?: "vip" | "vvip" } | null)?.tier ?? "vip");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
   async function save() {
     setBusy(true); setError("");
     try {
       const image_path = image ? await uploadContent("outlook", image) : initial?.image_path ?? null;
-      const row = { title: title.trim(), bias, horizon, summary: summary.trim() || null, body: body.trim(), image_path, published, updated_at: new Date().toISOString(),
+      const row = { tier, title: title.trim(), bias, horizon, summary: summary.trim() || null, body: body.trim(), image_path, published, updated_at: new Date().toISOString(),
         symbols: symbols.split(/[\s,]+/).map(s => s.trim().toUpperCase().replace(/[^A-Z0-9]/g, "")).filter(Boolean).map(s => s.endsWith("USDT") || /^[A-Z]{6}$/.test(s) ? s : `${s}USDT`).slice(0, 12) };
       const db = createClient();
       const { error: e } = initial ? await db.from("ha_outlooks").update(row).eq("id", initial.id) : await db.from("ha_outlooks").insert(row);
@@ -111,6 +112,7 @@ function Editor({ initial, onClose, onSaved }: { initial: Outlook | null; onClos
       <div className="flex flex-wrap gap-2">
         <div className="ha-seg">{(Object.keys(BIAS) as Bias[]).map(b => <button key={b} type="button" aria-pressed={bias === b} onClick={() => setBias(b)}>{BIAS[b].label}</button>)}</div>
         <div className="ha-seg">{(["harian", "mingguan", "bulanan"] as Horizon[]).map(h => <button key={h} type="button" aria-pressed={horizon === h} onClick={() => setHorizon(h)}>{h[0].toUpperCase() + h.slice(1)}</button>)}</div>
+        <div className="ha-seg" title="Siapa yang bisa membaca">{(["vip", "vvip"] as const).map(x => <button key={x} type="button" aria-pressed={tier === x} onClick={() => setTier(x)}>{x === "vip" ? "VIP + VVIP" : "Khusus VVIP"}</button>)}</div>
       </div>
       <input value={symbols} onChange={e => setSymbols(e.target.value)} placeholder="Koin terkait, mis. BTC, ETH, SOL" className="ha-input w-full"/>
       <textarea value={summary} onChange={e => setSummary(e.target.value.slice(0, 400))} rows={2} placeholder="Ringkasan 1–2 kalimat (muncul di kartu)" className="ha-input w-full"/>
@@ -164,7 +166,7 @@ export default function OutlookBoard() {
   const [open, setOpen] = useState<Outlook | null>(null);
   const [editing, setEditing] = useState<Outlook | null | "new">(null);
   const load = useCallback(async () => {
-    const { data } = await createClient().from("ha_outlooks").select("id,title,bias,horizon,symbols,summary,body,image_path,published,published_at").order("published_at", { ascending: false }).limit(60);
+    const { data } = await createClient().from("ha_outlooks").select("id,title,bias,horizon,symbols,summary,body,image_path,published,published_at,tier").order("published_at", { ascending: false }).limit(60);
     setItems((data ?? []) as Outlook[]);
   }, []);
   useEffect(() => { const t = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(t); }, [load]);

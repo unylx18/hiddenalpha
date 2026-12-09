@@ -1,6 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { PLANS, isPlanId } from "@/lib/billing/plans";
+import { PLANS, isVipPlanId } from "@/lib/billing/plans";
 import { XENDIT_API, buildExternalId, buildInvoiceBody, xenditAuthHeader } from "@/lib/billing/xendit";
 
 export const runtime = "nodejs";
@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   if (!user?.email) return fail(401, "Silakan masuk dulu.");
 
   const body = await request.json().catch(() => null) as { plan?: unknown } | null;
-  if (!isPlanId(body?.plan)) return fail(400, "Paket tidak dikenal.");
+  if (!isVipPlanId(body?.plan)) return fail(400, "Paket tidak dikenal.");
   const plan = PLANS[body.plan];
 
   const secret = process.env.XENDIT_SECRET_KEY;

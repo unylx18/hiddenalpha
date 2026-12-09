@@ -5,6 +5,10 @@ import { createClient } from "@/lib/supabase/server";
 import { AuthShell } from "@/components/auth/auth-shell";
 import MembershipAdmin, { type MembershipRow } from "@/components/account/membership-admin";
 import PromoAdmin, { type PromoRow } from "@/components/account/promo-admin";
+import PaymentsAdmin, { type AdminOrder } from "@/components/account/payments-admin";
+import PaymentMethodsAdmin from "@/components/account/payment-methods-admin";
+import PushToggle from "@/components/account/push-toggle";
+import type { PaymentMethodRow } from "@/lib/billing/manual";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
 
@@ -22,11 +26,14 @@ export default async function AdminPage() {
       </div>
     </AuthShell>;
   }
-  const [{ data }, { data: shadow }, { data: members }] = await Promise.all([
+  const [{ data }, { data: shadow }, { data: members }, { data: orders }, { data: methods }] = await Promise.all([
     supabase.rpc("ha_list_promo_codes"),
     supabase.rpc("ha_shadow_summary"),
     supabase.rpc("ha_membership_members", { p_query: "" }),
+    supabase.rpc("ha_admin_payment_orders", { p_status: null }),
+    supabase.from("payment_methods").select("method,enabled,label,bank_name,account_name,account_number,network,address,qris_path,usdt_rate_idr,instructions").order("method"),
   ]);
+  const assetBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/payment-assets`;
   const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; profit_factor: number | null;
     t_stat: number | null; open_now: number; first_signal: string | null }[];
   const ruleName: Record<string, string> = {
@@ -35,7 +42,10 @@ export default async function AdminPage() {
     SC5: "Scalp 5m · pullback ke VWAP searah tren 1 jam",
   };
   const passes = (r: (typeof rows)[number]) => r.closed >= 50 && (r.avg_net_r ?? 0) > 0 && (r.profit_factor ?? 0) >= 1.1;
-  return <AuthShell wide title="Admin" subtitle="Membership, kode premium dan forward test sinyal.">
+  return <AuthShell wide title="Admin" subtitle="Pembayaran, membership, kode premium dan forward test sinyal.">
+    <div className="mb-6"><PushToggle admin/></div>
+    <PaymentsAdmin initial={(orders ?? []) as AdminOrder[]}/>
+    <PaymentMethodsAdmin initial={(methods ?? []) as PaymentMethodRow[]} assetBase={assetBase}/>
     <MembershipAdmin initial={(members ?? []) as MembershipRow[]}/>
     <section className="ha-panel mb-6 overflow-x-auto p-5">
       <h2 className="text-[15px] font-bold">Forward test (mode bayangan)</h2>
