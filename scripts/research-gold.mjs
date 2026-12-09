@@ -28,7 +28,8 @@
 import { readFileSync, existsSync } from "node:fs";
 
 const MIN = 60_000, H = 60 * MIN, DAY = 24 * H;
-const TAKER = 0.00055, MAKER = 0.0002, SLIP = 0.0001, FUND_8H = 0.0001;
+const GROSS = process.env.GROSS === "1";
+const TAKER = GROSS ? 0 : 0.00055, MAKER = GROSS ? 0 : 0.0002, SLIP = GROSS ? 0 : 0.0001, FUND_8H = GROSS ? 0 : 0.0001;
 const SPLITS = {
   dev: { sym: "PAXGUSDT", from: Date.UTC(2022, 3, 1), to: Date.UTC(2025, 3, 1) },
   valid: { sym: "XAUTUSDT", from: Date.UTC(2025, 3, 15), to: Date.UTC(2026, 2, 9) },
