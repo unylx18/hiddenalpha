@@ -3,15 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, Lock, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
 import { TierBadge } from "./tier-badge";
 import PushToggle from "@/components/account/push-toggle";
-import type { SignalTeaser, TierStat, TopWin } from "@/lib/trading/v2/signal-feed";
-import { timeAgo } from "./use-signal-feed";
+import type { TopWin } from "@/lib/trading/v2/signal-feed";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
-import { CRYPTO_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { liveStop, markR } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
@@ -23,8 +22,17 @@ import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePriceSnapshot } from "./signal-progress";
 
 type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
-type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | "gold";
-const inCat = (s: FeedSignal, c: Cat) => c === "all" ? true : c === "gold" ? isGoldEngine(s.engine) : s.engine === c;
+/** Market first (Crypto | Gold XAU), then the trading style inside that market. */
+type Market = "crypto" | "gold";
+type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | (typeof GOLD_ENGINES)[number];
+const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: CRYPTO_ENGINES, gold: GOLD_ENGINES };
+const inCat = (s: FeedSignal, c: Cat) => c === "all" || s.engine === c;
+/** Gold Grid: stage 2 and 3 prices, read from the signal's published reasons. */
+function gridStages(s: FeedSignal): [string, string] | null {
+  if (s.engine !== "gold-grid") return null;
+  const m = s.reasons.join(" ").match(/Tahap 2 di ([\d.]+).*?tahap 3 di ([\d.]+)/);
+  return m ? [m[1], m[2]] : null;
+}
 /** Dollar result of one signal inside the journey account. */
 type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
@@ -138,37 +146,6 @@ function EngineTag({ engine, tier }: { engine: string; tier?: "vip" | "vvip" }) 
   return <span className="inline-flex items-center gap-1"><span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>{tier === "vvip" && <TierBadge tier="vvip"/>}</span>;
 }
 
-/** Live signals the viewer cannot open yet (like a notification list with the details hidden). */
-function LockedSignals({ teasers, stats, membership }: { teasers: SignalTeaser[]; stats: TierStat[]; membership: string }) {
-  const { t, locale } = useI18n();
-  if (!teasers.length) return null;
-  const x = t.tiers;
-  const onlyVvip = membership !== "none";
-  const line = (tier: "vip" | "vvip") => {
-    const st = stats.find(s => s.tier === tier);
-    if (!st || !st.closed) return null;
-    return x.tierStats(tier.toUpperCase(), `${Math.round((st.wins / st.closed) * 100)}%`, st.closed);
-  };
-  return <section className={"ha-panel overflow-hidden " + (onlyVvip ? "border-[var(--ha-warn)]/35" : "")}>
-    <div className="flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] px-4 py-3">
-      <span className={"flex h-8 w-8 items-center justify-center rounded-full border " + (onlyVvip ? "border-[var(--ha-warn)]/50 text-[var(--ha-warn)]" : "border-[var(--ha-line-strong)] text-[var(--ha-cyan)]")}><Lock size={15}/></span>
-      <div className="min-w-0 flex-1">
-        <h2 className="text-[14px] font-bold">{onlyVvip ? x.vvipTeaserTitle : x.lockedFeedTitle}</h2>
-        <p className="text-[12px] leading-5 text-[var(--ha-muted)]">{onlyVvip ? x.vvipTeaserBody(teasers.length) : x.lockedFeedBody(teasers.length)}</p>
-      </div>
-      <Link href={`/billing?tier=${onlyVvip ? "vvip" : "vip"}`} className="ha-btn-primary px-4 py-2 text-[13px]">{onlyVvip ? x.upgradeVvip : x.choosePlan}</Link>
-    </div>
-    <ul className="divide-y divide-[var(--ha-line)]">
-      {teasers.slice(0, 6).map(s => <li key={s.id} className="flex items-center gap-3 px-4 py-2.5">
-        <TierBadge tier={s.tier} label/>
-        <span className="text-[12px] text-[var(--ha-faint)]">{engineCopy(locale, s.engine)?.name ?? s.timeframe}</span>
-        <span className="min-w-0 flex-1 truncate text-[12px] italic text-[var(--ha-faint)]">{s.tier === "vvip" ? x.lockedVvip : x.lockedVip}</span>
-        <span className="shrink-0 text-[11px] tabular-nums text-[var(--ha-faint)]">{timeAgo(s.signalAt, locale)}</span>
-      </li>)}
-    </ul>
-    {(line("vip") || line("vvip")) && <p className="border-t border-[var(--ha-line)] px-4 py-2.5 text-[11px] text-[var(--ha-faint)]">{[line("vip"), line("vvip")].filter(Boolean).join(" · ")}</p>}
-  </section>;
-}
 
 /** Best finished trades of the last 30 days, for accounts without a plan. */
 function TopWins({ wins }: { wins: TopWin[] }) {
@@ -251,7 +228,7 @@ function Hero({
           <span>{t.signal.openPnl} <b className={open === null ? "" : pnlTone(open)}>{open === null ? "—" : signedMoney(open)}</b></span>
           <span>{t.signal.totalEquity} <b className="text-[var(--ha-ink)]">{equity === null ? "—" : money2(equity)}</b></span>
         </div>}
-        {cat !== "all" && closed.length > 0 && <div className="mt-1 text-[12px] text-[var(--ha-muted)]">{t.signal.contribution(cat === "gold" ? "Gold XAU" : engineCopy(locale, cat)?.name ?? cat)} <b className={part > 0 ? "text-[var(--ha-bull)]" : ""}>{formatUsd(part)}</b></div>}
+        {cat !== "all" && closed.length > 0 && <div className="mt-1 text-[12px] text-[var(--ha-muted)]">{t.signal.contribution(engineCopy(locale, cat)?.name ?? cat)} <b className={part > 0 ? "text-[var(--ha-bull)]" : ""}>{formatUsd(part)}</b></div>}
       </div>
       <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:gap-5">
         {[
@@ -476,6 +453,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
         <dd className="font-semibold tabular-nums text-[var(--ha-bull)]">{s.takeProfit !== null ? formatPrice(s.takeProfit) : <span className="text-[var(--ha-cyan)]">{t.signal.trailing}</span>}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{stopPhaseText(locale, s.stopPhase)}</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(liveStop(s))}</dd></div>
     </dl>
+    {gridStages(s) && <p className="mt-1.5 text-[11px] tabular-nums text-[var(--ha-muted)]">Tahap 2: {gridStages(s)![0]} · Tahap 3 (2× lot): {gridStages(s)![1]}</p>}
     {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
       <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>{sizeText(locale, s, JOURNEY.riskPct)} · {t.signal.stopPct(stopDistancePct(s).toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 2 }))}</>}</span>
@@ -485,15 +463,15 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
 }
 
 /** One card per signal category with its own live record, so nobody mixes them up. */
-function Categories({ items, usd, onPick }: { items: FeedSignal[]; usd: Usd; onPick: (c: Cat) => void }) {
+function Categories({ items, usd, market, onPick }: { items: FeedSignal[]; usd: Usd; market: Market; onPick: (c: Cat) => void }) {
   const { t, locale } = useI18n();
-  return <section className="grid gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-4">
-    {([...CRYPTO_ENGINES, "gold"] as const).map(id => {
-      const e = id === "gold" ? { name: "Gold XAU", perDay: "± 10 / hari", style: "6 engine XAUUSDT: scalping 5m/15m, Gold Grid, NY 5m, swing 4 jam dan trend harian." } : engineCopy(locale, id);
+  return <section className={"grid gap-2 md:gap-3 " + (market === "gold" ? "md:grid-cols-2 xl:grid-cols-3" : "md:grid-cols-3")}>
+    {ENGINES_OF[market].filter(id => id !== "all").map(id => {
+      const e = engineCopy(locale, id);
       const mine = items.filter(s => inCat(s, id)), st = feedStats(mine);
       const total = mine.filter(isClosed).reduce((sum, s) => sum + usd(s), 0);
       return <button key={id} type="button" onClick={() => onPick(id)} className="ha-panel px-4 py-3 text-left transition hover:border-[var(--ha-cyan)]">
-        <div className="flex items-center gap-2">{id !== "gold" && <EngineTag engine={id}/>}<b className="text-[14px]">{e?.name}</b><span className="ml-auto text-[11px] text-[var(--ha-faint)]">{e?.perDay}</span></div>
+        <div className="flex items-center gap-2"><EngineTag engine={id}/><b className="text-[14px]">{e?.name}</b><span className="ml-auto text-[11px] text-[var(--ha-faint)]">{e?.perDay}</span></div>
         <p className="mt-1.5 text-[12px] leading-5 text-[var(--ha-muted)]">{e?.style}</p>
         <div className="mt-2 flex items-center gap-3 text-[12px] tabular-nums text-[var(--ha-faint)]">
           <span>{t.signal.doneCount(st.closed)}</span><span>{st.winRate === null ? t.signal.winUnknown : t.signal.winShort(st.winRate)}</span><span>{t.signal.runningCount(st.active)}</span>
@@ -511,6 +489,7 @@ export default function SignalFeedTable() {
   const feed = useSignalFeed(30_000);
   const [filter, setFilter] = useState<Filter>("all");
   const [expanded, setExpanded] = useState(false);
+  const [market, setMarket] = useState<Market>("crypto");
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
@@ -520,7 +499,7 @@ export default function SignalFeedTable() {
     const t = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search), q = params.get("symbol");
       if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
-      if (params.get("cat") === "gold") setCat("gold");
+      if (params.get("cat") === "gold" || params.get("market") === "gold") setMarket("gold");
     }, 0);
     return () => window.clearTimeout(t);
   }, []);
@@ -536,7 +515,8 @@ export default function SignalFeedTable() {
   const jg = useMemo(() => journey(goldRows), [goldRows]);
   const jOf = (s: FeedSignal) => isGoldEngine(s.engine) ? jg : jc;
   const usd: Usd = s => jOf(s).byId.get(s.id) ?? 0;
-  const items = useMemo(() => feed.history.filter(s => inCat(s, cat)), [cat, feed.history]);
+  const marketRows = market === "gold" ? goldRows : cryptoRows;
+  const items = useMemo(() => marketRows.filter(s => inCat(s, cat)), [cat, marketRows]);
   const rows = items.filter(s => (side === "all" || s.side === side) && (!sym || s.symbol === sym)).filter(s => filter === "all" ? true
     : filter === "pending" ? s.status === "PENDING"
     : filter === "active" ? s.status === "OPEN"
@@ -557,21 +537,32 @@ export default function SignalFeedTable() {
       </div>
     </header>
 
-    <nav aria-label={t.signal.categories} className="ha-no-scrollbar flex gap-1 overflow-x-auto border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
-      {(["all", ...CRYPTO_ENGINES, "gold"] as Cat[]).map(c => <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-current={cat === c ? "page" : undefined}
-        className={"shrink-0 border-b-2 px-3 py-2.5 text-[13px] font-semibold transition " + (cat === c ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
-        {c === "all" ? t.signal.filters.all : c === "gold" ? "Gold XAU" : engineCopy(locale, c)?.name ?? c}
-        {c !== "all" && <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{feed.history.filter(s => inCat(s, c) && (s.status === "PENDING" || s.status === "OPEN")).length || ""}</span>}
-      </button>)}
+    <nav aria-label={t.signal.categories} className="border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
+      <div className="ha-no-scrollbar flex gap-1 overflow-x-auto">
+        {(["crypto", "gold"] as Market[]).map(m => <button key={m} type="button" onClick={() => { setMarket(m); setCat("all"); setExpanded(false); setSym(null); }} aria-current={market === m ? "page" : undefined}
+          className={"shrink-0 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition " + (market === m ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
+          {m === "crypto" ? "Crypto" : "Gold XAU"}
+          <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{(m === "gold" ? goldRows : cryptoRows).filter(s => s.status === "PENDING" || s.status === "OPEN").length || ""}</span>
+        </button>)}
+      </div>
+      <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto py-2">
+        {(["all", ...ENGINES_OF[market]] as Cat[]).map(c => {
+          const name = c === "all" ? t.signal.filters.all : (engineCopy(locale, c)?.name ?? c).replace(/^Gold /, "");
+          const live = c === "all" ? 0 : marketRows.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length;
+          return <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-pressed={cat === c}
+            className={"shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition " + (cat === c ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-ink)]" : "border-[var(--ha-line)] text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>
+            {name}{live ? <span className="ml-1 tabular-nums text-[var(--ha-faint)]">{live}</span> : null}
+          </button>;
+        })}
+      </div>
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <PushToggle compact/>
-      <LockedSignals teasers={feed.teasers} stats={feed.tierStats} membership={membership}/>
       {membership === "none" && <TopWins wins={feed.topWins}/>}
       <Hero
-        items={cat === "all" ? cryptoRows : items}
-        all={cat === "gold" ? goldRows : cryptoRows}
+        items={items}
+        all={marketRows}
         usd={usd}
         now={now}
         cat={cat}
@@ -616,7 +607,7 @@ export default function SignalFeedTable() {
                   <td className="px-4 py-3.5"><Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]">
                     <CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link></td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
-                  <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}</td>
+                  <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">Tahap 2: {gridStages(s)![0]}<br/>Tahap 3 (2× lot): {gridStages(s)![1]}</span>}</td>
                   <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
                     ? <span className="text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</span>
                     : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">{t.signal.trailing}</span><span className="text-[11px] text-[var(--ha-faint)]">{t.signal.followsTrend}</span></span>}</td>
@@ -635,7 +626,7 @@ export default function SignalFeedTable() {
           <span aria-hidden="true" className={"transition-transform " + (expanded ? "rotate-180" : "")}>⌄</span>
         </button>}
       </section>
-      {cat === "all" && <Categories items={feed.history} usd={usd} onPick={c => { setCat(c); setExpanded(false); }}/>}
+      {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setExpanded(false); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
         {t.signal.disclaimer}
       </p>

@@ -136,7 +136,7 @@ export const idDict = {
   },
   signal: {
     title: "Sinyal",
-    subtitle: "Intraday, swing & trend · Dipantau 24/7",
+    subtitle: "Crypto & gold · Dipantau 24/7",
     refresh: "Muat ulang",
     categories: "Kategori sinyal",
     filters: { all: "Semua", pending: "Menunggu", active: "Aktif", closed: "Selesai", cancelled: "Batal" },

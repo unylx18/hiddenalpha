@@ -137,7 +137,7 @@ export const enDict = {
   },
   signal: {
     title: "Signal",
-    subtitle: "Intraday, swing & trend · Monitored 24/7",
+    subtitle: "Crypto & gold · Monitored 24/7",
     refresh: "Refresh",
     categories: "Signal categories",
     filters: { all: "All", pending: "Pending", active: "Active", closed: "Closed", cancelled: "Cancelled" },
