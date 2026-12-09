@@ -303,7 +303,7 @@ async function run(now: number) {
       levels: s.levels?.map(round) ?? null, status: "PENDING", state: { ...s.state, pubReasons: reasons } });
     pubs.push({ engine, row: { id, symbol: SYM, timeframe: P.tf, side: s.side, entry: round(s.entry), stop: round(s.stop), take_profit: s.target == null ? null : round(s.target),
       leverage: leverageFor(s.entry, s.stop), confidence: 50, status: "PENDING", signal_at: iso(at + P.off), bar_time: iso(at - P.tfMs), source: "live",
-      valid_until: iso(validUntil), engine: P.id, tier: "vip", current_stop: round(s.stop), stop_phase: "initial", reasons } });
+      valid_until: iso(validUntil), engine: P.id, current_stop: round(s.stop), stop_phase: "initial", reasons } });
   }
   let ids: string[] = [];
   if (inserts.length) {
