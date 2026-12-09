@@ -91,15 +91,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         </svg> : <div style={{ display: "flex" }}/>}
       </div>
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto" }}>
-        <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 26, color: "#8eb2c5", display: "flex" }}>{`Journey $${JOURNEY.start.toLocaleString("en-US")} sekarang`}</div>
-          <div style={{ fontSize: 44, fontWeight: 800, display: "flex", color: j.pnl >= 0 ? green : "#e9f7ff" }}>{`$${Math.round(j.equity).toLocaleString("en-US")}`}</div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", gap: 32 }}>
+        <div style={{ display: "flex", flexDirection: "column", fontSize: 26, lineHeight: 1.35, color: "#8eb2c5" }}>
+          <div style={{ display: "flex" }}>{`Simulasi risiko ${JOURNEY.riskPct}% per sinyal,`}</div>
+          <div style={{ display: "flex" }}>sebelum biaya, bukan saran keuangan</div>
         </div>
-        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
-          <div style={{ fontSize: 26, color: cyan, display: "flex" }}>hiddenalpha.vercel.app</div>
-          <div style={{ fontSize: 18, color: "#5f7d92", display: "flex" }}>{`Simulasi, risiko ${JOURNEY.riskPct}% per sinyal, sebelum biaya. Bukan saran keuangan.`}</div>
-        </div>
+        <div style={{ fontSize: 26, color: cyan, display: "flex" }}>hiddenalpha.vercel.app</div>
       </div>
     </div>,
     { width: 1080, height: 1080 },
