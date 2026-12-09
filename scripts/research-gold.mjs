@@ -199,6 +199,15 @@ export const VARIANTS_R2 = [
   { id: "H4-don55-L", tf: 240, fam: "donchian", p: { n: 55, filter: false, longOnly: true, stopAtr: 2.5, exit: TRAIL(3.5, 180) } },
   { id: "D1-mom-L", tf: 1440, fam: "tsmom", p: { look: 20, thr: 0.02, longOnly: true, stopAtr: 2.5, exit: TRAIL(3, 40) } },
 ];
+/*
+ * ROUND 2 RESULT (development): nothing passed. 5m/15m lose 0.7–1.1R per trade even with maker fills
+ * (cost alone 0.4–0.9R); 1h/4h trend and pullback rules are positive but t < 2 (too few trades).
+ * Decision written BEFORE opening the holdout: run the holdout ONCE for every round-2 variant with a
+ * positive development average (H1-pullM, H1-pull, H4-pullM, H1-don55, H4-don20, H4-don55-L, D1-mom-L),
+ * report all of them, and publish a rule live only if development + holdout together give
+ * n >= 60, avg net R >= 0.10, PF >= 1.2, t >= 2.0 and the holdout alone PF > 1.05.
+ * Everything else runs in shadow mode (admin only) to collect forward data.
+ */
 const DEV2 = { sym: "XAUTUSDT", from: Date.UTC(2025, 3, 15), to: Date.UTC(2026, 2, 9) };
 
 // ---------- simulator ----------
@@ -313,6 +322,14 @@ async function main() {
     for (const id of arg.split(",")) {
       const v = VARIANTS_R2.find(x => x.id === id); const s = stats(simulate(v, SPLITS.holdout.sym, SPLITS.holdout.from, SPLITS.holdout.to));
       console.log(JSON.stringify({ id, holdout: s, pass: s.n >= 20 && s.avg > 0 && s.pf > 1.05 }));
+    }
+  } else if (cmd === "final2") {
+    for (const id of arg.split(",")) {
+      const v = VARIANTS_R2.find(x => x.id === id);
+      const dev = simulate(v, DEV2.sym, DEV2.from, DEV2.to), ho = simulate(v, SPLITS.holdout.sym, SPLITS.holdout.from, SPLITS.holdout.to);
+      const sh = stats(ho), sa = stats([...dev, ...ho]);
+      const live = sa.n >= 60 && sa.avg >= 0.1 && sa.pf >= 1.2 && sa.t >= 2 && sh.pf > 1.05;
+      console.log(JSON.stringify({ id, holdout: sh, combined: sa, live }));
     }
   } else if (cmd === "holdout") {
     for (const id of arg.split(",")) {
