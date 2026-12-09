@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { LogoMark } from "@/components/v2/logo-mark";
 import { getClosedSignals } from "@/lib/track-record";
 import { getBybitKlines } from "@/lib/market-data/bybit";
 import { getBybitTimeframe } from "@/lib/market-data/config/timeframes";
@@ -8,7 +9,7 @@ import { journey } from "@/lib/trading/v2/stake";
 export const runtime = "nodejs";
 export const revalidate = 3600;
 
-const TF_MS: Record<string, number> = { "5m": 3e5, "15m": 9e5, "1h": 36e5, "4h": 144e5, "1d": 864e5 };
+const TF_MS: Record<string, number> = { "1m": 6e4, "3m": 18e4, "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "2h": 72e5, "4h": 144e5, "6h": 216e5, "12h": 432e5, "1d": 864e5, "1w": 6048e5 };
 const money = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
 const px = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : 6 });
 
@@ -37,49 +38,67 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const base = s.symbol.replace(/USDT$/, "");
   const cat = ENGINES[s.engine ?? ""]?.name ?? s.timeframe;
 
-  // Mini chart: closes from a little before the signal to the exit.
+  // Plot candle closes and recorded fills on the same time/price scale.
+  // Trade markers use persisted execution times and prices, never guessed times.
   let path = "", entryY = 0;
-  const W = 920, H = 300;
+  let entryDot: { x: number; y: number } | null = null;
+  let exitDot: { x: number; y: number } | null = null;
+  const W = 920, H = 300, PAD = 12;
   try {
-    const step = TF_MS[s.timeframe] ?? 36e5;
+    const step = TF_MS[s.timeframe];
+    if (!step) throw new Error("Unsupported chart timeframe");
     const from = Date.parse(s.signal_at) - 30 * step, to = Date.parse(s.closed_at) + 4 * step;
     const bars = Math.min(400, Math.max(40, Math.ceil((to - from) / step)));
     const k = (await getBybitKlines(s.symbol, getBybitTimeframe(s.timeframe), bars, to, AbortSignal.timeout(6000)))
-      .filter(x => x.openTime >= from).sort((a, b) => a.openTime - b.openTime).map(x => Number(x.close));
+      .filter(x => x.openTime >= from && x.openTime + step <= to && Number.isFinite(Number(x.close)))
+      .sort((a, b) => a.openTime - b.openTime);
     if (k.length > 5) {
-      const lo = Math.min(...k, entry, exit), hi = Math.max(...k, entry, exit), span = hi - lo || 1;
-      const y = (v: number) => H - 12 - ((v - lo) / span) * (H - 24);
-      path = k.map((v, i) => `${i ? "L" : "M"}${((i / (k.length - 1)) * W).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+      const start = k[0].openTime, end = k[k.length - 1].openTime + step;
+      const closes = k.map(c => Number(c.close));
+      const lo = Math.min(...closes, entry, exit), hi = Math.max(...closes, entry, exit), span = hi - lo || 1;
+      const x = (t: number) => PAD + (t - start) / (end - start) * (W - PAD * 2);
+      const y = (v: number) => H - PAD - ((v - lo) / span) * (H - PAD * 2);
       entryY = y(entry);
+      const marker = (at: string | null, price: number | null) => {
+        if (!at || price === null || !Number.isFinite(price)) return null;
+        const t = Date.parse(at);
+        return Number.isFinite(t) && t >= start && t <= end ? { x: x(t), y: y(price) } : null;
+      };
+      entryDot = marker(s.filled_at, entry);
+      exitDot = marker(s.closed_at, s.exit_price === null ? null : exit);
+      const points = k.map(c => ({ x: x(c.openTime + step), y: y(Number(c.close)) }));
+      if (entryDot) points.push(entryDot);
+      if (exitDot) points.push(exitDot);
+      points.sort((a, b) => a.x - b.x);
+      path = points.map((p, i) => `${i ? "L" : "M"}${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
     }
   } catch { /* the card still renders without the chart */ }
 
   const green = "#1fc47f", red = "#f0445a", cyan = "#22c8f5";
+  const ink = "#e9f7ff", muted = "#a9c2d2", result = win ? green : "#c9d4de";
+  // ImageResponse bundles a regular face; text strokes keep the chosen weights visible in PNG output.
+  const bold = (color: string, stroke: number) => ({ fontWeight: 800, color, WebkitTextStroke: `${stroke}px ${color}` });
   return new ImageResponse(
     <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "64px 80px",
       background: win ? "radial-gradient(circle at 20% 0%, #0b3a2a 0%, #04121c 55%)" : "linear-gradient(160deg, #04121c 0%, #061a29 100%)",
       color: "#e9f7ff", fontFamily: "sans-serif" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <div style={{ width: 52, height: 52, borderRadius: 12, border: `4px solid ${cyan}`, display: "flex", alignItems: "center", justifyContent: "center", gap: 5 }}>
-            <div style={{ width: 7, height: 18, background: "#e5303c", borderRadius: 2 }}/>
-            <div style={{ width: 7, height: 28, background: "#0aa2ec", borderRadius: 2 }}/>
-            <div style={{ width: 7, height: 22, background: "#0e9a5c", borderRadius: 2 }}/>
-          </div>
-          <div style={{ fontSize: 32, fontWeight: 800, display: "flex" }}>Hidden&nbsp;<span style={{ color: cyan }}>Alpha</span></div>
+          <LogoMark framed compact size={56} className=""/>
+          <div style={{ fontSize: 32, ...bold(ink, 1), display: "flex" }}>Hidden&nbsp;<span style={bold(cyan, 1)}>Alpha</span></div>
         </div>
-        <div style={{ display: "flex", fontSize: 24, color: "#8eb2c5", border: "2px solid #23415a", borderRadius: 999, padding: "8px 20px" }}>{cat}</div>
+        <div style={{ display: "flex", fontSize: 24, ...bold(muted, 0.55), border: "2px solid #23415a", borderRadius: 999, padding: "8px 20px" }}>{cat}</div>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 56 }}>
-        <div style={{ fontSize: 64, fontWeight: 800, display: "flex" }}>{base}<span style={{ color: "#5f7d92" }}>/USDT</span></div>
-        <div style={{ display: "flex", fontSize: 28, fontWeight: 800, padding: "6px 16px", borderRadius: 10, background: long ? "rgba(31,196,127,.18)" : "rgba(240,68,90,.18)", color: long ? green : red }}>{s.side}</div>
+        <div style={{ fontSize: 64, ...bold(ink, 2), display: "flex" }}>{base}<span style={bold("#87a6bb", 1.5)}>/USDT</span></div>
+        <div style={{ display: "flex", fontSize: 28, ...bold(long ? green : red, 0.9), padding: "6px 16px", borderRadius: 10, background: long ? "rgba(31,196,127,.18)" : "rgba(240,68,90,.18)" }}>{s.side}</div>
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
-        <div style={{ fontSize: 30, color: win ? "#8ff0c4" : "#8eb2c5", display: "flex" }}>{win ? "PROFIT" : "Hasil"}</div>
-        <div style={{ fontSize: 150, fontWeight: 800, lineHeight: 1, letterSpacing: -4, color: win ? green : "#c9d4de", display: "flex" }}>{money(usd)}</div>
-        <div style={{ fontSize: 30, color: "#a9c2d2", marginTop: 14, display: "flex" }}>
+        <div style={{ fontSize: 30, ...bold(win ? "#8ff0c4" : muted, 0.85), display: "flex" }}>{win ? "PROFIT" : "Hasil"}</div>
+        <div style={{ fontSize: 150, ...bold(result, 4.2), lineHeight: 1, letterSpacing: -4, display: "flex" }}>{money(usd)}</div>
+        <div style={{ fontSize: 30, ...bold(muted, 0.7), marginTop: 14, display: "flex" }}>
           {`${move >= 0 ? "+" : ""}${move.toFixed(2)}% harga · entry ${px(entry)} → exit ${px(exit)} · ${held}`}
         </div>
       </div>
@@ -88,12 +107,14 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         {path ? <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
           <line x1="0" x2={W} y1={entryY} y2={entryY} stroke={cyan} strokeWidth="2" strokeDasharray="8 8"/>
           <path d={path} fill="none" stroke={win ? green : "#8eb2c5"} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round"/>
+          {entryDot && <circle cx={entryDot.x} cy={entryDot.y} r="8" fill={cyan} stroke="#04121c" strokeWidth="3"/>}
+          {exitDot && <circle cx={exitDot.x} cy={exitDot.y} r="8" fill={win ? green : red} stroke="#04121c" strokeWidth="3"/>}
         </svg> : <div style={{ display: "flex" }}/>}
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", gap: 32 }}>
-        <div style={{ display: "flex", fontSize: 36, fontWeight: 800, letterSpacing: 0.4, color: "#e9f7ff", WebkitTextStroke: "1px #e9f7ff" }}>Trade With Precision</div>
-        <div style={{ fontSize: 26, color: cyan, display: "flex" }}>hiddenalpha.vercel.app</div>
+        <div style={{ display: "flex", fontSize: 36, ...bold(ink, 1.1), letterSpacing: 0.4 }}>Trade With Precision</div>
+        <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.vercel.app</div>
       </div>
     </div>,
     { width: 1080, height: 1080 },
