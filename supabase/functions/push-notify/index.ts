@@ -4,6 +4,7 @@
 //   {type: "payment", id}           a customer submitted a payment proof -> admins
 //   {type: "payment_result", id}    approved / rejected -> the customer
 //   {type: "reminders"}             hourly: trial ending, plan H-3 / H-1, expired (push + Telegram)
+//   {type: "econ"}                  every 5 min: high-impact economic release in ~30 minutes -> everyone opted in
 import webpush from "npm:web-push@3.6.7";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -136,6 +137,20 @@ async function reminders() {
   return { sent, due: due.length };
 }
 
+type EconDue = { id: string; starts_at: string; currency: string; title: string; forecast: string | null; previous: string | null };
+async function econ() {
+  const due = await rpc<EconDue[]>("ha_push_econ_due");
+  if (!due.length) return { sent: 0, due: 0 };
+  const targets = await rpc<Target[]>("ha_push_econ_targets");
+  const wib = (t: string) => new Date(t).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
+  const e = due[0], more = due.length > 1 ? ` (+${due.length - 1} rilis lain)` : "";
+  const nums = [e.forecast && `Perkiraan ${e.forecast}`, e.previous && `Sebelumnya ${e.previous}`].filter(Boolean).join(" · ");
+  return { due: due.length, sent: await deliver(targets, () => ({
+    title: `⚠️ Berita besar ${e.currency} jam ${wib(e.starts_at)} WIB`,
+    body: `${e.title}${more}. ${nums ? nums + ". " : ""}Volatilitas bisa melonjak; cek stop dan ukuran posisi.`,
+    url: "/calendar", tag: `econ-${e.id}` })) };
+}
+
 Deno.serve(async req => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -148,6 +163,7 @@ Deno.serve(async req => {
       : body.type === "payment" ? await payment(String(body.id ?? ""), false)
       : body.type === "payment_result" ? await payment(String(body.id ?? ""), true)
       : body.type === "reminders" ? await reminders()
+      : body.type === "econ" ? await econ()
       : { sent: 0 };
     return Response.json({ ok: true, type: body.type, ...r });
   } catch (e) {

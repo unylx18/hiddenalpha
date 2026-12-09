@@ -16,6 +16,11 @@
 //        0.5 ATR -> limit entry at VWAP valid 3 bars; stop max(0.7% of price, 1.5 ATR), take-profit
 //        2R (resting limit), timeout 36 bars. Stop and target in one bar = LOSS; in the fill bar
 //        only the stop counts. 12 symbols, one trade per symbol per rule.
+//  GD4 = gold research round 2 H4-don20 (scripts/research-gold.mjs) on XAUUSDT: at a 4h close, close above
+//        the highest high of the prior 20 4h bars with 4h EMA50 > EMA200 -> LONG (mirror SHORT). Entry at the
+//        next 1h open (+slippage), stop 2 x ATR14(4h). Stop to breakeven at +1R, half off at +1.5R (limit),
+//        then trail 3 x ATR14(4h) from the extreme; time stop after 120 4h bars. Holdout (Mar–Dec 2026):
+//        30 trades, +0.21R, PF 1.49, not significant yet; that is why it runs here first.
 // Costs: taker 0.055%, maker 0.02%, +0.02% slippage on stops; every funding settlement while open.
 // Promotion gate (pre-registered): >= 50 closed, avg net R > 0, profit factor >= 1.1.
 
@@ -165,6 +170,66 @@ async function swingSettle(row: SwingRow, now: number) {
   return patch(row.id, { status: "OPEN", entry, filled_at: iso(filledAt), stop_current: stop, extreme, checked_until: iso(from) });
 }
 
+// ---------- GD4: gold 4h breakout (XAUUSDT) ----------
+const GOLD = "XAUUSDT";
+type GoldCtx = { stopDist: number; be?: boolean; partial?: number | null };
+async function goldScan(now: number, open: SwingRow[]) {
+  const signalAt = Math.floor(now / H4) * H4;
+  if (now - signalAt >= H || open.length) return 0;
+  const b = await klines(GOLD, "240", 400, now);
+  const i = b.length - 1;
+  if (i < 250 || b[i].t + H4 !== signalAt) return 0;
+  let hh = -Infinity, ll = Infinity;
+  for (let j = i - 20; j < i; j++) { hh = Math.max(hh, b[j].h); ll = Math.min(ll, b[j].l); }
+  const cl = b.map(k => k.c), e50 = ema(cl, 50)[i], e200 = ema(cl, 200)[i], c = b[i].c;
+  const side: Side | null = c >= hh && e50 > e200 ? "LONG" : c <= ll && e50 < e200 ? "SHORT" : null;
+  if (!side) return 0;
+  const stopDist = 2 * atr(b)[i], dir = side === "LONG" ? 1 : -1;
+  await rest("ha_shadow_signals?on_conflict=rule,symbol,signal_at", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" },
+    body: JSON.stringify([{ rule: "GD4", timeframe: "4h", symbol: GOLD, side, entry: c, stop: c - dir * stopDist, take_profit: null,
+      signal_at: iso(signalAt), context: { stopDist, channel: side === "LONG" ? hh : ll, close: c } }]) });
+  return 1;
+}
+async function goldSettle(row: SwingRow, now: number) {
+  const long = row.side === "LONG", dir = long ? 1 : -1, ctx = row.context as GoldCtx;
+  const signalAt = Date.parse(row.signal_at), stopDist = Number(ctx.stopDist);
+  let filledAt = row.filled_at ? Date.parse(row.filled_at) : null;
+  let entry = Number(row.entry), stop = row.stop_current ? Number(row.stop_current) : Number(row.stop);
+  let extreme = row.extreme ? Number(row.extreme) : entry, be = Boolean(ctx.be), partial = ctx.partial ?? null;
+  let from = row.checked_until ? Date.parse(row.checked_until) : signalAt;
+  const [h1, b4] = await Promise.all([klines(row.symbol, "60", 1000, now, from, from + 999 * H), klines(row.symbol, "240", 400, now)]);
+  const a4 = atr(b4), atrAt = new Map(b4.map((k, i) => [k.t + H4, a4[i]]));
+  let trailAtr = a4.length ? a4[a4.length - 1] : stopDist / 2;
+  const close = async (exit: number, t: number, reason: string) => {
+    const half = partial != null ? 0.5 : 0;
+    const gross = half * dir * ((partial ?? entry) - entry) + (1 - half) * dir * (exit - entry);
+    const fees = entry * TAKER + half * entry * MAKER + (1 - half) * exit * TAKER;
+    const fund = await fundingCost(row.symbol, row.side, entry, filledAt!, t);
+    const r = gross / stopDist;
+    return patch(row.id, { status: r - fees / stopDist - fund / stopDist > 0 ? "WIN" : "LOSS", entry, filled_at: iso(filledAt!), closed_at: iso(t),
+      exit_price: exit, exit_reason: reason, stop_current: stop, extreme, checked_until: iso(t), context: { ...ctx, be, partial },
+      result_r: Number(r.toFixed(4)), fee_r: Number((fees / stopDist).toFixed(4)), funding_r: Number((fund / stopDist).toFixed(4)) });
+  };
+  for (const k of h1) {
+    if (k.t < from) continue;
+    if (filledAt === null) {
+      if (k.t !== signalAt) return patch(row.id, { status: "EXPIRED", closed_at: iso(k.t), exit_reason: "missing-bar" });
+      entry = k.o * (1 + dir * SLIP); filledAt = k.t; stop = entry - dir * stopDist; extreme = entry;
+    }
+    if (long ? k.l <= stop : k.h >= stop) return close((long ? Math.min(k.o, stop) : Math.max(k.o, stop)) * (1 - dir * SLIP), k.t + H, be ? "trail" : "stop");
+    extreme = long ? Math.max(extreme, k.h) : Math.min(extreme, k.l);
+    const fav = dir * (extreme - entry) / stopDist;
+    if (!be && fav >= 1) { be = true; stop = long ? Math.max(stop, entry) : Math.min(stop, entry); }
+    if (partial == null && fav >= 1.5) partial = entry + dir * 1.5 * stopDist;
+    const a = atrAt.get(k.t + H); if (a) trailAtr = a;
+    if (be) { const t = extreme - dir * 3 * trailAtr; stop = long ? Math.max(stop, t) : Math.min(stop, t); }
+    from = k.t + H;
+    if (from - filledAt >= 120 * H4) return close(k.c, from, "time");
+  }
+  if (filledAt === null) return;
+  return patch(row.id, { status: "OPEN", entry, filled_at: iso(filledAt), stop_current: stop, extreme, checked_until: iso(from), context: { ...ctx, be, partial } });
+}
+
 // ---------- SC5 / IN15: VWAP pullback in the 1h trend ----------
 function g2(c: K[], tfMs: number) {
   const i = c.length - 1;
@@ -240,7 +305,11 @@ async function slow(now: number) {
   const active = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.SW4&status=in.(PENDING,OPEN)&limit=200`);
   await inBatches(active, 5, r => swingSettle(r, now).then(() => undefined));
   const still = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.SW4&status=in.(PENDING,OPEN)&limit=200`);
-  return { settled: active.length, inserted: await swingScan(now, still) };
+  const g = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.GD4&status=in.(PENDING,OPEN)&limit=5`);
+  await inBatches(g, 2, r => goldSettle(r, now).then(() => undefined));
+  const gStill = await select<SwingRow[]>(`ha_shadow_signals?select=${cols}&rule=eq.GD4&status=in.(PENDING,OPEN)&limit=5`);
+  const gold = await goldScan(now, gStill).catch(e => { console.error(String(e)); return 0; });
+  return { settled: active.length + g.length, inserted: await swingScan(now, still), gold };
 }
 async function fast(now: number) {
   const cols = "id,rule,symbol,side,entry,stop,take_profit,signal_at,status";

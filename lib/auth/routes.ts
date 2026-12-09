@@ -1,7 +1,7 @@
 /** Route rules shared by the proxy and server helpers (pure, unit tested). */
 
 /** App pages that need a signed-in user. Which membership a page needs is in lib/billing/tiers.ts. */
-export const APP_PATHS = ["/radar", "/terminal", "/signals", "/outlook", "/analyst", "/course", "/risk", "/journal", "/portfolio"] as const;
+export const APP_PATHS = ["/radar", "/terminal", "/signals", "/calendar", "/outlook", "/analyst", "/course", "/risk", "/journal", "/portfolio"] as const;
 /** Pages that need a signed-in user but stay reachable without a plan. */
 export const ACCOUNT_PATHS = ["/onboarding", "/billing", "/account", "/reset-password", "/admin"] as const;
 /** Pages a signed-in user should skip. */

@@ -53,6 +53,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     "/signals": t.nav.signal,
     "/analyst": t.nav.analyst,
     "/outlook": t.nav.outlook,
+    "/calendar": t.nav.calendar,
     "/course": t.nav.course,
     "/journal": t.nav.journal,
     "/portfolio": t.nav.portfolio,

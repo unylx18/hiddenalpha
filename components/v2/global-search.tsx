@@ -31,6 +31,7 @@ export default function GlobalSearch() {
       [t.nav.terminal, "/terminal", "terminal chart trading"],
       [t.nav.signal, "/signals", "signal sinyal signals"],
       [t.nav.outlook, "/outlook", "outlook prospek"],
+      [t.nav.calendar, "/calendar", "kalender ekonomi berita news fomc cpi nfp"],
       [t.nav.analyst, "/analyst", "analyst analis chat"],
       [t.nav.course, "/course", "course kursus belajar"],
       [t.nav.journal, "/journal", "journal jurnal"],

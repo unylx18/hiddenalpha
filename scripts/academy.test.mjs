@@ -28,3 +28,10 @@ test("quiz answers are not in the public repository", () => {
   const files = readdirSync(new URL("../lib/academy/", import.meta.url));
   for (const f of files) assert.doesNotMatch(readFileSync(new URL(`../lib/academy/${f}`, import.meta.url), "utf8"), /explanation|\ba: [0-3]\b/);
 });
+
+test("economic calendar is open to every signed-in account", async () => {
+  const { needForPath } = await import("../lib/billing/tiers.ts");
+  const { isAppPath } = await import("../lib/auth/routes.ts");
+  assert.equal(needForPath("/calendar"), "free");
+  assert.equal(isAppPath("/calendar"), true);
+});

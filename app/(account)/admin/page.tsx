@@ -46,6 +46,7 @@ export default async function AdminPage() {
     SW4: "Swing 4 jam · breakout 55 bar, trailing 3 ATR",
     IN15: "Intraday 15m · pullback ke VWAP searah tren 1 jam",
     SC5: "Scalp 5m · pullback ke VWAP searah tren 1 jam",
+    GD4: "Gold 4 jam (XAUUSDT) · breakout 20 bar searah EMA50/200",
   };
   const passes = (r: (typeof rows)[number]) => r.closed >= 50 && (r.avg_net_r ?? 0) > 0 && (r.profit_factor ?? 0) >= 1.1;
   return <AuthShell wide title="Admin" subtitle="Pembayaran, membership, kode premium dan forward test sinyal.">

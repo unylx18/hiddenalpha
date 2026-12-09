@@ -17,6 +17,7 @@ export const signalTier = (engine: string | null | undefined): SignalTier =>
 const PAGE_NEEDS: [string, Need][] = [
   ["/radar", "free"],
   ["/signals", "free"],
+  ["/calendar", "free"],
   ["/analyst", "vvip"],
   ["/terminal", "vip"],
   ["/outlook", "vip"],
