@@ -6,7 +6,7 @@ import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow }
 import { PLANS, trialLength, formatIdr } from "@/lib/billing/plans";
 import { FEATURE_ROWS } from "@/lib/billing/tiers";
 import { MIN_SIGNALS_FOR_STATS, getClosedSignals, getTrackRecord } from "@/lib/track-record";
-import { isLiveEngine } from "@/lib/trading/v2/signal-feed";
+import { isCryptoEngine } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
@@ -77,7 +77,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
   const [record, live, closedRows] = await Promise.all([getTrackRecord(), liveMarket(), getClosedSignals()]);
-  const trip = journey((closedRows ?? []).filter(r => isLiveEngine(r.engine ?? "alpha-v1"))
+  const trip = journey((closedRows ?? []).filter(r => isCryptoEngine(r.engine ?? "alpha-v1"))
     .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
   const enough = Boolean(record && record.closed >= MIN_SIGNALS_FOR_STATS);
   const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;

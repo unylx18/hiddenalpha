@@ -31,7 +31,7 @@ async function recipientsFor(vvip: boolean) {
   try { return await rpc("ha_telegram_recipients_tier", { p_tier: vvip ? "vvip" : "vip" }) as { chat_id: number }[]; }
   catch { return vvip ? [] : await rpc("ha_telegram_recipients", {}) as { chat_id: number }[]; }
 }
-const CATEGORY: Record<string, string> = { "trend-d1": "Trend Harian", "swing-4h": "Swing 4 Jam", "intraday-15m": "Intraday 15m" };
+const CATEGORY: Record<string, string> = { "trend-d1": "Trend Harian", "swing-4h": "Swing 4 Jam", "intraday-15m": "Intraday 15m", "gold-scalp-5m": "Gold Scalp 5m", "gold-scalp-15m": "Gold Scalp 15m", "gold-grid": "Gold Grid", "gold-ny-5m": "Gold NY 5m", "gold-swing-4h": "Gold Swing 4 Jam", "gold-trend-d1": "Gold Trend Harian" };
 const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
 
@@ -95,11 +95,11 @@ function sizing(s: Signal) {
   const e = Number(s.entry), st = Number(s.stop);
   const d = e > 0 ? (Math.abs(e - st) / e) * 100 : 0;
   if (!(d > 0)) return null;
-  const x = 1 / d, lev = Math.max(1, Math.ceil(x));
+  const x = 1 / d, lev = Math.max(1, Math.ceil(x)), max = s.symbol === "XAUUSDT" ? 50 : 5;
   const size = x.toLocaleString("id-ID", { maximumFractionDigits: 1 });
-  return lev <= 5
+  return lev <= max
     ? `Ukuran: risiko 1% modal = posisi ${size}× modal (jarak SL ${d.toFixed(2)}%, lev ${lev}x)`
-    : `Ukuran: jarak SL ${d.toFixed(2)}% sangat dekat, risiko 1% butuh lev > 5x. Kecilkan risikonya.`;
+    : `Ukuran: jarak SL ${d.toFixed(2)}% sangat dekat, risiko 1% butuh lev > ${max}x. Kecilkan risikonya.`;
 }
 
 function eligibleNew(s: Signal, now = Date.now()) {
@@ -109,7 +109,7 @@ function eligibleNew(s: Signal, now = Date.now()) {
 export function formatNew(s: Signal) {
   const icon = s.side === "LONG" ? "🟢" : "🔴";
   const trend = s.engine === "trend-d1", swing = s.engine === "swing-4h";
-  const cat = trend ? "Trend Harian" : swing ? "Swing 4 Jam" : s.engine === "intraday-15m" ? "Intraday 15m" : esc(s.timeframe);
+  const cat = trend ? "Trend Harian" : swing ? "Swing 4 Jam" : CATEGORY[s.engine ?? ""] ?? esc(s.timeframe);
   const lines: (string | null)[] = [
     `${icon} <b>${s.side} ${esc(s.symbol)}</b> · ${cat} · ${s.status === "OPEN" ? "Berjalan" : "Menunggu entry"}`,
     "",
@@ -137,8 +137,10 @@ const usd = (v: number) => {
 };
 
 /** The public $30,000 journey (same rule as the website): 1% of equity at entry, compounding. */
-async function journeyFor(id: string) {
-  const engines = Object.keys(CATEGORY).join(",");
+async function journeyFor(id: string, engine = "") {
+  // Crypto and gold each run their own $30,000 journey.
+  const gold = engine.startsWith("gold-");
+  const engines = Object.keys(CATEGORY).filter(e => e.startsWith("gold-") === gold).join(",");
   const rows = await (await rest(`ha_signals?select=id,result_r,signal_at,filled_at,closed_at&source=eq.live&engine=in.(${engines})&status=in.(WIN,LOSS,TIMEOUT)&order=closed_at.asc&limit=5000`)).json() as
     { id: string; result_r: number | null; signal_at: string; filled_at: string | null; closed_at: string | null }[];
   const done: { at: number; pnl: number }[] = [];
@@ -274,7 +276,7 @@ async function broadcast(type: "new" | "closed" | "expired", id: string) {
   const rows = await (await rest(`ha_signals?id=eq.${encodeURIComponent(id)}&select=*`)).json() as Signal[];
   const s = rows[0];
   if (!s || s.source !== "live" || (type === "new" && !eligibleNew(s))) return { sent: 0 };
-  const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s, await journeyFor(s.id)) : formatExpired(s);
+  const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s, await journeyFor(s.id, s.engine ?? "")) : formatExpired(s);
   const channels: Record<string, boolean> = {};
   // Profitable results go out as the share card image, everything else as text.
   const card = type === "closed" && Number(s.result_r ?? 0) > 0;

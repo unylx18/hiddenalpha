@@ -52,7 +52,7 @@ async function deliver(targets: Target[], payload: (t: Target) => Payload) {
   return sent;
 }
 
-const ENGINE: Record<string, string> = { "intraday-15m": "Intraday 15m", "swing-4h": "Swing 4 Jam", "trend-d1": "Trend Harian" };
+const ENGINE: Record<string, string> = { "intraday-15m": "Intraday 15m", "swing-4h": "Swing 4 Jam", "trend-d1": "Trend Harian", "gold-scalp-5m": "Gold Scalp 5m", "gold-scalp-15m": "Gold Scalp 15m", "gold-grid": "Gold Grid", "gold-ny-5m": "Gold NY 5m", "gold-swing-4h": "Gold Swing 4 Jam", "gold-trend-d1": "Gold Trend Harian" };
 const fmt = (v: number) => v >= 1000 ? v.toFixed(2) : v >= 10 ? v.toFixed(3) : v >= 1 ? v.toFixed(4) : v.toFixed(6);
 const base = (s: string) => s.replace(/USDT$/, "");
 

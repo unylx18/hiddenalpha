@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import { getClosedSignals } from "@/lib/track-record";
 import { getBybitKlines } from "@/lib/market-data/bybit";
 import { getBybitTimeframe } from "@/lib/market-data/config/timeframes";
-import { ENGINES, isLiveEngine } from "@/lib/trading/v2/signal-feed";
+import { ENGINES, isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
 
 export const runtime = "nodejs";
@@ -20,9 +20,12 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
   const { id } = await params;
   const rows = await getClosedSignals();
   if (rows === null) return new Response("Trade history unavailable", { status: 503 });
-  const live = rows.filter(r => isLiveEngine(r.engine ?? "alpha-v1"));
-  const s = live.find(r => r.id === id);
-  if (!s || !s.closed_at) return new Response("Not found", { status: 404 });
+  const hit = rows.find(r => r.id === id && isLiveEngine(r.engine ?? "alpha-v1"));
+  if (!hit || !hit.closed_at) return new Response("Not found", { status: 404 });
+  // Crypto and gold each have their own $30,000 journey.
+  const gold = isGoldEngine(hit.engine ?? "");
+  const live = rows.filter(r => isLiveEngine(r.engine ?? "alpha-v1") && isGoldEngine(r.engine ?? "") === gold);
+  const s = { ...hit, closed_at: hit.closed_at };
 
   const j = journey(live.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
   const usd = j.byId.get(s.id) ?? 0, win = usd > 0;

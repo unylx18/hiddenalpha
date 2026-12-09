@@ -32,7 +32,7 @@ export default function GlobalSearch() {
       [t.nav.signal, "/signals", "signal sinyal signals"],
       [t.nav.outlook, "/outlook", "outlook prospek"],
       [t.nav.calendar, "/calendar", "kalender ekonomi berita news fomc cpi nfp"],
-      [t.nav.gold, "/gold", "gold emas xau xauusd scalping grid sinyal"],
+      [t.nav.gold, "/signals?cat=gold", "gold emas xau xauusd scalping grid sinyal"],
       [t.nav.analyst, "/analyst", "analyst analis chat"],
       [t.nav.course, "/course", "course kursus belajar"],
       [t.nav.journal, "/journal", "journal jurnal"],

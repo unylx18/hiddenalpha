@@ -1,8 +1,6 @@
-import type { Metadata } from "next";
-import GoldLab from "@/components/v2/gold-lab";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Gold Lab", description: "Sinyal XAU eksperimental untuk member VIP: scalping M5/M15, Gold Grid, NY 5m, swing 4 jam dan harian, dengan track record sebelum dan sesudah biaya." };
-
+/** Gold signals live in the Signals feed (Gold XAU tab), like the crypto engines. */
 export default function GoldPage() {
-  return <GoldLab/>;
+  redirect("/signals?cat=gold");
 }
