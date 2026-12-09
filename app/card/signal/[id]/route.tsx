@@ -3,7 +3,7 @@ import { getClosedSignals } from "@/lib/track-record";
 import { getBybitKlines } from "@/lib/market-data/bybit";
 import { getBybitTimeframe } from "@/lib/market-data/config/timeframes";
 import { ENGINES, isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
-import { JOURNEY, journey } from "@/lib/trading/v2/stake";
+import { journey } from "@/lib/trading/v2/stake";
 
 export const runtime = "nodejs";
 export const revalidate = 3600;
@@ -92,10 +92,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       </div>
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", gap: 32 }}>
-        <div style={{ display: "flex", flexDirection: "column", fontSize: 26, lineHeight: 1.35, color: "#8eb2c5" }}>
-          <div style={{ display: "flex" }}>{`Simulasi risiko ${JOURNEY.riskPct}% per sinyal,`}</div>
-          <div style={{ display: "flex" }}>sebelum biaya, bukan saran keuangan</div>
-        </div>
+        <div style={{ display: "flex", fontSize: 36, fontWeight: 800, letterSpacing: 0.4, color: "#e9f7ff", WebkitTextStroke: "1px #e9f7ff" }}>Trade With Precision</div>
         <div style={{ fontSize: 26, color: cyan, display: "flex" }}>hiddenalpha.vercel.app</div>
       </div>
     </div>,
