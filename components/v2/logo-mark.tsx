@@ -3,10 +3,10 @@
  * Vector redraw of the approved logo artwork, colors taken from it.
  * `framed` adds the app-icon tile (dark square with the blue gradient rim).
  */
-export function LogoMark({ className = "h-10 w-10", framed = false, compact = false }: { className?: string; framed?: boolean; compact?: boolean }) {
-  if (compact) return <CompactMark className={className} framed={framed}/>;
+export function LogoMark({ className = "h-10 w-10", framed = false, compact = false, size }: { className?: string; framed?: boolean; compact?: boolean; size?: number }) {
+  if (compact) return <CompactMark className={className} framed={framed} size={size}/>;
   const id = framed ? "hf" : "hm";
-  return <svg viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
+  return <svg width={size} height={size} viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
     <defs>
       <linearGradient id={id + "-rim"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#3fd2ff"/><stop offset="1" stopColor="#0a7cff"/></linearGradient>
       <linearGradient id={id + "-door"} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#0b4f94"/><stop offset="1" stopColor="#061f3d"/></linearGradient>
@@ -37,8 +37,8 @@ export function LogoMark({ className = "h-10 w-10", framed = false, compact = fa
  * Same artwork tuned for 16-40 px: identical silhouette, flat brand colours and
  * heavier strokes so the panels and candles stay crisp instead of blurring.
  */
-function CompactMark({ className, framed }: { className: string; framed: boolean }) {
-  return <svg viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
+function CompactMark({ className, framed, size }: { className: string; framed: boolean; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 1024 1024" className={className} role="img" aria-label="Hidden Alpha" fill="none">
     {framed && <rect x="16" y="16" width="992" height="992" rx="220" fill="#03111b" stroke="#22c8f5" strokeOpacity=".55" strokeWidth="28"/>}
     <g strokeLinejoin="round" stroke="#22c8f5" strokeWidth="44" fill="#0a2a4d">
       <path d="M212 215 412 330v367L212 812Z"/>
