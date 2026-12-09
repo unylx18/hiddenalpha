@@ -5,7 +5,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { formatR } from "@/lib/trading/v2/closed-trade";
 import { getClosedSignals, summarize, type ClosedSignal } from "@/lib/track-record";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
-import { LIVE_ENGINES, isLiveEngine } from "@/lib/trading/v2/signal-feed";
+import { CRYPTO_ENGINES, GOLD_ENGINES, isCryptoEngine, isGoldEngine } from "@/lib/trading/v2/signal-feed";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locale";
@@ -126,7 +126,11 @@ export default async function TrackRecordPage() {
   const locale = await getLocale();
   const t = dictionary[locale];
   const all = await getClosedSignals();
-  const rows = all ? all.filter(r => isLiveEngine(r.engine ?? "alpha-v1")) : null;
+  const rows = all ? all.filter(r => isCryptoEngine(r.engine ?? "alpha-v1")) : null;
+  // Gold runs its own $30,000 journey so it never changes the crypto numbers.
+  const goldRows = all ? all.filter(r => isGoldEngine(r.engine ?? "")) : [];
+  const jg = journeyOf(goldRows);
+  const usdGold: Usd = r => jg.byId.get(r.id) ?? 0;
   const archive = all ? all.filter(r => (r.engine ?? "alpha-v1") === "alpha-v1") : [];
   const j = journeyOf(rows ?? []), ja = journeyOf(archive);
   const usd: Usd = r => j.byId.get(r.id) ?? 0;
@@ -140,13 +144,13 @@ export default async function TrackRecordPage() {
       <h1 className="text-[26px] font-bold tracking-tight md:text-[30px]">{t.track.title}</h1>
       <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--ha-muted)]">{t.track.lede}</p>
       <div className="mt-6 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-5 text-[13px] leading-6 text-[var(--ha-muted)]">
-        <b className="text-[var(--ha-ink)]">{t.track.categoriesLead}</b> {LIVE_ENGINES.map(id => `${engineCopy(locale, id)?.name ?? id} (${engineCopy(locale, id)?.perDay ?? ""})`).join(", ")}. {t.track.categoriesBody}
+        <b className="text-[var(--ha-ink)]">{t.track.categoriesLead}</b> {[...CRYPTO_ENGINES, ...GOLD_ENGINES].map(id => `${engineCopy(locale, id)?.name ?? id} (${engineCopy(locale, id)?.perDay ?? ""})`).join(", ")}. {t.track.categoriesBody}
       </div>
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.track.unavailable}</p> : <>
         <Stats rows={rows} usd={usd} t={t}/>
         <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
-        {LIVE_ENGINES.map(id => {
+        {CRYPTO_ENGINES.map(id => {
           const mine = rows.filter(r => r.engine === id);
           const engine = engineCopy(locale, id);
           return <section key={id} className="mt-10">
@@ -157,6 +161,22 @@ export default async function TrackRecordPage() {
           </section>;
         })}
         <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.journeyNote(capital, risk)}</p>
+
+        <section className="mt-12 border-t border-[var(--ha-line)] pt-10">
+          <h2 className="text-[22px] font-bold">Gold XAU <span className="text-[13px] font-normal text-[var(--ha-faint)]">· XAUUSDT · {t.track.closedCount(goldRows.length)}</span></h2>
+          <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Journey terpisah, mulai {capital}, risiko {risk} per sinyal.</p>
+          {goldRows.length ? <><Stats rows={goldRows} usd={usdGold} t={t}/><div className="mt-5"><EquityCurve rows={goldRows} t={t} locale={locale}/></div></>
+            : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
+          {GOLD_ENGINES.map(id => {
+            const mine = goldRows.filter(r => r.engine === id);
+            const engine = engineCopy(locale, id);
+            return mine.length ? <section key={id} className="mt-8">
+              <h3 className="text-[16px] font-bold">{engine?.name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}</span></h3>
+              <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{engine?.style}</p>
+              <Stats rows={mine} usd={usdGold} t={t}/><SignalTable rows={mine} usd={usdGold} t={t} locale={locale}/>
+            </section> : null;
+          })}
+        </section>
 
         {archive.length > 0 && <details className="mt-10 rounded-xl border border-[var(--ha-line)] p-5">
           <summary className="cursor-pointer text-[15px] font-semibold">{t.track.archiveSummary(archive.length)}</summary>

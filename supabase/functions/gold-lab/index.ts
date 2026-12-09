@@ -4,6 +4,10 @@
 // (Bybit XAUUSDT, Mar–Dec 2026). One open trade per engine. New entries pause +-30 min around
 // high-impact USD/EUR/GBP news. Every close stores gross R (no costs) and net R (broker-style
 // XAUUSD costs: 0.005% per side, 0.002% slippage on market fills, 0.005% per 8h held).
+// Every signal is also published to public.ha_signals (same id) under a gold-* engine, so it shows in
+// the Signals feed, detail page, journey, track record, push and Telegram exactly like crypto.
+// There result_r is the before-cost R; Gold Grid R is measured on the stage-1 stop distance (3 steps),
+// so a full grid loss is -7/3 R and the feed's position size (for stage 1) stays consistent.
 //
 //  grid15  M15 pullback signal -> grid: 1u at market, +1u at -1 ATR, +2u at -2 ATR, hard stop -3 ATR,
 //          TP at average + 0.25 ATR, max 24h. R = loss of the full grid at the hard stop.
@@ -39,6 +43,19 @@ async function rest(path: string, init: RequestInit = {}) {
 }
 const rpc = async <T>(fn: string, args: Record<string, unknown>) => (await rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args), headers: { Prefer: "" } })).json() as Promise<T>;
 const patch = (id: string, body: Record<string, unknown>) => rest(`ha_gold_lab_signals?id=eq.${id}`, { method: "PATCH", body: JSON.stringify(body) });
+
+// ---------- publishing into ha_signals ----------
+const PUB: Record<Engine, { id: string; tf: string; tfMs: number; off: number }> = {
+  grid15: { id: "gold-grid", tf: "15m", tfMs: 15 * 60_000, off: 0 },
+  sc15: { id: "gold-scalp-15m", tf: "15m", tfMs: 15 * 60_000, off: 1000 },
+  sc5: { id: "gold-scalp-5m", tf: "5m", tfMs: 5 * 60_000, off: 0 },
+  ny5: { id: "gold-ny-5m", tf: "5m", tfMs: 5 * 60_000, off: 1000 },
+  h4: { id: "gold-swing-4h", tf: "4h", tfMs: 4 * 3_600_000, off: 0 },
+  d1: { id: "gold-trend-d1", tf: "1d", tfMs: 86_400_000, off: 0 },
+};
+const pubWrite = (engine: Engine, path: string, method: string, body: unknown) =>
+  rest(path, { method, body: JSON.stringify(body), headers: { "x-engine": PUB[engine].id } });
+const leverageFor = (entry: number, stop: number) => Math.min(50, Math.max(1, Math.ceil(1 / ((Math.abs(entry - stop) / entry) * 100))));
 
 let host = 0;
 async function bybit(path: string): Promise<string[][]> {
@@ -131,13 +148,28 @@ function momD1(b: Bars): Sig | null {
 
 // ---------- settlement on 1m bars ----------
 type Close = { exit: number; at: number; reason: string; grossR: number; netR: number; status: "WIN" | "LOSS" };
-function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): Record<string, unknown> | null {
+type Patch = Record<string, unknown>;
+function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub: Patch } | null {
   const st = { ...row.state } as Record<string, any>, dir = row.side === "LONG" ? 1 : -1, signalAt = Date.parse(row.signal_at);
   let from = row.checked_until ? Date.parse(row.checked_until) : signalAt;
   let entry = Number(row.entry), stop = Number(row.stop), filledAt = row.filled_at ? Date.parse(row.filled_at) : null;
   const target = row.target == null ? null : Number(row.target), risk = Number(st.risk);
-  const finish = (c: Omit<Close, "status">) => ({ status: c.grossR > 0 ? "WIN" : "LOSS", closed_at: iso(c.at), exit_price: round(c.exit),
-    exit_reason: c.reason, gross_r: Number(c.grossR.toFixed(4)), net_r: Number(c.netR.toFixed(4)), entry: round(entry), filled_at: filledAt ? iso(filledAt) : null, state: st, checked_until: iso(c.at) });
+  const grid = st.kind === "grid", scale = grid ? 7 / 3 : 1;
+  const phase = () => st.partial != null ? "trailing" : st.be ? "breakeven" : "initial";
+  const pubStop = () => grid ? round(Number(row.stop) + Number(st.shift ?? 0)) : round(Number(row.stop) + Number(st.shift0 ?? 0));
+  const finish = (c: Omit<Close, "status">, avg = entry) => {
+    const status = c.grossR > 0 ? "WIN" : "LOSS";
+    const reasons = [...((st.pubReasons as string[] | undefined) ?? []), `Hasil setelah spread broker XAUUSD: ${(c.netR * scale).toFixed(2)}R`];
+    return {
+      gold: { status, closed_at: iso(c.at), exit_price: round(c.exit), exit_reason: c.reason, gross_r: Number(c.grossR.toFixed(4)), net_r: Number(c.netR.toFixed(4)),
+        entry: round(entry), filled_at: filledAt ? iso(filledAt) : null, state: st, checked_until: iso(c.at) },
+      pub: { status: c.reason === "time" ? "TIMEOUT" : status, closed_at: iso(c.at), exit_price: round(c.exit), exit_reason: c.reason,
+        result_r: Number((c.grossR * scale).toFixed(4)), result_pct: Number((dir * (c.exit - avg) / avg * 100).toFixed(4)),
+        entry: round(entry), stop: pubStop(), filled_at: filledAt ? iso(filledAt) : null, current_stop: round(grid ? pubStop() : stop), stop_phase: phase(),
+        partial_price: st.partial != null ? round(st.partial) : null, partial_fraction: st.partial != null ? 0.5 : null, reached_1r: Boolean(st.be),
+        last_checked_at: iso(c.at), reasons },
+    };
+  };
   const costR = (exitPx: number, market: boolean, held: number) =>
     (entry * (FEE + (st.limit ? 0 : SLIP)) + exitPx * (FEE + (market ? SLIP : 0)) + entry * FUND_8H * Math.floor(held / (8 * H))) / risk;
 
@@ -146,7 +178,8 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): Record<string, unk
     const t = k.t + MIN;
     if (filledAt === null) {
       if (st.kind === "target" && st.limit) {
-        if (t > st.validUntil) return { status: "EXPIRED", closed_at: iso(t), exit_reason: "not-filled", checked_until: iso(t) };
+        if (t > st.validUntil) return { gold: { status: "EXPIRED", closed_at: iso(t), exit_reason: "not-filled", checked_until: iso(t) },
+          pub: { status: "EXPIRED", closed_at: iso(st.validUntil), cancel_reason: "EXPIRED", last_checked_at: iso(t) } };
         const tick = entry * 1e-5;
         if (!(dir > 0 ? k.l < entry - tick : k.h > entry + tick)) { from = t; continue; }
         filledAt = k.t;
@@ -154,7 +187,7 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): Record<string, unk
         // market entry at the next minute's open; levels keep their published distances
         entry = k.o; filledAt = k.t; const shift = entry - Number(row.entry);
         if (st.kind === "grid") { st.shift = shift; st.cost = entry; st.n = 1; st.filled = 1; }
-        else { stop += shift; if (target !== null) st.target = target + shift; }
+        else { stop += shift; st.shift0 = shift; if (target !== null) st.target = target + shift; }
       }
     }
     const held = t - filledAt;
@@ -170,8 +203,9 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): Record<string, unk
       if (ex !== null) {
         const gross = dir * (ex - avg) * st.n / risk;
         const cost = (st.cost * FEE + ex * st.n * (FEE + (reason === "target" ? 0 : SLIP)) + entry * SLIP + st.cost * FUND_8H * Math.floor(held / (8 * H))) / risk;
-        return finish({ exit: ex, at: t, reason, grossR: gross, netR: gross - cost });
+        return finish({ exit: ex, at: t, reason, grossR: gross, netR: gross - cost }, avg);
       }
+      st.tp = tp;
     } else {
       const tgt = st.target ?? target;
       if (dir > 0 ? k.l <= stop : k.h >= stop) {
@@ -198,8 +232,14 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): Record<string, unk
     }
     from = t;
   }
-  if (filledAt === null) return from > (row.checked_until ? Date.parse(row.checked_until) : 0) ? { checked_until: iso(from) } : null;
-  return { status: "OPEN", entry: round(entry), stop: round(stop), filled_at: iso(filledAt), state: st, checked_until: iso(from) };
+  if (filledAt === null) return from > (row.checked_until ? Date.parse(row.checked_until) : 0) ? { gold: { checked_until: iso(from) }, pub: { last_checked_at: iso(from) } } : null;
+  const tgt = grid ? st.tp : (st.target ?? target);
+  return {
+    gold: { status: "OPEN", entry: round(entry), stop: round(stop), filled_at: iso(filledAt), state: st, checked_until: iso(from) },
+    pub: { status: "OPEN", entry: round(entry), stop: pubStop(), filled_at: iso(filledAt), current_stop: round(grid ? pubStop() : stop), stop_phase: phase(),
+      ...(tgt != null ? { take_profit: round(tgt) } : {}), partial_price: st.partial != null ? round(st.partial) : null,
+      partial_fraction: st.partial != null ? 0.5 : null, reached_1r: Boolean(st.be), last_checked_at: iso(from) },
+  };
 }
 
 // ---------- run ----------
@@ -218,7 +258,12 @@ async function run(now: number) {
       m1.push(...page.filter(k => !m1.length || k.t > m1[m1.length - 1].t)); s = page[page.length - 1].t + MIN;
       if (page.length < 1000) break;
     }
-    for (const r of open) { const p = settle(r, m1, tfAtr); if (p) { await patch(r.id, p); settled++; } }
+    for (const r of open) {
+      const p = settle(r, m1, tfAtr); if (!p) continue;
+      await patch(r.id, p.gold);
+      await pubWrite(r.engine, `ha_signals?id=eq.${r.id}`, "PATCH", p.pub).catch(e => console.error("pub", String(e)));
+      settled++;
+    }
   }
 
   const busy = new Set(open.map(r => r.engine));
@@ -231,21 +276,43 @@ async function run(now: number) {
     ["h4", b240, () => donchianH4(b240)],
     ["d1", bD, () => momD1(bD)],
   ];
+  const p2 = (v: number) => v.toFixed(2);
+  const why = (engine: Engine, s: Sig): string[] => {
+    const st = s.state as Record<string, number>;
+    switch (engine) {
+      case "grid15": return ["Gold Grid M15: RSI(2) ekstrem searah tren 4 jam, tahap 1 masuk di harga pasar.",
+        `Tahap 2 di ${p2(s.levels![1])} (lot sama dengan tahap 1), tahap 3 di ${p2(s.levels![2])} (2× lot tahap 1). Hard stop ${p2(s.stop)} untuk semua tahap.`,
+        `Target = harga rata-rata + ${p2(0.25 * st.step)} (0,25 langkah), maksimal 24 jam. Ukuran posisi di tabel untuk tahap 1; kalau 3 tahap terisi lalu hard stop kena, rugi 2,33R.`];
+      case "sc15": return ["RSI(2) M15 ekstrem searah tren 4 jam (EMA50/200).", "Entry limit 0,2 ATR, stop 1 ATR, target 0,25R, maksimal 12 jam."];
+      case "sc5": return ["RSI(2) M5 ekstrem searah tren 1 jam (EMA50/200).", "Entry limit 0,2 ATR, stop 3 ATR, target 0,25R, maksimal 4 jam."];
+      case "ny5": return ["Sesi New York: candle 5 menit kembali menembus EMA20 searah tren 1 jam dan 4 jam.", "Stop 2,5 ATR (min 0,75 ATR 1 jam), target 1,5R, maksimal 4 jam."];
+      case "h4": return ["Close 4 jam menembus high/low 20 candle, searah EMA50/200.", "Stop 2 ATR. Breakeven di +1R, 50% di +1,5R, sisanya trailing 3 ATR."];
+      case "d1": return ["Momentum 20 hari lebih dari 2%.", "Stop 2,5 ATR. Breakeven di +1R, 50% di +1,5R, sisanya trailing 3 ATR, maksimal 40 hari."];
+    }
+  };
   const inserts: Record<string, unknown>[] = [];
+  const pubs: { engine: Engine; row: Record<string, unknown> }[] = [];
   for (const [engine, b, fn] of candidates) {
     if (busy.has(engine) || !fresh(b)) continue;
     const s = fn(); if (!s) continue;
     const at = b.t[b.t.length - 1] + b.ms;
     if (await rpc<boolean>("ha_gold_lab_news_block", { p_at: iso(at) })) continue;
-    inserts.push({ engine, side: s.side, signal_at: iso(at), entry: round(s.entry), stop: round(s.stop), target: s.target == null ? null : round(s.target),
-      levels: s.levels?.map(round) ?? null, status: "PENDING", state: s.state });
+    const id = crypto.randomUUID(), reasons = why(engine, s), P = PUB[engine];
+    const validUntil = s.state.limit ? Number(s.state.validUntil) : at + 10 * MIN;
+    inserts.push({ id, engine, side: s.side, signal_at: iso(at), entry: round(s.entry), stop: round(s.stop), target: s.target == null ? null : round(s.target),
+      levels: s.levels?.map(round) ?? null, status: "PENDING", state: { ...s.state, pubReasons: reasons } });
+    pubs.push({ engine, row: { id, symbol: SYM, timeframe: P.tf, side: s.side, entry: round(s.entry), stop: round(s.stop), take_profit: s.target == null ? null : round(s.target),
+      leverage: leverageFor(s.entry, s.stop), confidence: 50, status: "PENDING", signal_at: iso(at + P.off), bar_time: iso(at - P.tfMs), source: "live",
+      valid_until: iso(validUntil), engine: P.id, tier: "vip", current_stop: round(s.stop), stop_phase: "initial", reasons } });
   }
   let ids: string[] = [];
   if (inserts.length) {
     const res = await rest("ha_gold_lab_signals?on_conflict=engine,signal_at&select=id", { method: "POST", body: JSON.stringify(inserts),
       headers: { Prefer: "resolution=ignore-duplicates,return=representation" } });
     ids = ((await res.json()) as { id: string }[]).map(x => x.id);
-    if (ids.length) await rpc("ha_gold_lab_notify", { p_ids: ids }).catch(e => console.error(String(e)));
+    // ha_signals insert triggers push + Telegram exactly like crypto signals.
+    for (const p of pubs.filter(p => ids.includes(String(p.row.id))))
+      await pubWrite(p.engine, "ha_signals", "POST", p.row).catch(e => console.error("pub", String(e)));
   }
   return { open: open.length, settled, inserted: ids.length, last5: iso(b5.t[b5.t.length - 1] ?? 0) };
 }
