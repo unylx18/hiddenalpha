@@ -5,6 +5,7 @@
 //   {type: "payment_result", id}    approved / rejected -> the customer
 //   {type: "reminders"}             hourly: trial ending, plan H-3 / H-1, expired (push + Telegram)
 //   {type: "econ"}                  every 5 min: high-impact economic release in ~30 minutes -> everyone opted in
+//   {type: "gold", ids: [...]}      new Gold Lab signals -> members with access who opted in to Gold Lab push
 import webpush from "npm:web-push@3.6.7";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
@@ -151,6 +152,21 @@ async function econ() {
     url: "/calendar", tag: `econ-${e.id}` })) };
 }
 
+const GOLD: Record<string, string> = { grid15: "Gold Grid (risiko tinggi)", ny5: "Gold NY 5m", sc15: "Gold Scalp 15m", sc5: "Gold Scalp 5m", h4: "Gold Swing 4J", d1: "Gold Harian" };
+type GoldRow = { id: string; engine: string; side: "LONG" | "SHORT"; entry: number; stop: number; target: number | null; levels: number[] | null };
+async function gold(ids: string[]) {
+  const clean = ids.filter(x => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);
+  if (!clean.length) return { sent: 0 };
+  const rows = await (await rest(`ha_gold_lab_signals?select=id,engine,side,entry,stop,target,levels&id=in.(${clean.join(",")})`)).json() as GoldRow[];
+  if (!rows.length) return { sent: 0 };
+  const targets = await rpc<Target[]>("ha_gold_lab_targets");
+  const s = rows[0], more = rows.length > 1 ? ` (+${rows.length - 1} lain)` : "", p = (v: number) => Number(v).toFixed(2);
+  const body = s.engine === "grid15" && s.levels
+    ? `Tahap ${s.levels.map(p).join(" / ")} (lot 1-1-2) · Hard stop ${p(s.stop)} · TP rata-rata +0,25 langkah${more}. Risiko tinggi.`
+    : `Entry ${p(s.entry)} · SL ${p(s.stop)} · ${s.target !== null ? `TP ${p(s.target)}` : "exit trailing"}${more}. Eksperimental.`;
+  return { sent: await deliver(targets, () => ({ title: `${s.side === "LONG" ? "🟢" : "🔴"} ${s.side} XAU · ${GOLD[s.engine] ?? s.engine}`, body, url: "/gold", tag: `gold-${s.id}` })) };
+}
+
 Deno.serve(async req => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -164,6 +180,7 @@ Deno.serve(async req => {
       : body.type === "payment_result" ? await payment(String(body.id ?? ""), true)
       : body.type === "reminders" ? await reminders()
       : body.type === "econ" ? await econ()
+      : body.type === "gold" ? await gold(Array.isArray(body.ids) ? body.ids : [])
       : { sent: 0 };
     return Response.json({ ok: true, type: body.type, ...r });
   } catch (e) {

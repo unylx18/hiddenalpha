@@ -23,6 +23,7 @@ export const enDict = {
     signal: "Signal",
     outlook: "Outlook",
     calendar: "Economic Calendar",
+    gold: "Gold Lab",
     analyst: "Analyst",
     course: "Course",
     journal: "Trading Journal",
