@@ -22,11 +22,11 @@ const WEBHOOK_SECRET = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
 //  TELEGRAM_PUBLIC_CHANNEL_ID  public promo channel: finished results only
 const CHANNEL_ID = Deno.env.get("TELEGRAM_CHANNEL_ID") ?? "";
 const PUBLIC_CHANNEL_ID = Deno.env.get("TELEGRAM_PUBLIC_CHANNEL_ID") ?? "";
-//  TELEGRAM_VVIP_CHANNEL_ID    VVIP channel: VVIP signals (Swing 4J, Trend Harian). Without it VVIP signals
+//  TELEGRAM_VVIP_CHANNEL_ID    VVIP channel: signals tagged VVIP (ha_signals.tier). Without it VVIP signals
 //                              go only to linked VVIP members, never to the VIP channel.
 const VVIP_CHANNEL_ID = Deno.env.get("TELEGRAM_VVIP_CHANNEL_ID") ?? "";
-const isVvip = (s: { engine?: string }) => s.engine === "swing-4h" || s.engine === "trend-d1";
-const channelFor = (s: { engine?: string }) => isVvip(s) ? VVIP_CHANNEL_ID : CHANNEL_ID;
+const isVvip = (s: { tier?: string | null; engine?: string }) => s.tier ? s.tier === "vvip" : s.engine === "swing-4h" || s.engine === "trend-d1";
+const channelFor = (s: { tier?: string | null; engine?: string }) => isVvip(s) ? VVIP_CHANNEL_ID : CHANNEL_ID;
 async function recipientsFor(vvip: boolean) {
   try { return await rpc("ha_telegram_recipients_tier", { p_tier: vvip ? "vvip" : "vip" }) as { chat_id: number }[]; }
   catch { return vvip ? [] : await rpc("ha_telegram_recipients", {}) as { chat_id: number }[]; }

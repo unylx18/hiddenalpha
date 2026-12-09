@@ -17,6 +17,11 @@ export default function RedeemCode() {
     used_up: t.redeem.usedUp,
     already_redeemed: t.redeem.already,
     not_signed_in: t.redeem.signedOut,
+    coupon_checkout: t.redeem.checkoutOnly,
+  };
+  const daysMessage = (r: string) => {
+    const m = /^redeemed_days_(vip|vvip)_(\d+)$/.exec(r);
+    return m ? t.redeem.days(m[1].toUpperCase(), Number(m[2])) : null;
   };
   const [code, setCode] = useState("");
   const [state, setState] = useState<"" | "busy" | "ok" | "error">("");
@@ -32,7 +37,7 @@ export default function RedeemCode() {
       setState("error"); setMessage(messages[result] ?? t.redeem.failed);
       return;
     }
-    setState("ok"); setMessage(messages[result]);
+    setState("ok"); setMessage(daysMessage(result) ?? messages[result] ?? t.redeem.monthly);
     window.setTimeout(() => window.location.reload(), 1400);
   }
 
@@ -41,7 +46,7 @@ export default function RedeemCode() {
     <p className="mb-3 text-[12px] text-[var(--ha-muted)]">{t.redeem.hint}</p>
     <div className="flex flex-wrap gap-2">
       <input value={code} onChange={e => { setCode(e.target.value.toUpperCase()); setState(""); }}
-        placeholder="HA-XXXX-XXXX-XXXX" maxLength={24} autoComplete="off" spellCheck={false} aria-label={t.redeem.label}
+        placeholder="HA-XXXX-XXXX-XXXX / PROMO" maxLength={24} autoComplete="off" spellCheck={false} aria-label={t.redeem.label}
         className="min-w-[220px] flex-1 rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 font-mono text-[14px] tracking-wider outline-none focus:border-[var(--ha-cyan)]"/>
       <button disabled={state === "busy" || state === "ok"} className="ha-btn-primary disabled:opacity-60">
         {state === "busy" ? <Loader2 size={15} className="animate-spin"/> : state === "ok" ? <Check size={15}/> : null} {t.redeem.submit}

@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const id = params.get("id");
   const db = await createClient();
   const select = () => db.from("ha_signals")
-    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason,current_stop,stop_phase,stop_updated_at,partial_price,partial_fraction,cancel_reason,reasons")
+    .select("id,symbol,timeframe,side,entry,stop,take_profit,take_profit_2,leverage,confidence,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,ambiguous,source,valid_until,engine,exit_level,exit_reason,current_stop,stop_phase,stop_updated_at,partial_price,partial_fraction,cancel_reason,reasons,tier")
     .eq("source", "live");
   let history: ReturnType<typeof toFeedSignal>[];
   try {
@@ -36,7 +36,7 @@ export async function GET(request: Request) {
       history = (data as SignalRow[]).map(toFeedSignal);
       if (!history.length) {
         // A finished signal from a tier the viewer does not have: its result is public.
-        const { data: closed } = await db.rpc("ha_public_closed_signals", { p_limit: 500 });
+        const { data: closed } = await db.rpc("ha_public_closed_signals_tier", { p_limit: 500 });
         const hit = ((closed ?? []) as Partial<SignalRow>[]).find(r => r.id === id);
         if (hit) history = [toFeedSignal({ confidence: 0, filled_at: null, ambiguous: false, source: "live", reasons: [], ...hit } as SignalRow)];
       }
@@ -53,7 +53,7 @@ export async function GET(request: Request) {
     }
     if (!id) {
       // Finished results are public (track record): show them even when the live rows are locked.
-      const { data: closed } = await db.rpc("ha_public_closed_signals", { p_limit: 500 });
+      const { data: closed } = await db.rpc("ha_public_closed_signals_tier", { p_limit: 500 });
       const have = new Set(history.map(s => s.id));
       const extra = ((closed ?? []) as Partial<SignalRow>[])
         .filter(r => r.id && !have.has(r.id) && wantedEngines.includes(r.engine ?? ""))
@@ -85,10 +85,10 @@ export async function GET(request: Request) {
     db.rpc("ha_public_tier_stats"),
   ]);
   const teasers: SignalTeaser[] = ((teaserRes.data ?? []) as { id: string; tier: string; engine: string; timeframe: string; signal_at: string; status: string }[])
-    .map(r => ({ id: r.id, tier: signalTier(r.engine), engine: r.engine, timeframe: r.timeframe, signalAt: r.signal_at, status: r.status as SignalTeaser["status"] }));
+    .map(r => ({ id: r.id, tier: r.tier === "vip" ? "vip" : r.tier === "vvip" ? "vvip" : signalTier(r.engine), engine: r.engine, timeframe: r.timeframe, signalAt: r.signal_at, status: r.status as SignalTeaser["status"] }));
   const topWins: TopWin[] = ((winsRes.data ?? []) as Record<string, unknown>[]).map(r => ({
     id: String(r.id), symbol: String(r.symbol), timeframe: String(r.timeframe), side: r.side as TopWin["side"], engine: String(r.engine),
-    tier: signalTier(String(r.engine)), signalAt: String(r.signal_at), closedAt: String(r.closed_at),
+    tier: r.tier === "vip" || r.tier === "vvip" ? r.tier : signalTier(String(r.engine)), signalAt: String(r.signal_at), closedAt: String(r.closed_at),
     resultR: Number(r.result_r), resultPct: r.result_pct === null ? null : Number(r.result_pct),
   }));
   const tierStats: TierStat[] = ((tierRes.data ?? []) as Record<string, unknown>[]).map(r => ({

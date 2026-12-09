@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, Crown, Loader2, Minus } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useI18n } from "@/components/i18n/provider";
@@ -21,17 +21,40 @@ export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }:
   const [method, setMethod] = useState<PayMethod | null>(methods[0] ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [couponText, setCouponText] = useState("");
+  const [coupon, setCoupon] = useState<{ code: string; percent: number; discount: number } | null>(null);
+  const [couponMsg, setCouponMsg] = useState("");
   const planId: PlanId = tier === "vip" ? (yearly ? "yearly" : "monthly") : (yearly ? "vvip_yearly" : "vvip_monthly");
   const plan = PLANS[planId];
   const monthly = PLANS[tier === "vip" ? "monthly" : "vvip_monthly"];
   const vvip = tier === "vvip";
   const blocked = lifetime && tier === "vip";
 
+  const couponError = (msg: string) => {
+    const key = Object.keys(p.couponErrors).find(k => msg.includes(k)) as keyof typeof p.couponErrors | undefined;
+    return key ? p.couponErrors[key] : null;
+  };
+  async function applyCoupon(code: string) {
+    setCouponMsg("");
+    if (!code.trim()) { setCoupon(null); return; }
+    const { data, error: e } = await createClient().rpc("ha_check_coupon", { p_code: code, p_plan: planId });
+    const row = Array.isArray(data) ? data[0] : data;
+    if (e || !row) { setCoupon(null); setCouponMsg(couponError(e?.message ?? "") ?? p.couponErrors.coupon_invalid); return; }
+    setCoupon({ code: row.code, percent: row.percent, discount: row.discount_idr });
+  }
+  // A coupon may apply to one plan only: check it again when the plan changes.
+  useEffect(() => {
+    if (!coupon) return;
+    const t0 = window.setTimeout(() => { void applyCoupon(coupon.code); }, 0);
+    return () => window.clearTimeout(t0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [planId]);
+
   async function go() {
     if (!method || blocked) return;
     setBusy(true); setError("");
-    const { data, error: e } = await createClient().rpc("ha_create_payment_order", { p_plan: planId, p_method: method });
-    if (e || !data?.id) { setError(p.errors[orderErrorKey(e?.message ?? "")]); setBusy(false); return; }
+    const { data, error: e } = await createClient().rpc("ha_create_payment_order", { p_plan: planId, p_method: method, p_coupon: coupon?.code ?? null });
+    if (e || !data?.id) { setError(couponError(e?.message ?? "") ?? p.errors[orderErrorKey(e?.message ?? "")]); setBusy(false); return; }
     router.push(`/billing/pay/${data.id}`);
   }
 
@@ -54,7 +77,8 @@ export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }:
 
       <div className="mt-5 text-center">
         <div className={"text-[13px] font-bold tracking-[.18em] " + (vvip ? "text-[var(--ha-warn)]" : "text-[var(--ha-cyan)]")}>{plan.name.toUpperCase()}</div>
-        <div className="mt-1 text-[36px] font-bold tabular-nums">{formatIdr(plan.priceIdr)}<span className="text-[14px] font-medium text-[var(--ha-faint)]">{yearly ? p.perYear : p.perMonth}</span></div>
+        {coupon && <div className="text-[14px] text-[var(--ha-faint)] line-through tabular-nums">{formatIdr(plan.priceIdr)}</div>}
+        <div className="mt-1 text-[36px] font-bold tabular-nums">{formatIdr(plan.priceIdr - (coupon?.discount ?? 0))}<span className="text-[14px] font-medium text-[var(--ha-faint)]">{yearly ? p.perYear : p.perMonth}</span></div>
         {yearly && <div className="text-[12px] text-[var(--ha-bull)]">{formatIdr(Math.round(plan.priceIdr / 12))}{p.perMonth} · {locale === "id" ? "hemat" : "save"} {formatIdr(monthly.priceIdr * 12 - plan.priceIdr)}</div>}
       </div>
 
@@ -81,9 +105,19 @@ export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }:
           </div>}
       </div>
 
+      <div className="mt-4">
+        <div className="flex gap-2">
+          <input value={couponText} onChange={e => { setCouponText(e.target.value.toUpperCase()); setCouponMsg(""); }} placeholder={p.coupon} maxLength={24}
+            className="ha-input min-w-0 flex-1 font-mono text-[13px] tracking-wider" aria-label={p.coupon}/>
+          <button type="button" onClick={() => void applyCoupon(couponText)} className="ha-btn-ghost px-4">{p.couponApply}</button>
+        </div>
+        {coupon && <p className="mt-1.5 text-[12px] font-semibold text-[var(--ha-bull)]">{p.couponOk(coupon.percent, formatIdr(coupon.discount))}</p>}
+        {couponMsg && <p role="alert" className="mt-1.5 text-[12px] text-[var(--ha-bear)]">{couponMsg}</p>}
+      </div>
+
       <button type="button" onClick={go} disabled={!method || busy || blocked}
         className={"mt-5 flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 " + (vvip ? "bg-[var(--ha-warn)] text-[#1a1203] hover:brightness-110" : "ha-btn-primary")}>
-        {busy && <Loader2 size={16} className="animate-spin"/>}{busy ? t.billing.processing : `${p.continue} · ${formatIdr(plan.priceIdr)}`}
+        {busy && <Loader2 size={16} className="animate-spin"/>}{busy ? t.billing.processing : `${p.continue} · ${formatIdr(plan.priceIdr - (coupon?.discount ?? 0))}`}
       </button>
       {error && <p role="alert" className="mt-2 text-center text-[12px] text-[var(--ha-bear)]">{error}</p>}
     </div>

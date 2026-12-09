@@ -4,7 +4,11 @@ import type { Membership } from "./plans.ts";
 export type SignalTier = "vip" | "vvip";
 export type Need = "free" | "vip" | "vvip";
 
-/** VVIP gets the slower, stricter engines; VIP gets Intraday. Mirrors ha_private.tier_for_engine(). */
+/**
+ * Default tier per engine (used only when a row has no tier). The database tags each
+ * signal: most Swing 4J / Trend Harian are VVIP (about 1 in 3 also open to VIP), and
+ * about 1 in 4 Intraday signals is VVIP-only.
+ */
 export const VVIP_ENGINES = ["swing-4h", "trend-d1"] as const;
 export const signalTier = (engine: string | null | undefined): SignalTier =>
   (VVIP_ENGINES as readonly string[]).includes(engine ?? "") ? "vvip" : "vip";

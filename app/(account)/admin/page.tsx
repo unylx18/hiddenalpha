@@ -7,6 +7,7 @@ import MembershipAdmin, { type MembershipRow } from "@/components/account/member
 import PromoAdmin, { type PromoRow } from "@/components/account/promo-admin";
 import PaymentsAdmin, { type AdminOrder } from "@/components/account/payments-admin";
 import PaymentMethodsAdmin from "@/components/account/payment-methods-admin";
+import CouponAdmin, { type CouponRow } from "@/components/account/coupon-admin";
 import PushToggle from "@/components/account/push-toggle";
 import type { PaymentMethodRow } from "@/lib/billing/manual";
 
@@ -26,12 +27,13 @@ export default async function AdminPage() {
       </div>
     </AuthShell>;
   }
-  const [{ data }, { data: shadow }, { data: members }, { data: orders }, { data: methods }] = await Promise.all([
+  const [{ data }, { data: shadow }, { data: members }, { data: orders }, { data: methods }, { data: coupons }] = await Promise.all([
     supabase.rpc("ha_list_promo_codes"),
     supabase.rpc("ha_shadow_summary"),
     supabase.rpc("ha_membership_members", { p_query: "" }),
     supabase.rpc("ha_admin_payment_orders", { p_status: null }),
     supabase.from("payment_methods").select("method,enabled,label,bank_name,account_name,account_number,network,address,qris_path,usdt_rate_idr,instructions").order("method"),
+    supabase.rpc("ha_admin_coupons"),
   ]);
   const assetBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/payment-assets`;
   const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; profit_factor: number | null;
@@ -46,6 +48,7 @@ export default async function AdminPage() {
     <div className="mb-6"><PushToggle admin/></div>
     <PaymentsAdmin initial={(orders ?? []) as AdminOrder[]}/>
     <PaymentMethodsAdmin initial={(methods ?? []) as PaymentMethodRow[]} assetBase={assetBase}/>
+    <CouponAdmin initial={(coupons ?? []) as CouponRow[]}/>
     <MembershipAdmin initial={(members ?? []) as MembershipRow[]}/>
     <section className="ha-panel mb-6 overflow-x-auto p-5">
       <h2 className="text-[15px] font-bold">Forward test (mode bayangan)</h2>

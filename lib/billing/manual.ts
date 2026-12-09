@@ -27,6 +27,9 @@ export type PaymentOrder = {
   plan: PlanId;
   method: PayMethod;
   base_idr: number;
+  /** Coupon discount in rupiah (0 without a coupon). */
+  discount_idr?: number;
+  coupon_code?: string | null;
   unique_code: number;
   amount_idr: number;
   amount_usdt: number | string | null;
@@ -43,7 +46,7 @@ export type PaymentOrder = {
   period_end: string | null;
 };
 
-export const ORDER_COLUMNS = "id,invoice_no,user_id,email,plan,method,base_idr,unique_code,amount_idr,amount_usdt,status,proof_path,payer_name,payer_note,tx_ref,created_at,expires_at,submitted_at,reviewed_at,reject_reason,period_end";
+export const ORDER_COLUMNS = "id,invoice_no,user_id,email,plan,method,base_idr,discount_idr,coupon_code,unique_code,amount_idr,amount_usdt,status,proof_path,payer_name,payer_note,tx_ref,created_at,expires_at,submitted_at,reviewed_at,reject_reason,period_end";
 
 /** What the customer pays, as text: "Rp149.237" or "9.37 USDT". */
 export function orderAmount(o: Pick<PaymentOrder, "method" | "amount_idr" | "amount_usdt">): string {

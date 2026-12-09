@@ -45,6 +45,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <thead><tr className="border-b border-[var(--ha-line)] text-left text-[11px] uppercase tracking-wider text-[var(--ha-faint)]"><th className="py-2">{p.item}</th><th className="py-2 text-right">{p.total}</th></tr></thead>
           <tbody>
             <tr className="border-b border-[var(--ha-line)]"><td className="py-3">Hidden Alpha · {plan?.name ?? o.plan}<div className="text-[12px] text-[var(--ha-muted)]">{p.methods[o.method]}{o.period_end && paid ? ` · ${p.period} ${date(o.period_end)}` : ""}</div></td><td className="py-3 text-right tabular-nums">{formatIdr(o.base_idr)}</td></tr>
+            {(o.discount_idr ?? 0) > 0 && <tr className="border-b border-[var(--ha-line)] text-[var(--ha-bull)]"><td className="py-2">{locale === "id" ? "Kupon" : "Coupon"} {o.coupon_code}</td><td className="py-2 text-right tabular-nums">−{formatIdr(o.discount_idr ?? 0)}</td></tr>}
             {o.unique_code > 0 && <tr className="border-b border-[var(--ha-line)] text-[var(--ha-muted)]"><td className="py-2">{locale === "id" ? "Kode unik" : "Unique code"}</td><td className="py-2 text-right tabular-nums">{formatIdr(o.unique_code)}</td></tr>}
           </tbody>
           <tfoot><tr><td className="pt-4 text-[14px] font-bold">{p.total}</td><td className="pt-4 text-right text-[18px] font-bold tabular-nums">{orderAmount(o)}</td></tr></tfoot>

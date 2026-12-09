@@ -129,12 +129,12 @@ function heldFor(s: FeedSignal, hours: (n: number) => string, days: (n: number) 
 }
 
 /** Small category badge: "Intraday 15m". */
-function EngineTag({ engine }: { engine: string }) {
+function EngineTag({ engine, tier }: { engine: string; tier?: "vip" | "vvip" }) {
   const { locale } = useI18n();
   const e = engineCopy(locale, engine);
   if (!e) return null;
   const tone = engine === "trend-d1" ? "border-[rgba(34,200,245,.35)] text-[var(--ha-cyan)]" : engine === "swing-4h" ? "border-[rgba(167,139,250,.4)] text-[#b9a6ff]" : "border-[rgba(245,185,66,.4)] text-[var(--ha-warn)]";
-  return <span className="inline-flex items-center gap-1"><span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>{(engine === "swing-4h" || engine === "trend-d1") && <TierBadge tier="vvip"/>}</span>;
+  return <span className="inline-flex items-center gap-1"><span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>{tier === "vvip" && <TierBadge tier="vvip"/>}</span>;
 }
 
 /** Live signals the viewer cannot open yet (like a notification list with the details hidden). */
@@ -463,7 +463,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
           <b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
         </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
         {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">{t.signal.cancelledAt(formatWhen(s.closedAt, locale))}</div>}
       </div>
       <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
@@ -604,7 +604,7 @@ export default function SignalFeedTable() {
                 return <tr key={s.id} onClick={() => router.push(`/signals/${s.id}`)} className={"cursor-pointer border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
                   <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
-                  <td className="px-4 py-3.5"><EngineTag engine={s.engine}/></td>
+                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
                   <td className="px-4 py-3.5"><Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]">
                     <CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link></td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>

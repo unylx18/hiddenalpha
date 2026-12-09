@@ -34,6 +34,7 @@ export type SignalRow = {
   partial_fraction?: number | string | null;
   cancel_reason?: string | null;
   reasons?: unknown;
+  tier?: "vip" | "vvip" | null;
 };
 
 /** Headline engine (longest-tested). Every engine in LIVE_ENGINES publishes to customers. */
@@ -95,7 +96,7 @@ export type FeedSignal = {
   cancelReason: string | null;
   /** Why the engine fired (plain sentences). */
   reasons: string[];
-  /** Who can open it: VIP (Intraday) or VVIP (Swing 4J, Trend Harian). */
+  /** Who can open it. VVIP opens everything; VIP opens signals tagged "vip" (most Intraday, some Swing/Trend). */
   tier: SignalTier;
 };
 
@@ -120,7 +121,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     partialPrice: num(r.partial_price ?? null), partialFraction: num(r.partial_fraction ?? null),
     cancelReason: r.cancel_reason ?? null,
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
-    tier: signalTier(r.engine),
+    tier: r.tier === "vip" || r.tier === "vvip" ? r.tier : signalTier(r.engine),
   };
 }
 
