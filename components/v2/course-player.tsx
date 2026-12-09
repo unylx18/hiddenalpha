@@ -8,6 +8,7 @@ import { useAccount } from "@/components/account/account-context";
 import RichText from "./rich-text";
 import { signedUrl, uploadContent } from "./content-upload";
 import type { Course } from "./course-library";
+import { ModuleQuiz, ModuleTask, useAcademyProgress } from "./academy";
 
 type Lesson = { id: string; course_id: string; title: string; kind: "pdf" | "slides" | "video" | "text"; file_path: string | null;
   video_url: string | null; body: string | null; minutes: number | null; sort: number; published: boolean };
@@ -104,10 +105,12 @@ export default function CoursePlayer({ id }: { id: string }) {
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [done, setDone] = useState<Set<string>>(new Set());
   const [active, setActive] = useState<string | null>(null);
+  const [tab, setTab] = useState<"materi" | "kuis" | "tugas">("materi");
+  const academy = useAcademyProgress();
   const load = useCallback(async () => {
     const db = createClient();
     const [{ data: c }, { data: l }, { data: p }] = await Promise.all([
-      db.from("ha_courses").select("id,title,description,level,sort,published").eq("id", id).maybeSingle(),
+      db.from("ha_courses").select("id,title,description,level,sort,published,academy_module").eq("id", id).maybeSingle(),
       db.from("ha_lessons").select("id,course_id,title,kind,file_path,video_url,body,minutes,sort,published").eq("course_id", id).order("sort").order("created_at"),
       db.from("ha_lesson_progress").select("lesson_id"),
     ]);
@@ -157,6 +160,14 @@ export default function CoursePlayer({ id }: { id: string }) {
         {course.published ? <><Eye size={14}/>Tayang</> : <><EyeOff size={14}/>Draft</>}</button>}
     </header>
 
+    {course.academy_module ? <div className="border-b border-[var(--ha-line)] px-4 py-2 lg:px-6"><div className="ha-seg">
+      {([["materi", "Materi"], ["kuis", "Kuis"], ["tugas", "Tugas"]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>{l}
+        {k === "kuis" && academy.data?.modules[course.academy_module! - 1]?.passed ? " ✓" : ""}</button>)}
+    </div></div> : null}
+    {course.academy_module && tab !== "materi" ? <div className="mx-auto max-w-[860px] px-4 py-5 lg:px-6">
+      {tab === "kuis" ? <ModuleQuiz key={course.academy_module} module={course.academy_module} onPassed={() => void academy.reload()}/>
+        : <ModuleTask module={course.academy_module} progress={academy.data?.modules[course.academy_module - 1]} onSent={() => void academy.reload()}/>}
+    </div> :
     <div className="mx-auto grid max-w-[1500px] gap-5 px-4 py-5 lg:grid-cols-[300px_minmax(0,1fr)] lg:px-6">
       <aside className="order-2 space-y-2 lg:sticky lg:top-6 lg:order-none lg:self-start">
         {course.description && <p className="pb-2 text-[13px] leading-5 text-[var(--ha-muted)]">{course.description}</p>}
@@ -197,8 +208,12 @@ export default function CoursePlayer({ id }: { id: string }) {
               <CheckCircle2 size={15}/>{done.has(lesson.id) ? "Sudah selesai" : "Tandai selesai"}</button>
             <button type="button" disabled={idx >= lessons.length - 1} onClick={() => setActive(lessons[idx + 1].id)} className="ha-btn-ghost ml-auto disabled:opacity-40">Berikutnya<ArrowRight size={14}/></button>
           </div>
+          {course.academy_module && pct === 100 && <div className="ha-panel flex flex-wrap items-center gap-3 p-4 text-[13px]">
+            <span className="flex-1">Materi selesai. Uji pemahamanmu dengan kuis 10 soal.</span>
+            <button type="button" onClick={() => { setTab("kuis"); window.scrollTo({ top: 0 }); }} className="ha-btn-primary">Mulai kuis<ArrowRight size={14}/></button>
+          </div>}
         </article> : <div className="ha-panel px-6 py-16 text-center text-[13px] text-[var(--ha-muted)]">Pilih materi di kiri.</div>}
       </section>
-    </div>
+    </div>}
   </main>;
 }

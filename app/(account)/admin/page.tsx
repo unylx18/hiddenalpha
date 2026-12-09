@@ -9,6 +9,7 @@ import PaymentsAdmin, { type AdminOrder } from "@/components/account/payments-ad
 import PaymentMethodsAdmin from "@/components/account/payment-methods-admin";
 import CouponAdmin, { type CouponRow } from "@/components/account/coupon-admin";
 import PushToggle from "@/components/account/push-toggle";
+import AcademyAdmin, { type AcademySubmission } from "@/components/account/academy-admin";
 import type { PaymentMethodRow } from "@/lib/billing/manual";
 
 export const metadata: Metadata = { title: "Admin", robots: { index: false } };
@@ -27,14 +28,17 @@ export default async function AdminPage() {
       </div>
     </AuthShell>;
   }
-  const [{ data }, { data: shadow }, { data: members }, { data: orders }, { data: methods }, { data: coupons }] = await Promise.all([
+  const [{ data }, { data: shadow }, { data: members }, { data: orders }, { data: methods }, { data: coupons }, { data: tasks }, { data: academy }] = await Promise.all([
     supabase.rpc("ha_list_promo_codes"),
     supabase.rpc("ha_shadow_summary"),
     supabase.rpc("ha_membership_members", { p_query: "" }),
     supabase.rpc("ha_admin_payment_orders", { p_status: null }),
     supabase.from("payment_methods").select("method,enabled,label,bank_name,account_name,account_number,network,address,qris_path,usdt_rate_idr,instructions").order("method"),
     supabase.rpc("ha_admin_coupons"),
+    supabase.rpc("ha_admin_academy_submissions", { p_status: null }),
+    supabase.rpc("ha_academy_progress"),
   ]);
+  const reward = (academy ?? {}) as { reward_days?: number; reward_tier?: "vip" | "vvip" };
   const assetBase = `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/public/payment-assets`;
   const rows = (shadow ?? []) as { rule: string; closed: number; wins: number; avg_net_r: number | null; net_r: number; profit_factor: number | null;
     t_stat: number | null; open_now: number; first_signal: string | null }[];
@@ -49,6 +53,7 @@ export default async function AdminPage() {
     <PaymentsAdmin initial={(orders ?? []) as AdminOrder[]}/>
     <PaymentMethodsAdmin initial={(methods ?? []) as PaymentMethodRow[]} assetBase={assetBase}/>
     <CouponAdmin initial={(coupons ?? []) as CouponRow[]}/>
+    <AcademyAdmin initial={(tasks ?? []) as AcademySubmission[]} rewardDays={reward.reward_days ?? 7} rewardTier={reward.reward_tier ?? "vvip"}/>
     <MembershipAdmin initial={(members ?? []) as MembershipRow[]}/>
     <section className="ha-panel mb-6 overflow-x-auto p-5">
       <h2 className="text-[15px] font-bold">Forward test (mode bayangan)</h2>

@@ -5,8 +5,9 @@ import { useCallback, useEffect, useState } from "react";
 import { BookOpenCheck, CheckCircle2, EyeOff, GraduationCap, Loader2, Plus, Sparkles } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { useAccount } from "@/components/account/account-context";
+import { AcademyOverview } from "./academy";
 
-export type Course = { id: string; title: string; description: string | null; level: "pemula" | "menengah" | "lanjutan"; sort: number; published: boolean };
+export type Course = { id: string; title: string; description: string | null; level: "pemula" | "menengah" | "lanjutan"; sort: number; published: boolean; academy_module?: number | null };
 const LEVEL: Record<Course["level"], { label: string; tone: string }> = {
   pemula: { label: "Pemula", tone: "text-[var(--ha-bull)] bg-[var(--ha-bull-soft)]" },
   menengah: { label: "Menengah", tone: "text-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" },
@@ -51,7 +52,7 @@ export default function CourseLibrary() {
   const load = useCallback(async () => {
     const db = createClient();
     const [{ data: c }, { data: l }, { data: p }] = await Promise.all([
-      db.from("ha_courses").select("id,title,description,level,sort,published").order("sort").order("created_at"),
+      db.from("ha_courses").select("id,title,description,level,sort,published,academy_module").order("sort").order("created_at"),
       db.from("ha_lessons").select("id,course_id,minutes,published"),
       db.from("ha_lesson_progress").select("lesson_id"),
     ]);
@@ -90,6 +91,8 @@ export default function CourseLibrary() {
           </div>}
         </div>
       </section>
+
+      <AcademyOverview courseIds={Object.fromEntries((courses ?? []).filter(c => c.academy_module && (c.published || account?.isAdmin)).map(c => [c.academy_module!, c.id]))}/>
 
       {account?.isAdmin && <div className="flex flex-wrap items-start gap-3"><NewCourse onDone={() => void load()}/>
         <p className="max-w-xl text-[12px] leading-5 text-[var(--ha-faint)]">Mode analyst: buat kursus, lalu buka kursusnya untuk menambah materi (PDF, file PowerPoint .pptx, video atau teks). Untuk tampilan paling rapi di HP, simpan PPT sebagai PDF.</p></div>}
