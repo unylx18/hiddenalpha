@@ -41,7 +41,7 @@ function Level({ k, v, cls = "", hint }: { k: string; v: string; cls?: string; h
 /** Share the result card (PNG): native share sheet on phones, otherwise open/download it. */
 function ShareCard({ id, name }: { id: string; name: string }) {
   const { t } = useI18n();
-  const url = `/card/signal/${id}?v=3`;
+  const url = `/card/signal/${id}?v=4`;
   const [busy, setBusy] = useState(false);
   async function share() {
     setBusy(true);
