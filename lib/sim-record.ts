@@ -26,7 +26,7 @@ export async function getSimSignals(): Promise<ClosedSignal[] | null> {
     const out: ClosedSignal[] = [];
     for (let from = 0; from < 50_000; from += 1000) {
       const { data, error } = await db.from("ha_sim_signals").select(COLS)
-        .in("status", ["WIN", "LOSS", "TIMEOUT"]).order("closed_at", { ascending: false }).order("id").range(from, from + 999);
+        .in("status", ["WIN", "LOSS", "TIMEOUT"]).order("closed_at", { ascending: false }).order("id").range(from, from + 999).abortSignal(AbortSignal.timeout(3000));
       if (error) throw error;
       out.push(...((data ?? []) as unknown as ClosedSignal[]).map(r => ({ ...r, take_profit_2: null })));
       if (!data || data.length < 1000) break;
