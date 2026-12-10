@@ -4,7 +4,7 @@
 //   {mode:"trend-sim", symbol, from, to}  re-run the Trend Harian replay for one symbol -> ha_sim_candidates
 //   {mode:"trend-select"}             book rules for Trend Harian -> ha_sim_signals
 //   {mode:"grid", symbol}             Gold Grid rule on a crypto pair (15m and 5m) -> ha_research_trades
-//   {mode:"scalp", symbol}            scalping search, 8 signals x 3 tf x 30 exits -> ha_research_agg
+//   {mode:"scalp", symbol, tf}        scalping search, 8 signals x 3 tf x 30 exits -> ha_research_agg
 //   {mode:"intra2", symbol, tf}       intraday round 2 (5m also writes 10m) -> ha_research_trades
 import { SCALP_RUN, runScalp } from "../../../lib/trading/sim/research-scalp.ts";
 import { GRID_RUN, runCryptoGrid } from "../../../lib/trading/sim/research-grid.ts";
@@ -125,18 +125,16 @@ async function grid(symbol: string) {
   return { symbol, trades: trades.length, bars5: m5.length };
 }
 
-async function scalp(symbol: string) {
+async function scalp(symbol: string, tf: string) {
+  const conf: Record<string, [number, number]> = { "5m": [5 * MIN, H], "15m": [15 * MIN, 4 * H], "30m": [30 * MIN, 4 * H] };
+  if (!conf[tf]) throw new Error("unknown tf");
+  const [ms, hm] = conf[tf];
   const end = Math.min(Date.now(), RESEARCH_TO + 2 * DAY);
   const m5 = await range(symbol, "5", RESEARCH_FROM - 14 * DAY, end);
-  const h1 = aggregate(m5, H), h4 = aggregate(m5, 4 * H);
-  const rows = [
-    ...runScalp("5m", m5, 5 * MIN, h1, H, m5),
-    ...runScalp("15m", aggregate(m5, 15 * MIN), 15 * MIN, h4, 4 * H, m5),
-    ...runScalp("30m", aggregate(m5, 30 * MIN), 30 * MIN, h4, 4 * H, m5),
-  ];
-  await rest(`ha_research_agg?run=eq.${SCALP_RUN}&symbol=eq.${symbol}`, { method: "DELETE" });
+  const rows = runScalp(tf, tf === "5m" ? m5 : aggregate(m5, ms), ms, aggregate(m5, hm), hm, m5);
+  await rest(`ha_research_agg?run=eq.${SCALP_RUN}&symbol=eq.${symbol}&tf=eq.${tf}`, { method: "DELETE" });
   await insertRows("ha_research_agg", rows.map(r => ({ run: SCALP_RUN, symbol, ...r })));
-  return { symbol, rows: rows.length, bars5: m5.length };
+  return { symbol, tf, rows: rows.length, bars5: m5.length };
 }
 
 Deno.serve(async (req) => {
@@ -149,7 +147,7 @@ Deno.serve(async (req) => {
     if (b.mode === "trend-research") return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
     if (b.mode === "trend-sim") return Response.json({ ok: true, ...(await trendSim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
-    if (b.mode === "scalp") return Response.json({ ok: true, ...(await scalp(String(b.symbol))) });
+    if (b.mode === "scalp") return Response.json({ ok: true, ...(await scalp(String(b.symbol), String(b.tf))) });
     if (b.mode === "grid") return Response.json({ ok: true, ...(await grid(String(b.symbol))) });
     if (b.mode === "intra2") return Response.json({ ok: true, ...(await intra2(String(b.symbol), String(b.tf))) });
     throw new Error("unknown mode");
