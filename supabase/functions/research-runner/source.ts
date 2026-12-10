@@ -3,7 +3,9 @@
 //   {mode:"trend-research", symbol}   Trend Harian exit variants -> ha_research_trades
 //   {mode:"trend-sim", symbol, from, to}  re-run the Trend Harian replay for one symbol -> ha_sim_candidates
 //   {mode:"trend-select"}             book rules for Trend Harian -> ha_sim_signals
+//   {mode:"grid", symbol}             Gold Grid rule on a crypto pair (15m and 5m) -> ha_research_trades
 //   {mode:"intra2", symbol, tf}       intraday round 2 (5m also writes 10m) -> ha_research_trades
+import { GRID_RUN, runCryptoGrid } from "../../../lib/trading/sim/research-grid.ts";
 import { TREND, selectCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
 import { RESEARCH2_RUN, runIntradayResearch2 } from "../../../lib/trading/sim/research-intraday2.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
@@ -109,6 +111,18 @@ async function trendSelect() {
   return { candidates: all.length, published: chosen.length };
 }
 
+async function grid(symbol: string) {
+  const now = Date.now(), end = Math.min(now, RESEARCH_TO + 2 * DAY);
+  const [m5, m15, h1, h4] = await Promise.all([
+    range(symbol, "5", RESEARCH_FROM - 230 * 5 * MIN, end), range(symbol, "15", RESEARCH_FROM - 230 * 15 * MIN, end),
+    range(symbol, "60", RESEARCH_FROM - 230 * H, end), range(symbol, "240", RESEARCH_FROM - 230 * 4 * H, end),
+  ]);
+  const trades = [...runCryptoGrid("grid15", symbol, m15, 15 * MIN, h4, 4 * H, m5), ...runCryptoGrid("grid5", symbol, m5, 5 * MIN, h1, H, m5)];
+  await rest(`ha_research_trades?run=eq.${GRID_RUN}&symbol=eq.${symbol}`, { method: "DELETE" });
+  await insertRows("ha_research_trades", trades.map(t => ({ run: GRID_RUN, ...t })));
+  return { symbol, trades: trades.length, bars5: m5.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -119,6 +133,7 @@ Deno.serve(async (req) => {
     if (b.mode === "trend-research") return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
     if (b.mode === "trend-sim") return Response.json({ ok: true, ...(await trendSim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
+    if (b.mode === "grid") return Response.json({ ok: true, ...(await grid(String(b.symbol))) });
     if (b.mode === "intra2") return Response.json({ ok: true, ...(await intra2(String(b.symbol), String(b.tf))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
