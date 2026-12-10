@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
 import { TierBadge } from "./tier-badge";
@@ -20,6 +20,8 @@ import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePriceSnapshot } from "./signal-progress";
+import { inModel } from "@/lib/trading/v2/strategy-account";
+import { useStrategyAccount } from "./use-strategy-account";
 
 type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 /** Market first (Crypto | Gold XAU), then the trading style inside that market. */
@@ -27,9 +29,6 @@ type Market = "crypto" | "gold";
 type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | (typeof GOLD_ENGINES)[number];
 const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: ACTIVE_CRYPTO_ENGINES, gold: ACTIVE_GOLD_ENGINES };
 const inCat = (s: FeedSignal, c: Cat) => c === "all" || s.engine === c;
-// Retired engines explicitly archived by the owner; their records remain in the database.
-const ARCHIVED_MODEL_ENGINES = new Set(["gold-scalp-5m", "intraday-15m"]);
-const inModel = (s: { engine: string }) => !ARCHIVED_MODEL_ENGINES.has(s.engine);
 /** Gold Grid: stage 2 and 3 prices, read from the signal's published reasons. */
 function gridStages(s: FeedSignal): [string, string] | null {
   if (s.engine !== "gold-grid") return null;
@@ -223,7 +222,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account · Backtest + Live" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account · Model" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -489,32 +488,7 @@ export default function SignalFeedTable() {
   const account = useAccount();
   const membership = account?.isAdmin ? "vvip" : account?.membership ?? "none";
   const feed = useSignalFeed(30_000);
-  const [backtest, setBacktest] = useState<FeedSignal[] | null>(null);
-  const [backtestError, setBacktestError] = useState(false);
-  const loadBacktest = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const res = await fetch("/api/v2/signals?history=backtest", { cache: "no-store", signal });
-      const j = await res.json();
-      if (!res.ok || !j.success || !Array.isArray(j.history)) throw new Error("Backtest history unavailable");
-      if (!signal?.aborted) {
-        setBacktest((j.history as FeedSignal[]).filter(s => s.source === "replay" && isClosed(s)));
-        setBacktestError(false);
-      }
-    } catch {
-      if (!signal?.aborted) setBacktestError(true);
-    }
-  }, []);
-  useEffect(() => {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => void loadBacktest(controller.signal), 0);
-    return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [loadBacktest]);
-  const history = useMemo(() => {
-    const ids = new Set(feed.history.map(s => s.id));
-    return [...feed.history, ...(backtest ?? []).filter(s => !ids.has(s.id))]
-      .filter(inModel)
-      .sort((a, b) => Date.parse(b.signalAt) - Date.parse(a.signalAt) || a.id.localeCompare(b.id));
-  }, [feed.history, backtest]);
+  const { cryptoRows, goldRows, jc, jg, backtest, backtestError, loadBacktest } = useStrategyAccount(feed.history);
   const [filter, setFilter] = useState<Filter>("all");
   const [shown, setShown] = useState(20);
   const [market, setMarket] = useState<Market>("crypto");
@@ -536,11 +510,6 @@ export default function SignalFeedTable() {
   const prices = snapshot.prices;
   const [now, setNow] = useState(0);
   useEffect(() => { const tick = () => setNow(Date.now()); const t0 = window.setTimeout(tick, 0); const t = window.setInterval(tick, 30_000); return () => { window.clearTimeout(t0); window.clearInterval(t); }; }, []);
-  // Crypto and gold each run their own $30,000 journey.
-  const cryptoRows = useMemo(() => history.filter(s => !isGoldEngine(s.engine)), [history]);
-  const goldRows = useMemo(() => history.filter(s => isGoldEngine(s.engine)), [history]);
-  const jc = useMemo(() => journey(cryptoRows), [cryptoRows]);
-  const jg = useMemo(() => journey(goldRows), [goldRows]);
   const jOf = (s: FeedSignal) => isGoldEngine(s.engine) ? jg : jc;
   const usd: Usd = s => jOf(s).byId.get(s.id) ?? 0;
   const marketRows = market === "gold" ? goldRows : cryptoRows;
