@@ -23,7 +23,10 @@ export const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: 
 
 export function EquityCurve({ rows, t, locale, id = "trc", sim = false }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale; id?: string; sim?: boolean }) {
   const j = journeyOf(rows);
-  const pts = [JOURNEY.start, ...j.curve.map(c => c.equity)];
+  const all = [JOURNEY.start, ...j.curve.map(c => c.equity)];
+  // Long histories (the simulation has thousands of closes) are drawn from at most ~400 points.
+  const step = Math.max(1, Math.ceil(all.length / 400));
+  const pts = all.filter((_, i) => i % step === 0 || i === all.length - 1);
   if (pts.length < 3) return null;
   const w = 800, h = 160, min = Math.min(JOURNEY.start, ...pts), max = Math.max(JOURNEY.start, ...pts), span = max - min || 1;
   const x = (i: number) => (i / (pts.length - 1)) * w;

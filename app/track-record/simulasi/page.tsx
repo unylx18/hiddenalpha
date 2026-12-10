@@ -20,7 +20,7 @@ export async function generateMetadata(): Promise<Metadata> {
 export const revalidate = 600;
 
 const day = (d: string, locale: Locale) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const ROWS_PER_ENGINE = 50;
+const ROWS_PER_ENGINE = 20;
 
 function Market({ title, rows, engines, window, curveId, t, locale }: {
   title: string; rows: ClosedSignal[]; engines: readonly string[]; window: { from: string; to: string };
