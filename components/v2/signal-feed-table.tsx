@@ -510,8 +510,8 @@ export default function SignalFeedTable() {
   }, []);
   useEffect(() => {
     const controller = new AbortController();
-    void loadBacktest(controller.signal);
-    return () => controller.abort();
+    const timer = window.setTimeout(() => void loadBacktest(controller.signal), 0);
+    return () => { window.clearTimeout(timer); controller.abort(); };
   }, [loadBacktest]);
   const history = useMemo(() => {
     const ids = new Set(feed.history.map(s => s.id));
