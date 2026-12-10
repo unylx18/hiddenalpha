@@ -3,6 +3,7 @@ import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow, type Si
 import { signalTier } from "@/lib/billing/tiers";
 
 import { collectHistory } from "@/lib/trading/v2/history-pages";
+import { getSimSignals } from "@/lib/sim-record";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,18 @@ export async function GET(request: Request) {
     return Response.json({ success: false, error: "Signal database is not configured." }, { status: 503 });
   }
   const params = new URL(request.url).searchParams;
+  // The Signals screen loads this separately from the live poller. Replays must not
+  // enter live alerts, follower counts, tier stats, or execution workflows.
+  if (params.get("history") === "backtest") {
+    const historical = await getSimSignals();
+    if (historical === null) return Response.json({ success: false, error: "Backtest history unavailable." }, { status: 503 });
+    const rows = historical.filter(r => r.filled_at && r.closed_at && r.result_r !== null && LIVE_ENGINES.some(e => e === r.engine));
+    const items = rows.map(r => toFeedSignal({
+      ...r, take_profit_2: r.take_profit_2 ?? null, leverage: r.leverage ?? 1,
+      confidence: 0, ambiguous: false, source: "replay", reasons: [], result_pct: r.result_pct ?? null,
+    } as SignalRow));
+    return Response.json({ success: true, history: items }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   const limit = Math.min(Math.max(Number(params.get("limit") ?? 150) || 150, 1), 300);
   // Default: every live category together. ?engine=<id> narrows to one (also the retired archive).
   const wanted = params.get("engine");
