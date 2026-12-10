@@ -48,7 +48,6 @@ try {
     ["/signup", "gratis 6 jam"],
     ["/signup?ref=ABCD234", "24 jam"],
     ["/track-record", "Track record"],
-    ["/track-record?month=2026-06&page=2", "Timeline historis &amp; live"],
     ["/terms", "Syarat Layanan"],
     ["/privacy", "Kebijakan Privasi"],
     ["/risk-disclosure", "Pengungkapan Risiko"],
@@ -70,6 +69,7 @@ try {
 
   for (const [path, init] of [
     ["/api/v2/signals", {}],
+    ["/api/v2/signals?history=backtest", {}],
     ["/api/v2/analysis?symbol=BTCUSDT&timeframe=1h", {}],
     ["/api/billing/checkout", { method: "POST", body: "{}" }],
   ]) {
