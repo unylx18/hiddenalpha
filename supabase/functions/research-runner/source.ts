@@ -1,7 +1,10 @@
 // Source for the Supabase Edge Function `research-runner` (verify_jwt = false, x-cron-secret).
 // Small research jobs that need Bybit history. Bundled by scripts/build-research-edge.sh.
 //   {mode:"trend-research", symbol}   Trend Harian exit variants -> ha_research_trades
+//   {mode:"trend-sim", symbol, from, to}  re-run the Trend Harian replay for one symbol -> ha_sim_candidates
+//   {mode:"trend-select"}             book rules for Trend Harian -> ha_sim_signals
 //   {mode:"intra2", symbol, tf}       intraday round 2 (5m also writes 10m) -> ha_research_trades
+import { TREND, selectCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
 import { RESEARCH2_RUN, runIntradayResearch2 } from "../../../lib/trading/sim/research-intraday2.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
 import { TREND_FROM, TREND_RUN, runTrendExitResearch } from "../../../lib/trading/sim/research-trend-exit.ts";
@@ -85,14 +88,37 @@ async function intra2(symbol: string, tf: string) {
   return { symbol, tf, trades: trades.length, bars: bars.length };
 }
 
+async function trendSim(symbol: string, from: number, to: number) {
+  const now = Date.now();
+  const [d, h1] = await Promise.all([range(symbol, "D", from - 270 * DAY, now), range(symbol, "60", from, now)]);
+  const rows = trendCandidates(symbol, d, h1, from, to);
+  await rest(`ha_sim_candidates?engine=eq.${TREND}&symbol=eq.${symbol}`, { method: "DELETE" });
+  await insertRows("ha_sim_candidates", rows.map(r => ({ engine: TREND, symbol, signal_at: r.signal_at, row: r })));
+  return { symbol, candidates: rows.length };
+}
+async function trendSelect() {
+  const all: SimRow[] = [];
+  for (let off = 0; ; off += 1000) {
+    const page = await (await rest(`ha_sim_candidates?select=row&engine=eq.${TREND}&order=id&limit=1000&offset=${off}`, { headers: { Prefer: "" } })).json() as { row: SimRow }[];
+    all.push(...page.map(p => p.row));
+    if (page.length < 1000) break;
+  }
+  const chosen = selectCandidates(TREND, all);
+  await rest(`ha_sim_signals?engine=eq.${TREND}`, { method: "DELETE" });
+  await insertRows("ha_sim_signals", chosen.map(r => ({ ...r })));
+  return { candidates: all.length, published: chosen.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
   const ok = await (await rest("rpc/ha_verify_cron_secret", { method: "POST", body: JSON.stringify({ p_secret: secret }), headers: { Prefer: "" } })).json().catch(() => false);
   if (ok !== true) return Response.json({ ok: false }, { status: 401 });
-  const b = await req.json().catch(() => ({})) as { mode?: string; symbol?: string; tf?: string };
+  const b = await req.json().catch(() => ({})) as { mode?: string; symbol?: string; tf?: string; from?: string; to?: string };
   try {
     if (b.mode === "trend-research") return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
+    if (b.mode === "trend-sim") return Response.json({ ok: true, ...(await trendSim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
+    if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
     if (b.mode === "intra2") return Response.json({ ok: true, ...(await intra2(String(b.symbol), String(b.tf))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }

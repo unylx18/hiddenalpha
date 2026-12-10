@@ -298,7 +298,7 @@ function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
         {run > 0 && <path d={`${path} L${W},${y(0)} L0,${y(0)} Z`} fill="url(#eq)"/>}
         <path d={path} fill="none" stroke={run >= 0 ? "var(--ha-bull)" : "var(--ha-muted)"} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
       </svg>
-      <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><Link href="/track-record" className="text-[12px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.signal.publicTrack}</Link>{items.some(s => isGoldEngine(s.engine)) && <Link href="/track-record/simulasi" className="text-[12px] font-semibold text-[#f5b544] hover:underline">{t.sim.linkTitle}</Link>}</span>
+      <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><Link href="/track-record" className="text-[12px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.signal.publicTrack}</Link><Link href="/track-record/simulasi" className="text-[12px] font-semibold text-[#f5b544] hover:underline">{t.sim.linkTitle}</Link></span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-[12px]">

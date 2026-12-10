@@ -206,7 +206,7 @@ export function trendCandidates(symbol: string, d: readonly K[], h1: readonly K[
       leverage: Math.min(5, Math.max(1, Math.ceil(1 / stopPct))), signal_at: iso(dayClose), filled_at: iso(dayClose), cancel_reason: null, ...openRow,
       reasons: [side === "LONG" ? "Close harian menembus high 20 hari" : "Close harian menembus low 20 hari",
         `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 6%), pindah ke breakeven setelah +1R`,
-        side === "LONG" ? "Exit saat close harian di bawah low 10 hari" : "Exit saat close harian di atas high 10 hari"],
+        side === "LONG" ? "Stop digeser tiap hari ke low 10 hari (hanya naik)" : "Stop digeser tiap hari ke high 10 hari (hanya turun)"],
     };
     let state: ExitState = { side, entry, initialStop: chosen.stop, stop: chosen.stop, phase: "initial", extreme: entry, partialPrice: null, reached1R: false, filledAt: dayClose };
     for (; k < h1.length; k++) {
@@ -214,20 +214,17 @@ export function trendCandidates(symbol: string, d: readonly K[], h1: readonly K[
       const step = stepExit(state, { open: b.o, high: b.h, low: b.l, close: b.c, time: b.t, durationMs: H }, 0, profile, null);
       state = step.state;
       if (step.close) {
-        Object.assign(row, closeWith(state, { price: step.close.price, reason: step.close.reason === "breakeven" ? "breakeven" : "stop", at: b.t + H }, profile.partialFraction, dir, false));
+        Object.assign(row, closeWith(state, { price: step.close.price, reason: step.close.reason, at: b.t + H }, profile.partialFraction, dir, false));
         break;
       }
+      // Since 10 Dec 2026 the stop steps every daily close to the prior 10-day low/high, only tighter.
       const end = b.t + H;
       if (end % DAY === 0) {
         const di = firstAt(d, end - DAY);
-        if (di < d.length && d[di].t + DAY === end && di >= 10) {
-          const ch = channel(d, di, 10);
-          if (side === "LONG" ? d[di].c < ch.ll : d[di].c > ch.hh) {
-            const r = (dir * (b.c - entry)) / Math.abs(entry - chosen.stop);
-            Object.assign(row, { status: r > 0 ? "WIN" : "LOSS", closed_at: iso(end), exit_price: r8(b.c), exit_reason: "channel",
-              result_r: r4(r), result_pct: r4((dir * (b.c - entry)) / entry * 100) });
-            break;
-          }
+        if (di < d.length && d[di].t + DAY === end && di >= 9) {
+          const ch = channel(d, di + 1, 10);
+          const level = side === "LONG" ? ch.ll : ch.hh;
+          if (side === "LONG" ? level > state.stop : level < state.stop) state = { ...state, stop: level, phase: "trailing" };
         }
       }
     }
