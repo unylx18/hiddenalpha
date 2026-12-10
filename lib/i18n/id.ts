@@ -19,6 +19,7 @@ export const idDict = {
     terminal: "Terminal",
     signal: "Sinyal",
     outlook: "Outlook",
+    news: "News",
     calendar: "Kalender Ekonomi",
     gold: "Sinyal Gold",
     analyst: "Analis",

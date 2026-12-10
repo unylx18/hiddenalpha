@@ -30,6 +30,7 @@ export default function GlobalSearch() {
       [t.nav.radar, "/radar", "radar market heatmap pasar"],
       [t.nav.terminal, "/terminal", "terminal chart trading"],
       [t.nav.signal, "/signals", "signal sinyal signals"],
+      [t.nav.news, "/news", "news berita daily brief macro market update"],
       [t.nav.outlook, "/outlook", "outlook prospek"],
       [t.nav.calendar, "/calendar", "kalender ekonomi berita news fomc cpi nfp"],
       [t.nav.gold, "/signals?cat=gold", "gold emas xau xauusd scalping grid sinyal"],

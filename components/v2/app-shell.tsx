@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useState } from "react";
-import { BellRing, LayoutDashboard, Menu, MessageCircle, Radar } from "lucide-react";
+import { BellRing, LayoutDashboard, Menu, MessageCircle, Newspaper, Radar } from "lucide-react";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
@@ -18,12 +18,13 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
     { href: "/radar", label: t.nav.radar, icon: Radar },
     { href: "/terminal", label: t.nav.terminal, icon: LayoutDashboard },
     { href: "/signals", label: t.nav.signal, icon: BellRing },
+    { href: "/news", label: t.nav.news, icon: Newspaper },
     { href: "/analyst", label: t.nav.analyst, icon: MessageCircle },
   ];
   const route = usePathname();
   const inTabs = tabs.some(tab => route === tab.href || route.startsWith(tab.href + "/"));
   return <nav aria-label={t.nav.mainNav} className="ha-safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[var(--ha-line)] bg-[rgba(3,9,15,.94)] backdrop-blur-xl lg:hidden">
-    <div className="mx-auto grid h-16 max-w-lg grid-cols-5">
+    <div className="mx-auto grid h-16 max-w-lg grid-cols-6">
       {tabs.map(({ href, label, icon: Icon }) => {
         const on = route === href || route.startsWith(href + "/");
         return <Link key={href} href={href} aria-current={on ? "page" : undefined}
@@ -52,6 +53,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     "/terminal": t.nav.terminal,
     "/signals": t.nav.signal,
     "/analyst": t.nav.analyst,
+    "/news": t.nav.news,
     "/outlook": t.nav.outlook,
     "/calendar": t.nav.calendar,
     "/course": t.nav.course,
