@@ -250,7 +250,7 @@ function Hero({
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b> · {t.signal.closedSignals(st.closed)}</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b></div>
     <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{locale === "id" ? (model ? "Model simulasi + live" : "Model live") + " · tanpa Gold Scalp 5m & Intraday 15m" : (model ? "Simulation + live model" : "Live model") + " · excludes Gold Scalp 5m & Intraday 15m"}</div>
     {note && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{note}</div>}
   </section>;
