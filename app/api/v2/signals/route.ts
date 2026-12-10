@@ -3,7 +3,7 @@ import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow, type Si
 import { signalTier } from "@/lib/billing/tiers";
 
 import { collectHistory } from "@/lib/trading/v2/history-pages";
-import { getSimSignals } from "@/lib/sim-record";
+import { getStrategyClosedHistory, getStrategyReplay } from "@/lib/trading/v2/strategy-history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,15 +21,15 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   // The Signals screen loads this separately from the live poller. Replays must not
   // enter live alerts, follower counts, tier stats, or execution workflows.
+  if (params.get("history") === "model") {
+    const snapshot = await getStrategyClosedHistory();
+    if (snapshot === null) return Response.json({ success: false, error: "Complete model history unavailable." }, { status: 503 });
+    return Response.json({ success: true, ...snapshot }, { headers: { "Cache-Control": "private, no-store" } });
+  }
   if (params.get("history") === "backtest") {
-    const historical = await getSimSignals();
-    if (historical === null) return Response.json({ success: false, error: "Backtest history unavailable." }, { status: 503 });
-    const rows = historical.filter(r => r.filled_at && r.closed_at && r.result_r !== null && LIVE_ENGINES.some(e => e === r.engine));
-    const items = rows.map(r => toFeedSignal({
-      ...r, take_profit_2: r.take_profit_2 ?? null, leverage: r.leverage ?? 1,
-      confidence: 0, ambiguous: false, source: "replay", reasons: [], result_pct: r.result_pct ?? null,
-    } as SignalRow));
-    return Response.json({ success: true, history: items }, { headers: { "Cache-Control": "private, no-store" } });
+    const history = await getStrategyReplay();
+    if (history === null) return Response.json({ success: false, error: "Backtest history unavailable." }, { status: 503 });
+    return Response.json({ success: true, history }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const limit = Math.min(Math.max(Number(params.get("limit") ?? 150) || 150, 1), 300);
   // Default: every live category together. ?engine=<id> narrows to one (also the retired archive).
