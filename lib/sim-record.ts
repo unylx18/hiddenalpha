@@ -19,14 +19,15 @@ function anonClient() {
 const COLS = "id,symbol,timeframe,side,entry,stop,take_profit,leverage,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,engine,exit_reason";
 
 /** Closed simulated signals (WIN, LOSS, TIMEOUT), newest close first. null when the database is unreachable. */
-export async function getSimSignals(): Promise<ClosedSignal[] | null> {
+export async function getSimSignals(engines?: readonly string[]): Promise<ClosedSignal[] | null> {
   const db = anonClient();
   if (!db) return null;
   try {
     const out: ClosedSignal[] = [];
     for (let from = 0; from < 50_000; from += 1000) {
-      const { data, error } = await db.from("ha_sim_signals").select(COLS)
-        .in("status", ["WIN", "LOSS", "TIMEOUT"]).order("closed_at", { ascending: false }).order("id").range(from, from + 999).abortSignal(AbortSignal.timeout(3000));
+      let query = db.from("ha_sim_signals").select(COLS).in("status", ["WIN", "LOSS", "TIMEOUT"]);
+      if (engines?.length) query = query.in("engine", [...engines]);
+      const { data, error } = await query.order("closed_at", { ascending: false }).order("id").range(from, from + 999).abortSignal(AbortSignal.timeout(3000));
       if (error) throw error;
       out.push(...((data ?? []) as unknown as ClosedSignal[]).map(r => ({ ...r, take_profit_2: null })));
       if (!data || data.length < 1000) break;

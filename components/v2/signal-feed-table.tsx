@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { liveStop, markR } from "@/lib/trading/v2/signal-row";
-import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
+import { JOURNEY, formatUsd, type JourneyResult } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { engineCopy, feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
@@ -39,7 +39,7 @@ function gridStages(s: FeedSignal): [string, string] | null {
 type Usd = (s: FeedSignal) => number;
 const money = (v: number) => "$" + Math.round(v).toLocaleString("en-US");
 
-type AccountJourney = ReturnType<typeof journey>;
+type AccountJourney = JourneyResult;
 
 const money2 = (v: number) =>
   v.toLocaleString("en-US", {
@@ -182,10 +182,11 @@ const todayWib = (items: FeedSignal[], now: number) => {
  * equity per trade so results compound. Nobody has to enter a capital amount.
  */
 function Hero({
-  items, all, usd, now, cat, prices, ready, stale, hasFeed,
+  items, all, j, usd, now, cat, prices, ready, stale, hasFeed,
 }: {
   items: FeedSignal[];
   all: FeedSignal[];
+  j: AccountJourney;
   usd: Usd;
   now: number;
   cat: Cat;
@@ -195,9 +196,7 @@ function Hero({
   hasFeed: boolean;
 }) {
   const { t, locale } = useI18n();
-  const j = useMemo(() => journey(all), [all]);
   const closed = items.filter(isClosed);
-  const model = all.some(s => s.source === "replay");
   const st = feedStats(items);
   const part = closed.reduce((sum, s) => sum + usd(s), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => usd(s) > (b ? usd(b) : 0) ? s : b, null);
@@ -222,7 +221,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account · Model" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance"}>Strategy Account · Model</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -488,7 +487,7 @@ export default function SignalFeedTable() {
   const account = useAccount();
   const membership = account?.isAdmin ? "vvip" : account?.membership ?? "none";
   const feed = useSignalFeed(30_000);
-  const { cryptoRows, goldRows, jc, jg, backtest, backtestError, loadBacktest } = useStrategyAccount(feed.history);
+  const { cryptoRows, goldRows, jc, jg, modelReady, modelError, reloadModel } = useStrategyAccount(feed.history, feed.updatedAt);
   const [filter, setFilter] = useState<Filter>("all");
   const [shown, setShown] = useState(20);
   const [market, setMarket] = useState<Market>("crypto");
@@ -529,7 +528,7 @@ export default function SignalFeedTable() {
         <p className="text-[11px] text-[var(--ha-faint)]">{t.signal.subtitle}</p>
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <button type="button" onClick={() => { void feed.reload(); void loadBacktest(); }} title={t.signal.refresh} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
+        <button type="button" onClick={() => { void feed.reload(); void reloadModel(); }} title={t.signal.refresh} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
         <span className="hidden lg:block"><SignalBell/></span>
       </div>
     </header>
@@ -556,10 +555,17 @@ export default function SignalFeedTable() {
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <PushToggle compact/>
+      {!modelReady ? <section className="ha-panel min-h-[240px] px-4 py-12 text-center" role="status" aria-live="polite">
+        {(!modelError && !error) && <Loader2 size={24} className="mx-auto mb-3 animate-spin text-[var(--ha-cyan)]"/>}
+        <p className="text-[14px] font-semibold">{modelError || error ? (locale === "id" ? "Histori strategi belum tersedia." : "Strategy history unavailable.") : (locale === "id" ? "Memuat histori strategi…" : "Loading strategy history…")}</p>
+        {(modelError || error) && <button type="button" onClick={() => { void feed.reload(); void reloadModel(); }} className="ha-btn-ghost mx-auto mt-3">{t.signal.refresh}</button>}
+      </section> : <>
+      {(modelError || error) && <p className="text-[11px] text-[var(--ha-muted)]">{locale === "id" ? "Menampilkan histori terakhir yang berhasil dimuat." : "Showing the last successfully loaded history."}</p>}
       {membership === "none" && <TopWins wins={feed.topWins.filter(inModel)}/>}
       <Hero
         items={items}
         all={marketRows}
+        j={market === "gold" ? jg : jc}
         usd={usd}
         now={now}
         cat={cat}
@@ -569,7 +575,7 @@ export default function SignalFeedTable() {
         ready={!loading && !error && feed.updatedAt !== null &&
           now - feed.updatedAt < 90_000}
       />
-      {(backtest === null || backtestError) && <p className="text-[11px] text-[var(--ha-muted)]">{backtestError ? (locale === "id" ? "Histori backtest tidak tersedia; saldo live-only ditampilkan jika histori belum dimuat." : "Backtest history unavailable; live-only balance is shown if no history has loaded.") : (locale === "id" ? "Memuat histori sejak Juni…" : "Loading history since June…")}</p>}
+
       <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
@@ -627,6 +633,7 @@ export default function SignalFeedTable() {
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
         {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Gold Scalp 5m dan Intraday 15m diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Gold Scalp 5m and Intraday 15m are archived and excluded."}
       </p>
+      </>}
     </div>
   </main>;
 }
