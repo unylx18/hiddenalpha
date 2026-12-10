@@ -46,10 +46,6 @@ export default async function TrackRecordPage() {
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.track.unavailable}</p> : <>
         <Stats rows={rows} usd={usd} t={t}/>
         <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
-        <Link href="/track-record/simulasi" className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#f5b544] bg-[rgba(245,181,68,.06)] p-4 text-[13px] hover:bg-[rgba(245,181,68,.1)]">
-          <span><b className="text-[#f5b544]">{t.sim.linkTitle}</b> <span className="text-[var(--ha-muted)]">{t.sim.linkBody}</span></span>
-          <ArrowRight size={15} className="shrink-0 text-[#f5b544]"/>
-        </Link>
         {CRYPTO_ENGINES.map(id => {
           const mine = rows.filter(r => r.engine === id);
           const engine = engineCopy(locale, id);
@@ -65,6 +61,10 @@ export default async function TrackRecordPage() {
         <section className="mt-12 border-t border-[var(--ha-line)] pt-10">
           <h2 className="text-[22px] font-bold">Gold XAU <span className="text-[13px] font-normal text-[var(--ha-faint)]">· XAUUSDT · {t.track.closedCount(goldRows.length)}</span></h2>
           <p className="mt-1 text-[13px] text-[var(--ha-muted)]">Journey terpisah, mulai {capital}, risiko {risk}% per sinyal.</p>
+        <Link href="/track-record/simulasi" className="mt-5 flex items-center justify-between gap-3 rounded-xl border border-dashed border-[#f5b544] bg-[rgba(245,181,68,.06)] p-4 text-[13px] hover:bg-[rgba(245,181,68,.1)]">
+          <span><b className="text-[#f5b544]">{t.sim.linkTitle}</b> <span className="text-[var(--ha-muted)]">{t.sim.linkBody}</span></span>
+          <ArrowRight size={15} className="shrink-0 text-[#f5b544]"/>
+        </Link>
           {goldRows.length ? <><Stats rows={goldRows} usd={usdGold} t={t}/><div className="mt-5"><EquityCurve rows={goldRows} t={t} locale={locale} id="trg"/></div></>
             : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
           {GOLD_ENGINES.map(id => {

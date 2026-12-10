@@ -4,7 +4,7 @@ import { ArrowRight, FlaskConical } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
 import { SIM_WINDOW, getSimSignals } from "@/lib/sim-record";
-import type { ClosedSignal } from "@/lib/track-record";
+import { getClosedSignals, type ClosedSignal } from "@/lib/track-record";
 import { JOURNEY } from "@/lib/trading/v2/stake";
 import { CRYPTO_ENGINES, GOLD_ENGINES, isCryptoEngine, isGoldEngine } from "@/lib/trading/v2/signal-feed";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
@@ -17,7 +17,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const t = dictionary[await getLocale()].sim;
   return { title: t.metaTitle, description: t.metaDescription, robots: { index: false } };
 }
-export const revalidate = 600;
+export const dynamic = "force-dynamic";
 
 const day = (d: string, locale: Locale) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const ROWS_PER_ENGINE = 20;
@@ -45,10 +45,18 @@ function Market({ title, rows, engines, window, curveId, t, locale }: {
   </section>;
 }
 
-export default async function SimulationPage() {
+/**
+ * Gold is public. Crypto stays behind ?crypto=1 until the Intraday 15m engine is decided:
+ * its replay loses money, and it should not be shown before the owner chooses what to do with it.
+ */
+export default async function SimulationPage({ searchParams }: { searchParams: Promise<{ crypto?: string }> }) {
+  const showCrypto = (await searchParams).crypto === "1";
   const locale = await getLocale();
   const t = dictionary[locale];
-  const all = await getSimSignals();
+  const [all, liveAll] = await Promise.all([getSimSignals(), getClosedSignals()]);
+  const liveGold = liveAll ? liveAll.filter(r => isGoldEngine(r.engine ?? "")) : [];
+  const jl = journeyOf(liveGold);
+  const usdLive: Usd = r => jl.byId.get(r.id) ?? 0;
   const crypto = all ? all.filter(r => isCryptoEngine(r.engine ?? "")) : [];
   const gold = all ? all.filter(r => isGoldEngine(r.engine ?? "")) : [];
   const capital = formatJourneyCapital(locale);
@@ -71,8 +79,15 @@ export default async function SimulationPage() {
       </details>
 
       {all === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.sim.unavailable}</p> : <>
-        <Market title={t.sim.crypto} rows={crypto} engines={CRYPTO_ENGINES} window={SIM_WINDOW.crypto} curveId="simc" t={t} locale={locale}/>
         <Market title={t.sim.gold} rows={gold} engines={GOLD_ENGINES} window={SIM_WINDOW.gold} curveId="simg" t={t} locale={locale}/>
+        <section className="mt-10 rounded-xl border border-[var(--ha-bull)] bg-[rgba(31,196,127,.05)] p-5">
+          <h2 className="text-[18px] font-bold text-[var(--ha-bull)]">{t.sim.liveGoldTitle(day(SIM_WINDOW.gold.to, locale))}</h2>
+          <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{t.sim.liveGoldBody}</p>
+          {liveGold.length ? <><Stats rows={liveGold} usd={usdLive} t={t}/><SignalTable rows={liveGold} usd={usdLive} t={t} locale={locale} limit={10}/></>
+            : <p className="mt-3 text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
+          <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.sim.seeLive} →</Link>
+        </section>
+        {showCrypto && <Market title={t.sim.crypto} rows={crypto} engines={CRYPTO_ENGINES} window={SIM_WINDOW.crypto} curveId="simc" t={t} locale={locale}/>}
         <p className="mt-6 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.journeyNote(capital, risk)}</p>
       </>}
 

@@ -471,9 +471,11 @@ export const enDict = {
     liveAfter: "After this period, real results are on the live track record.",
     seeLive: "See the live track record",
     shownOf: (n: number, total: number) => `Showing the latest ${n} of ${total} signals.`,
-    linkTitle: "6-month simulation →",
-    linkBody: "The same rules tested on 6 months of candles before going live (backtest, not real results).",
+    linkTitle: "6-month Gold simulation →",
+    linkBody: "The same Gold rules tested on 6 months of candles before going live (backtest, not real results).",
     unavailable: "Simulation data can't be loaded right now. Try again shortly.",
+    liveGoldTitle: (d: string) => `What came next: live Gold signals since ${d}`,
+    liveGoldBody: "This part is real, not simulated: signals actually sent to members, with a separate live journey starting at $30,000.",
   },
   footer: {
     copyright: (year: number) => `© ${year} Hidden Alpha · part of Hidden Co`,

@@ -470,9 +470,11 @@ export const idDict = {
     liveAfter: "Setelah periode ini, hasil nyata ada di halaman track record live.",
     seeLive: "Lihat track record live",
     shownOf: (n: number, total: number) => `Menampilkan ${n} sinyal terbaru dari ${total}.`,
-    linkTitle: "Simulasi 6 bulan →",
-    linkBody: "Aturan yang sama diuji di 6 bulan candle sebelum live (backtest, bukan hasil nyata).",
+    linkTitle: "Simulasi Gold 6 bulan →",
+    linkBody: "Aturan Gold yang sama diuji di 6 bulan candle sebelum live (backtest, bukan hasil nyata).",
     unavailable: "Data simulasi sedang tidak bisa dimuat. Coba lagi sebentar lagi.",
+    liveGoldTitle: (d: string) => `Lanjutannya: sinyal Gold live sejak ${d}`,
+    liveGoldBody: "Bagian ini hasil nyata, bukan simulasi: sinyal yang benar-benar dikirim ke member, dengan journey live terpisah mulai $30.000.",
   },
   footer: {
     copyright: (year: number) => `© ${year} Hidden Alpha · bagian dari Hidden Co`,
