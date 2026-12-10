@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
-import { getClosedSignals } from "@/lib/track-record";
+import { getClosedSignals, type ClosedSignal } from "@/lib/track-record";
+import { getSimSignals, SIM_WINDOW } from "@/lib/sim-record";
 import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
 import { JOURNEY } from "@/lib/trading/v2/stake";
 import { CRYPTO_ENGINES, GOLD_ENGINES, isCryptoEngine, isGoldEngine, isRetiredEngine } from "@/lib/trading/v2/signal-feed";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
-import { dictionary } from "@/lib/i18n/dictionary";
+import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
+import type { Locale } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
 import { engineCopy } from "@/lib/i18n/trade-copy";
 
@@ -18,10 +20,37 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Always read the database. A cached page was able to keep saying "0 sinyal selesai" after closes had already landed. */
 export const dynamic = "force-dynamic";
 
+/** Historical replay is display-only: never pass it to live stats or the live ledger. */
+function HistoricalMarket({ title, rows, engines, window, locale, t, curveId }: {
+  title: string; rows: ClosedSignal[]; engines: readonly string[];
+  window: { from: string; to: string }; locale: Locale; t: Dictionary; curveId: string;
+}) {
+  const j = journeyOf(rows);
+  const usd: Usd = r => j.byId.get(r.id) ?? 0;
+  return <section className="mt-6 rounded-xl border border-[#f5b544]/40 p-4 md:p-5">
+    <h3 className="text-[16px] font-bold">{title} <span className="ml-2 rounded border border-[#f5b544] px-2 py-0.5 text-[10px] uppercase text-[#f5b544]">{locale === "id" ? "Backtest / simulasi" : "Backtest / simulated"}</span></h3>
+    <p className="mt-1 text-[12px] text-[var(--ha-muted)]">{window.from} → {window.to} · {t.track.closedCount(rows.length)}</p>
+    {rows.length ? <><Stats rows={rows} usd={usd} t={t}/><div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale} id={curveId} sim/></div></> : <p className="mt-3 text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
+    {engines.map(id => {
+      const mine = rows.filter(r => r.engine === id);
+      if (!mine.length) return null;
+      return <details key={id} className="mt-4 rounded-lg border border-[var(--ha-line)] p-3">
+        <summary className="cursor-pointer text-[13px] font-semibold">{engineCopy(locale, id)?.name ?? id} · {t.track.closedCount(mine.length)}{isRetiredEngine(id) ? ` · ${t.track.retired}` : ""}</summary>
+        <Stats rows={mine} usd={usd} t={t}/>
+        <SignalTable rows={mine} usd={usd} t={t} locale={locale} sim limit={20}/>
+      </details>;
+    })}
+  </section>;
+}
+
 export default async function TrackRecordPage() {
   const locale = await getLocale();
   const t = dictionary[locale];
-  const all = await getClosedSignals();
+  const [all, simulated] = await Promise.all([getClosedSignals(), getSimSignals()]);
+  // Include retired engines as well, so unsuccessful historical strategies are not hidden.
+  const historical = simulated?.filter(r => r.filled_at && r.closed_at && r.result_r !== null) ?? [];
+  const historyCrypto = historical.filter(r => isCryptoEngine(r.engine ?? ""));
+  const historyGold = historical.filter(r => isGoldEngine(r.engine ?? ""));
   const rows = all ? all.filter(r => isCryptoEngine(r.engine ?? "alpha-v1")) : null;
   // Gold runs its own $30,000 journey so it never changes the crypto numbers.
   const goldRows = all ? all.filter(r => isGoldEngine(r.engine ?? "")) : [];
@@ -42,6 +71,22 @@ export default async function TrackRecordPage() {
       <div className="mt-6 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-5 text-[13px] leading-6 text-[var(--ha-muted)]">
         <b className="text-[var(--ha-ink)]">{t.track.categoriesLead}</b> {[...CRYPTO_ENGINES, ...GOLD_ENGINES].map(id => `${engineCopy(locale, id)?.name ?? id} (${engineCopy(locale, id)?.perDay ?? ""})`).join(", ")}. {t.track.categoriesBody}
       </div>
+
+      <section className="mt-8">
+        <h2 className="text-[22px] font-bold">{locale === "id" ? "Histori strategi · sejak Juni 2026" : "Strategy history · since June 2026"}</h2>
+        <p className="mt-2 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id"
+          ? "Fase 1: backtest enam bulan pada candle historis, termasuk engine yang kemudian dihentikan. Fase 2: sinyal live sejak peluncuran masing-masing market. Hasil replay dihitung kemudian dan bukan transaksi yang benar-benar dieksekusi; statistik serta kurva modal tiap fase dihitung terpisah."
+          : "Phase 1: six-month replay on historical candles, including engines later retired. Phase 2: live signals since each market launched. Replay results were computed retrospectively, not actual executed trades; statistics and equity curves for each phase are calculated separately."}</p>
+        {simulated === null ? <p className="mt-4 text-[13px] text-[var(--ha-muted)]">{t.sim.unavailable}</p> : <>
+          <HistoricalMarket title="Crypto" rows={historyCrypto} engines={CRYPTO_ENGINES} window={SIM_WINDOW.crypto} locale={locale} t={t} curveId="history-crypto"/>
+          <HistoricalMarket title="Gold XAU" rows={historyGold} engines={GOLD_ENGINES} window={SIM_WINDOW.gold} locale={locale} t={t} curveId="history-gold"/>
+          <p className="mt-3 text-[11px] leading-5 text-[var(--ha-faint)]">{t.sim.warnBody} {t.capital.journeyNote(capital, risk)}</p>
+        </>}
+      </section>
+      <section className="mt-10 border-t border-[var(--ha-line)] pt-8">
+        <h2 className="text-[22px] font-bold text-[var(--ha-bull)]">{locale === "id" ? "Fase 2 · Track record sinyal live" : "Phase 2 · Live signal track record"}</h2>
+        <p className="mt-1 text-[13px] leading-6 text-[var(--ha-muted)]">{locale === "id" ? "Crypto sejak 3 Desember 2026; Gold sejak 9 Desember 2026. Hasil sinyal yang dipublikasikan saat market berjalan, bukan bukti eksekusi di akun broker." : "Crypto since December 3, 2026; Gold since December 9, 2026. Results of signals published in real time, not proof of broker-account execution."}</p>
+      </section>
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.track.unavailable}</p> : <>
         <Stats rows={rows} usd={usd} t={t}/>
