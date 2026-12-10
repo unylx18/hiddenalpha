@@ -32,7 +32,7 @@ export async function getClosedSignals(): Promise<ClosedSignal[] | null> {
   if (!db) return null;
   try {
     const rows = await collectHistory<ClosedSignal>(async (after, size) => {
-      const { data, error } = await db.rpc("ha_public_closed_history_page", { p_after: after, p_limit: size });
+      const { data, error } = await db.rpc("ha_public_closed_history_page", { p_after: after, p_limit: size }).abortSignal(AbortSignal.timeout(3000));
       if (error || !Array.isArray(data)) throw error ?? new Error("Closed history unavailable");
       return data as ClosedSignal[];
     });

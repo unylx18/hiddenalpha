@@ -45,9 +45,10 @@ try {
   for (const [path, marker] of [
     ["/", "Trade dengan rencana"],
     ["/login", "Selamat datang kembali"],
-    ["/signup", "gratis 7 hari"],
-    ["/signup?ref=ABCD234", "14 hari"],
+    ["/signup", "gratis 6 jam"],
+    ["/signup?ref=ABCD234", "24 jam"],
     ["/track-record", "Track record"],
+    ["/track-record?month=2026-06&page=2", "Timeline historis &amp; live"],
     ["/terms", "Syarat Layanan"],
     ["/privacy", "Kebijakan Privasi"],
     ["/risk-disclosure", "Pengungkapan Risiko"],
