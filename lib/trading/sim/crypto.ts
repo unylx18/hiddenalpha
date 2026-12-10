@@ -245,16 +245,27 @@ export function selectCandidates(engine: string, candidates: readonly SimRow[]):
   const sorted = [...candidates].sort((a, b) => Date.parse(a.signal_at) - Date.parse(b.signal_at) || order.indexOf(a.symbol) - order.indexOf(b.symbol));
   const accepted: SimRow[] = [];
   const end = (r: SimRow) => r.closed_at ? Date.parse(r.closed_at) : Infinity;
+  // Rows still PENDING/OPEN, and recent cancels. Both are pruned as time moves forward,
+  // so a long history stays linear instead of rescanning every accepted row.
+  let live: SimRow[] = [];
+  let cancels: CancelStamp[] = [];
+  const pending: SimRow[] = [];
+  const keepMs = 24 * H;
   for (const c of sorted) {
     const now = Date.parse(c.signal_at);
-    const live = accepted.filter(r => Date.parse(r.signal_at) <= now && end(r) > now);
+    live = live.filter(r => end(r) > now);
+    for (let i = pending.length - 1; i >= 0; i--) {
+      const r = pending[i];
+      if (end(r) <= now) { cancels.push({ symbol: r.symbol, side: r.side, engine, reason: r.cancel_reason, closedAt: end(r) }); pending.splice(i, 1); }
+    }
+    cancels = cancels.filter(x => now - x.closedAt < keepMs);
     if (live.some(r => r.symbol === c.symbol)) continue;
     if (engine !== INTRA && live.filter(r => r.side === c.side).length >= MAX_PER_SIDE) continue;
-    const cancels: CancelStamp[] = accepted.filter(r => r.status === "EXPIRED" && r.closed_at)
-      .map(r => ({ symbol: r.symbol, side: r.side, engine, reason: r.cancel_reason, closedAt: Date.parse(r.closed_at!) }));
     if (republishBlocked(cancels, { symbol: c.symbol, side: c.side, engine }, now)) continue;
     if (!correlationAllows(live.map(r => ({ symbol: r.symbol, side: r.side, engine })), { symbol: c.symbol, side: c.side, engine })) continue;
     accepted.push(c);
+    live.push(c);
+    if (c.status === "EXPIRED" && c.closed_at) pending.push(c);
   }
   return accepted;
 }
