@@ -4,36 +4,49 @@ import { getClosedSignals } from "@/lib/track-record";
 import { getBybitKlines } from "@/lib/market-data/bybit";
 import { getBybitTimeframe } from "@/lib/market-data/config/timeframes";
 import { ENGINES, isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
-import { journey } from "@/lib/trading/v2/stake";
+import { formatUsd, journey } from "@/lib/trading/v2/stake";
+import { strategyAccount } from "@/lib/trading/v2/strategy-account";
+import { getStrategyClosedHistory } from "@/lib/trading/v2/strategy-history";
 
 export const runtime = "nodejs";
-export const revalidate = 3600;
+export const dynamic = "force-dynamic";
 
 const TF_MS: Record<string, number> = { "1m": 6e4, "3m": 18e4, "5m": 3e5, "15m": 9e5, "30m": 18e5, "1h": 36e5, "2h": 72e5, "4h": 144e5, "6h": 216e5, "12h": 432e5, "1d": 864e5, "1w": 6048e5 };
-const money = (v: number) => `${v < 0 ? "-" : v > 0 ? "+" : ""}$${Math.round(Math.abs(v)).toLocaleString("en-US")}`;
 const px = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: v >= 1000 ? 2 : v >= 10 ? 3 : v >= 1 ? 4 : 6 });
 
 /**
  * Share card (1080×1080 PNG) for a finished signal: coin, result in the $30,000 journey, price move
  * and a mini chart of the trade. Public, because closed signals are public on the track record.
  */
-export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const rows = await getClosedSignals();
-  if (rows === null) return new Response("Trade history unavailable", { status: 503 });
-  const hit = rows.find(r => r.id === id && isLiveEngine(r.engine ?? "alpha-v1"));
-  if (!hit || !hit.closed_at) return new Response("Not found", { status: 404 });
-  // Crypto and gold each have their own $30,000 journey.
-  const gold = isGoldEngine(hit.engine ?? "");
-  const live = rows.filter(r => isLiveEngine(r.engine ?? "alpha-v1") && isGoldEngine(r.engine ?? "") === gold);
-  const s = { ...hit, closed_at: hit.closed_at };
-
-  const j = journey(live.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
-  const usd = j.byId.get(s.id) ?? 0, win = usd > 0;
+  // Telegram's existing v=1 links intentionally use its separate live-only journey.
+  const legacyLive = new URL(req.url).searchParams.get("v") === "1";
+  const snapshot = legacyLive ? null : await getStrategyClosedHistory();
+  const liveRows = legacyLive ? await getClosedSignals() : null;
+  if (legacyLive ? liveRows === null : snapshot === null) return new Response("Trade history unavailable", { status: 503 });
+  const hit = legacyLive
+    ? liveRows!.find(r => r.id === id && isLiveEngine(r.engine ?? "alpha-v1"))
+    : snapshot!.closed.find(r => r.id === id);
+  if (!hit) return new Response("Not found", { status: 404 });
+  // Normalize the public live-only row to the same shape used for model cards.
+  const s = "signalAt" in hit
+    ? { ...hit, signal_at: hit.signalAt, filled_at: hit.filledAt, closed_at: hit.closedAt, exit_price: hit.exitPrice }
+    : hit;
+  if (!s.closed_at) return new Response("Not found", { status: 404 });
+  const gold = isGoldEngine(s.engine ?? "");
+  const model = snapshot ? strategyAccount(snapshot.closed, snapshot.replay) : null;
+  const j = model ? (gold ? model.jg : model.jc) : journey(liveRows!.filter(r =>
+    isLiveEngine(r.engine ?? "alpha-v1") && isGoldEngine(r.engine ?? "") === gold)
+    .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
+  const usd = j.byId.get(s.id);
+  if (usd === undefined) return new Response("Result unavailable", { status: 503 });
+  const win = usd > 0;
   const long = s.side === "LONG", dir = long ? 1 : -1;
   const entry = Number(s.entry), exit = Number(s.exit_price ?? s.entry);
-  const move = (dir * (exit - entry) / entry) * 100;
-  const hours = (Date.parse(s.closed_at) - Date.parse(s.signal_at)) / 36e5;
+  const recordedMove = "resultPct" in hit ? hit.resultPct : hit.result_pct;
+  const move = recordedMove == null ? (legacyLive ? (dir * (exit - entry) / entry) * 100 : null) : Number(recordedMove);
+  const hours = (Date.parse(s.closed_at) - Date.parse(s.filled_at ?? s.signal_at)) / 36e5;
   const held = hours < 24 ? `${Math.max(1, Math.round(hours))} jam` : `${Math.round(hours / 24)} hari`;
   const base = s.symbol.replace(/USDT$/, "");
   const cat = ENGINES[s.engine ?? ""]?.name ?? s.timeframe;
@@ -96,10 +109,10 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
-        <div style={{ fontSize: 30, ...bold(win ? "#8ff0c4" : muted, 0.85), display: "flex" }}>{win ? "PROFIT" : "Hasil"}</div>
-        <div style={{ fontSize: 150, ...bold(result, 4.2), lineHeight: 1, letterSpacing: -4, display: "flex" }}>{money(usd)}</div>
+        <div style={{ fontSize: 30, ...bold(win ? "#8ff0c4" : muted, 0.85), display: "flex" }}>{legacyLive ? "LIVE-ONLY MODEL P&L" : "STRATEGY MODEL P&L"}</div>
+        <div style={{ fontSize: 150, ...bold(result, 4.2), lineHeight: 1, letterSpacing: -4, display: "flex" }}>{formatUsd(usd)}</div>
         <div style={{ fontSize: 30, ...bold(muted, 0.7), marginTop: 14, display: "flex" }}>
-          {`${move >= 0 ? "+" : ""}${move.toFixed(2)}% harga · entry ${px(entry)} → exit ${px(exit)} · ${held}`}
+          {`${move === null ? "" : `${move >= 0 ? "+" : ""}${move.toFixed(2)}% harga · `}entry ${px(entry)} → exit ${px(exit)} · ${held}`}
         </div>
       </div>
 
@@ -117,6 +130,6 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
         <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.vercel.app</div>
       </div>
     </div>,
-    { width: 1080, height: 1080 },
+    { width: 1080, height: 1080, headers: { "Cache-Control": "no-store, max-age=0" } },
   );
 }
