@@ -140,10 +140,6 @@ function heldFor(s: FeedSignal, hours: (n: number) => string, days: (n: number) 
   return h < 24 ? hours(Math.max(1, Math.round(h))) : days(Math.round(h / 24));
 }
 
-function ReplayTag() {
-  return <span className="inline-flex rounded border border-[#f5b544]/40 px-1.5 py-0.5 text-[9px] font-semibold text-[#f5b544]" title="Historical simulation / Simulasi historis" aria-label="Historical simulation / Simulasi historis">SIM</span>;
-}
-
 /** Small category badge: "Intraday 15m". */
 function EngineTag({ engine, tier }: { engine: string; tier?: "vip" | "vvip" }) {
   const { locale } = useI18n();
@@ -227,7 +223,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account · Backtest + Live" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -251,7 +247,6 @@ function Hero({
       </div>
     </div>
     <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b></div>
-    <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{locale === "id" ? (model ? "Model simulasi + live" : "Model live") + " · tanpa Gold Scalp 5m & Intraday 15m" : (model ? "Simulation + live model" : "Live model") + " · excludes Gold Scalp 5m & Intraday 15m"}</div>
     {note && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{note}</div>}
   </section>;
 }
@@ -269,11 +264,11 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
       {wins.map(s => <div key={s.id} className="min-w-[190px] snap-start rounded-xl border border-[rgba(31,196,127,.35)] bg-[linear-gradient(160deg,rgba(31,196,127,.16),rgba(31,196,127,.03))] px-4 py-3 shadow-[0_0_30px_-12px_rgba(31,196,127,.6)]">
         <div className="flex items-center gap-2">
           <CoinIcon symbol={s.symbol} size={22}/>
-          <span className="font-semibold">{base(s.symbol)}</span>{s.source === "replay" && <ReplayTag/>}
+          <span className="font-semibold">{base(s.symbol)}</span>
           <span className={"ml-auto text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</span>
         </div>
         <div className="mt-2 text-[26px] font-bold leading-none tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_18px_rgba(31,196,127,.5)]">{formatUsd(usd(s))}</div>
-        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% ${t.signal.priceWord}` : ""}{held(s) ? ` · ${held(s)}` : ""}</div>
+        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% ${t.signal.priceWord}` : ""}{held(s) ? ` · ${held(s)}` : ""}{s.source === "replay" ? " · Backtest" : ""}</div>
       </div>)}
     </div>
   </section>;
@@ -448,7 +443,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
         {s.source === "replay" ? <div className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></div> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></Link>}
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span>{s.source === "replay" && <ReplayTag/>}<span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}{s.source === "replay" ? " · Backtest" : ""}</span></div>
         {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">{t.signal.cancelledAt(formatWhen(s.closedAt, locale))}</div>}
       </div>
       <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
@@ -636,8 +631,8 @@ export default function SignalFeedTable() {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
                 return <tr key={s.id} onClick={s.source === "replay" ? undefined : () => router.push(`/signals/${s.id}`)} className={(s.source === "replay" ? "" : "cursor-pointer ") + "border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
-                  <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
-                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/>{s.source === "replay" && <div className="mt-1"><ReplayTag/></div>}</td>
+                  <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}{s.source === "replay" && <span className="block text-[10px]">Backtest</span>}</td>
+                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
                   <td className="px-4 py-3.5">{s.source === "replay" ? <span className="flex items-center gap-2"><CoinIcon symbol={s.symbol} size={22}/><b>{base(s.symbol)}/USDT</b></span> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]"><CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link>}</td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
                   <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">Tahap 2: {gridStages(s)![0]}<br/>Tahap 3 (2× lot): {gridStages(s)![1]}</span>}</td>
@@ -661,7 +656,7 @@ export default function SignalFeedTable() {
       </section>
       {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setShown(20); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        {t.signal.disclaimer}
+        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Gold Scalp 5m dan Intraday 15m diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Gold Scalp 5m and Intraday 15m are archived and excluded."}
       </p>
     </div>
   </main>;
