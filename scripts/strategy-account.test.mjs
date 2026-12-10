@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strategyAccount } from "../lib/trading/v2/strategy-account.ts";
+import { strategyAccount, strategySnapshot } from "../lib/trading/v2/strategy-account.ts";
 
 const trade = (id, engine, resultR, source = "live", day = "03") => ({
   id, engine, resultR, source, status: resultR > 0 ? "WIN" : "LOSS",
@@ -28,4 +28,28 @@ test("live source takes priority over overlapping replay IDs and only closed rep
   const model = strategyAccount(live, replay);
   assert.equal(model.history.length, 1);
   assert.equal(model.jc.byId.get("a"), 300);
+});
+
+test("model snapshot uses the same closed equity as share cards even with limited subscriber history", () => {
+  const btc = trade("btc", "swing-4h", 2.21, "live", "04");
+  const closed = [btc, trade("other", "trend-d1", 3, "live", "03")];
+  const replay = [trade("replay", "trend-d1", 40, "replay", "02")];
+  const card = strategyAccount(closed, replay);
+  const detailed = { ...btc, resultR: 99, reasons: ["keep detail"] };
+  const stale = { ...btc, status: "OPEN" };
+  const onlyFeed = trade("awaiting-snapshot", "trend-d1", 20, "live", "05");
+  const screen = strategySnapshot([detailed, onlyFeed], closed, replay);
+  const screen2 = strategySnapshot([stale], closed, replay);
+  assert.equal(screen.jc.byId.get("btc"), card.jc.byId.get("btc"));
+  assert.equal(screen2.jc.byId.get("btc"), card.jc.byId.get("btc"));
+  assert.equal(screen.history.find(s => s.id === "btc").reasons[0], "keep detail");
+  assert.equal(screen.history.find(s => s.id === "btc").resultR, 2.21);
+  assert.equal(screen.history.some(s => s.id === "awaiting-snapshot"), false);
+});
+
+test("duplicate replay pages are counted once", () => {
+  const r = trade("r", "trend-d1", 1, "replay");
+  const account = strategyAccount([], [r, r]);
+  assert.equal(account.history.length, 1);
+  assert.equal(account.jc.pnl, 300);
 });
