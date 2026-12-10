@@ -27,6 +27,9 @@ type Market = "crypto" | "gold";
 type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | (typeof GOLD_ENGINES)[number];
 const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: ACTIVE_CRYPTO_ENGINES, gold: ACTIVE_GOLD_ENGINES };
 const inCat = (s: FeedSignal, c: Cat) => c === "all" || s.engine === c;
+// Retired engines explicitly archived by the owner; their records remain in the database.
+const ARCHIVED_MODEL_ENGINES = new Set(["gold-scalp-5m", "intraday-15m"]);
+const inModel = (s: { engine: string }) => !ARCHIVED_MODEL_ENGINES.has(s.engine);
 /** Gold Grid: stage 2 and 3 prices, read from the signal's published reasons. */
 function gridStages(s: FeedSignal): [string, string] | null {
   if (s.engine !== "gold-grid") return null;
@@ -138,7 +141,7 @@ function heldFor(s: FeedSignal, hours: (n: number) => string, days: (n: number) 
 }
 
 function ReplayTag() {
-  return <span className="inline-flex rounded border border-[#f5b544]/40 px-1.5 py-0.5 text-[9px] font-semibold text-[#f5b544]">Backtest</span>;
+  return <span className="inline-flex rounded border border-[#f5b544]/40 px-1.5 py-0.5 text-[9px] font-semibold text-[#f5b544]" title="Historical simulation / Simulasi historis" aria-label="Historical simulation / Simulasi historis">SIM</span>;
 }
 
 /** Small category badge: "Intraday 15m". */
@@ -199,7 +202,6 @@ function Hero({
   const { t, locale } = useI18n();
   const j = useMemo(() => journey(all), [all]);
   const closed = items.filter(isClosed);
-  const historical = closed.filter(s => s.source === "replay").length;
   const model = all.some(s => s.source === "replay");
   const st = feedStats(items);
   const part = closed.reduce((sum, s) => sum + usd(s), 0);
@@ -225,7 +227,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? (locale === "id" ? "Strategy Account · Saldo Model (Backtest + Live)" : "Strategy Account · Model Balance (Backtest + Live)") : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? "Strategy Account" : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -248,8 +250,8 @@ function Hero({
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b> · {t.signal.closedSignals(st.closed)}{historical > 0 ? ` (${historical.toLocaleString()} backtest · ${(st.closed - historical).toLocaleString()} live)` : ""}</div>
-    {model && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{locale === "id" ? "Model strategi sejak Juni 2026; bukan saldo atau P&L eksekusi broker." : "Strategy model since June 2026; not broker-executed balance or P&L."}</div>}
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b> · {t.signal.closedSignals(st.closed)}</div>
+    <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{locale === "id" ? (model ? "Model simulasi + live" : "Model live") + " · tanpa Gold Scalp 5m & Intraday 15m" : (model ? "Simulation + live model" : "Live model") + " · excludes Gold Scalp 5m & Intraday 15m"}</div>
     {note && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{note}</div>}
   </section>;
 }
@@ -298,14 +300,13 @@ function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
   const rows = [...pairs.entries()].sort((a, b) => b[1].usd - a[1].usd);
   return <div className="grid gap-4 border-b border-[var(--ha-line)] px-4 py-4 lg:grid-cols-[1.4fr_1fr]">
     <div>
-      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{t.signal.journeyResults(formatJourneyCapital(locale), closed.length)}{closed.some(s => s.source === "replay") ? " · Backtest + Live (model)" : ""} · {formatUsd(run)}</div>
+      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{closed.some(s => s.source === "replay") ? `P/L model · ${formatJourneyCapital(locale)} (${closed.length} ${locale === "id" ? "sinyal" : "signals"})` : t.signal.journeyResults(formatJourneyCapital(locale), closed.length)} · {formatUsd(run)}</div>
       <svg viewBox={`0 0 ${W} ${Ht}`} preserveAspectRatio="none" className="mt-2 h-[120px] w-full" role="img" aria-label={t.signal.journeyAria}>
         <defs><linearGradient id="eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--ha-bull)" stopOpacity=".35"/><stop offset="1" stopColor="var(--ha-bull)" stopOpacity="0"/></linearGradient></defs>
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
         {run > 0 && <path d={`${path} L${W},${y(0)} L0,${y(0)} Z`} fill="url(#eq)"/>}
         <path d={path} fill="none" stroke={run >= 0 ? "var(--ha-bull)" : "var(--ha-muted)"} strokeWidth="2.5" vectorEffect="non-scaling-stroke"/>
       </svg>
-      <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1"><Link href="/track-record" className="text-[12px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.signal.publicTrack}</Link><Link href="/track-record/simulasi" className="text-[12px] font-semibold text-[#f5b544] hover:underline">{t.sim.linkTitle}</Link></span>
     </div>
     <div className="overflow-x-auto">
       <table className="w-full text-left text-[12px]">
@@ -516,6 +517,7 @@ export default function SignalFeedTable() {
   const history = useMemo(() => {
     const ids = new Set(feed.history.map(s => s.id));
     return [...feed.history, ...(backtest ?? []).filter(s => !ids.has(s.id))]
+      .filter(inModel)
       .sort((a, b) => Date.parse(b.signalAt) - Date.parse(a.signalAt) || a.id.localeCompare(b.id));
   }, [feed.history, backtest]);
   const [filter, setFilter] = useState<Filter>("all");
@@ -534,7 +536,7 @@ export default function SignalFeedTable() {
     }, 0);
     return () => window.clearTimeout(t);
   }, []);
-  const live = useMemo(() => [...new Set(feed.history.filter(s => s.status === "PENDING" || s.status === "OPEN").map(s => s.symbol))], [feed.history]);
+  const live = useMemo(() => [...new Set(feed.history.filter(s => inModel(s) && (s.status === "PENDING" || s.status === "OPEN")).map(s => s.symbol))], [feed.history]);
   const snapshot = useLivePriceSnapshot(live);
   const prices = snapshot.prices;
   const [now, setNow] = useState(0);
@@ -590,7 +592,7 @@ export default function SignalFeedTable() {
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <PushToggle compact/>
-      {membership === "none" && <TopWins wins={feed.topWins}/>}
+      {membership === "none" && <TopWins wins={feed.topWins.filter(inModel)}/>}
       <Hero
         items={items}
         all={marketRows}
