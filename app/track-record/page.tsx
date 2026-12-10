@@ -11,7 +11,8 @@ import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
-import { engineCopy } from "@/lib/i18n/trade-copy";
+import { engineCopy, formatWhenLong } from "@/lib/i18n/trade-copy";
+import { formatR } from "@/lib/trading/v2/closed-trade";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = dictionary[await getLocale()].track;
@@ -43,9 +44,73 @@ function HistoricalMarket({ title, rows, engines, window, locale, t, curveId }: 
   </section>;
 }
 
-export default async function TrackRecordPage() {
+type TimelineEntry = { signal: ClosedSignal; source: "backtest" | "live" };
+const PAGE_SIZE = 50;
+
+function Timeline({ history, live, month, page, locale }: {
+  history: ClosedSignal[] | null; live: ClosedSignal[] | null;
+  month: string | undefined; page: string | undefined; locale: Locale;
+}) {
+  const ind = locale === "id";
+  const entries: TimelineEntry[] = [
+    ...(history ?? []).map(signal => ({ signal, source: "backtest" as const })),
+    ...(live ?? []).map(signal => ({ signal, source: "live" as const })),
+  ].sort((a, b) => Date.parse(b.signal.closed_at ?? b.signal.signal_at) - Date.parse(a.signal.closed_at ?? a.signal.signal_at)
+    || a.source.localeCompare(b.source) || a.signal.id.localeCompare(b.signal.id));
+  const monthOf = (row: TimelineEntry) => (row.signal.closed_at ?? row.signal.signal_at).slice(0, 7);
+  const months = [...new Set(entries.map(monthOf))];
+  const selectedMonth = month && months.includes(month) ? month : undefined;
+  const filtered = selectedMonth ? entries.filter(r => monthOf(r) === selectedMonth) : entries;
+  const maxPage = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const requested = Number(page);
+  const currentPage = Number.isFinite(requested) ? Math.min(maxPage, Math.max(1, Math.floor(requested))) : 1;
+  const visible = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const href = (m?: string, n = 1) => `/track-record?${new URLSearchParams({ ...(m ? { month: m } : {}), page: String(n) }).toString()}#timeline`;
+  const price = (v: number | null) => v == null ? "—" : Number(v).toLocaleString("en-US", { maximumFractionDigits: 8 });
+  return <section id="timeline" className="mt-8 scroll-mt-6">
+    <h2 className="text-[22px] font-bold">{ind ? "Timeline historis & live" : "Historical & live timeline"}</h2>
+    <p className="mt-2 text-[13px] leading-6 text-[var(--ha-muted)]">{ind
+      ? "Satu histori berdasarkan waktu close sejak Juni 2026. Backtest adalah hasil simulasi retrospektif; live adalah sinyal yang dipublikasikan saat market berjalan, bukan bukti eksekusi broker."
+      : "One history ordered by closing time since June 2026. Backtest rows are retrospective simulations; live rows are signals published in real time, not proof of broker execution."}</p>
+    <div className="mt-4 grid grid-cols-3 gap-2">
+      {[[ind ? "Total tercatat" : "Total records", entries.length], ["Backtest", history?.length ?? "—"], ["Live", live?.length ?? "—"]].map(([label, n]) =>
+        <div key={label} className="ha-panel p-3"><div className="text-[11px] text-[var(--ha-muted)]">{label}</div><b className="text-[20px] tabular-nums">{typeof n === "number" ? n.toLocaleString(ind ? "id-ID" : "en-US") : n}</b></div>)}
+    </div>
+    {(history === null || live === null) && <p role="alert" className="mt-3 text-[13px] text-[#f5b544]">{ind ? "Sebagian sumber data tidak tersedia; histori dan jumlah di atas mungkin belum lengkap." : "One or more data sources are unavailable; the timeline and counts may be incomplete."}</p>}
+    <nav aria-label={ind ? "Filter bulan" : "Month filter"} className="mt-4 flex flex-wrap gap-2">
+      {[undefined, ...months].map(m => <Link key={m ?? "all"} href={href(m)} aria-current={m === selectedMonth ? "page" : undefined}
+        className={`rounded-lg border px-3 py-2 text-[12px] ${m === selectedMonth ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line)] text-[var(--ha-muted)]"}`}>
+        {m ? new Date(`${m}-01T00:00:00Z`).toLocaleDateString(ind ? "id-ID" : "en-US", { month: "short", year: "numeric", timeZone: "UTC" }) : ind ? "Semua" : "All"}</Link>)}
+    </nav>
+    <div className="ha-panel mt-4 overflow-x-auto">
+      <table className="w-full min-w-[760px] text-left text-[12px]">
+        <thead className="border-b border-[var(--ha-line)] text-[var(--ha-muted)]"><tr>
+          {(ind ? ["Waktu close", "Market / engine", "Sumber", "Side", "Entry", "Exit", "Hasil"] : ["Closed at", "Market / engine", "Source", "Side", "Entry", "Exit", "Result"]).map(h => <th key={h} className="px-3 py-3">{h}</th>)}
+        </tr></thead>
+        <tbody>{visible.map(({signal: r, source}) => <tr key={`${source}:${r.id}`} className="border-b border-[var(--ha-line)] last:border-b-0">
+          <td className="whitespace-nowrap px-3 py-3">{formatWhenLong(r.closed_at, locale)}</td>
+          <td className="px-3 py-3"><b>{r.symbol}</b><div className="text-[11px] text-[var(--ha-muted)]">{engineCopy(locale, r.engine ?? "alpha-v1")?.name ?? r.engine}</div></td>
+          <td className="px-3 py-3"><span className={`text-[10px] font-bold uppercase ${source === "backtest" ? "text-[#f5b544]" : "text-[var(--ha-bull)]"}`}>{source === "backtest" ? "Backtest" : "Live"}</span></td>
+          <td className="px-3 py-3">{r.side}</td>
+          <td className="px-3 py-3 tabular-nums">{price(r.entry)}</td>
+          <td className="px-3 py-3 tabular-nums">{price(r.exit_price)}</td>
+          <td className={`px-3 py-3 font-semibold tabular-nums ${Number(r.result_r) > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-ink)]"}`}>{formatR(r.result_r === null ? null : Number(r.result_r))}</td>
+        </tr>)}
+        {!visible.length && <tr><td colSpan={7} className="px-3 py-8 text-center text-[var(--ha-muted)]">{ind ? "Belum ada histori." : "No history yet."}</td></tr>}</tbody>
+      </table>
+    </div>
+    <nav aria-label={ind ? "Halaman histori" : "History pages"} className="mt-3 flex items-center justify-between gap-3 text-[12px]">
+      {currentPage > 1 ? <Link href={href(selectedMonth, currentPage - 1)} className="rounded border border-[var(--ha-line)] px-3 py-2">← {ind ? "Sebelumnya" : "Previous"}</Link> : <span/>}
+      <span className="text-[var(--ha-muted)]">{currentPage} / {maxPage} · {filtered.length.toLocaleString(ind ? "id-ID" : "en-US")}</span>
+      {currentPage < maxPage ? <Link href={href(selectedMonth, currentPage + 1)} className="rounded border border-[var(--ha-line)] px-3 py-2">{ind ? "Berikutnya" : "Next"} →</Link> : <span/>}
+    </nav>
+  </section>;
+}
+
+export default async function TrackRecordPage({ searchParams }: { searchParams: Promise<{ month?: string | string[]; page?: string | string[] }> }) {
   const locale = await getLocale();
   const t = dictionary[locale];
+  const params = await searchParams;
   const [all, simulated] = await Promise.all([getClosedSignals(), getSimSignals()]);
   // Include retired engines as well, so unsuccessful historical strategies are not hidden.
   const historical = simulated?.filter(r => r.filled_at && r.closed_at && r.result_r !== null) ?? [];
@@ -71,6 +136,8 @@ export default async function TrackRecordPage() {
       <div className="mt-6 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] p-5 text-[13px] leading-6 text-[var(--ha-muted)]">
         <b className="text-[var(--ha-ink)]">{t.track.categoriesLead}</b> {[...CRYPTO_ENGINES, ...GOLD_ENGINES].map(id => `${engineCopy(locale, id)?.name ?? id} (${engineCopy(locale, id)?.perDay ?? ""})`).join(", ")}. {t.track.categoriesBody}
       </div>
+
+      <Timeline history={simulated === null ? null : historical} live={all} month={typeof params.month === "string" ? params.month : undefined} page={typeof params.page === "string" ? params.page : undefined} locale={locale}/>
 
       <section className="mt-8">
         <h2 className="text-[22px] font-bold">{locale === "id" ? "Histori strategi · sejak Juni 2026" : "Strategy history · since June 2026"}</h2>
