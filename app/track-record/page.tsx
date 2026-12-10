@@ -5,7 +5,7 @@ import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { getClosedSignals } from "@/lib/track-record";
 import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
 import { JOURNEY } from "@/lib/trading/v2/stake";
-import { CRYPTO_ENGINES, GOLD_ENGINES, isCryptoEngine, isGoldEngine } from "@/lib/trading/v2/signal-feed";
+import { CRYPTO_ENGINES, GOLD_ENGINES, isCryptoEngine, isGoldEngine, isRetiredEngine } from "@/lib/trading/v2/signal-feed";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary } from "@/lib/i18n/dictionary";
 import { getLocale } from "@/lib/i18n/server";
@@ -50,7 +50,7 @@ export default async function TrackRecordPage() {
           const mine = rows.filter(r => r.engine === id);
           const engine = engineCopy(locale, id);
           return <section key={id} className="mt-10">
-            <h2 className="text-[18px] font-bold">{engine?.name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}</span></h2>
+            <h2 className="text-[18px] font-bold">{engine?.name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}{isRetiredEngine(id) ? ` · ${t.track.retired}` : ""}</span></h2>
             <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{engine?.style}</p>
             {mine.length ? <><Stats rows={mine} usd={usd} t={t}/><SignalTable rows={mine} usd={usd} t={t} locale={locale}/></>
               : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
@@ -71,7 +71,7 @@ export default async function TrackRecordPage() {
             const mine = goldRows.filter(r => r.engine === id);
             const engine = engineCopy(locale, id);
             return mine.length ? <section key={id} className="mt-8">
-              <h3 className="text-[16px] font-bold">{engine?.name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}</span></h3>
+              <h3 className="text-[16px] font-bold">{engine?.name} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}{isRetiredEngine(id) ? ` · ${t.track.retired}` : ""}</span></h3>
               <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{engine?.style}</p>
               <Stats rows={mine} usd={usdGold} t={t}/><SignalTable rows={mine} usd={usdGold} t={t} locale={locale}/>
             </section> : null;

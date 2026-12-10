@@ -43,6 +43,12 @@ export const CRYPTO_ENGINES = ["trend-d1", "swing-4h", "intraday-15m"] as const;
 /** Gold (Bybit XAUUSDT) engines, published by the gold-lab Edge Function. Result R is before costs. */
 export const GOLD_ENGINES = ["gold-scalp-5m", "gold-scalp-15m", "gold-grid", "gold-ny-5m", "gold-swing-4h", "gold-trend-d1"] as const;
 export const LIVE_ENGINES = [...CRYPTO_ENGINES, ...GOLD_ENGINES] as const;
+/** Engines that stopped publishing (10 Dec 2026: lost money in the 6-month replay). Their history stays visible. */
+export const RETIRED_ENGINES = ["intraday-15m", "gold-scalp-5m", "gold-scalp-15m"] as const;
+export const isRetiredEngine = (e: string) => (RETIRED_ENGINES as readonly string[]).includes(e);
+/** Engines still publishing new signals, per market. */
+export const ACTIVE_CRYPTO_ENGINES = CRYPTO_ENGINES.filter(e => !isRetiredEngine(e));
+export const ACTIVE_GOLD_ENGINES = GOLD_ENGINES.filter(e => !isRetiredEngine(e));
 export const isGoldEngine = (e: string) => (GOLD_ENGINES as readonly string[]).includes(e);
 export const isCryptoEngine = (e: string) => (CRYPTO_ENGINES as readonly string[]).includes(e);
 export type EngineInfo = { name: string; short: string; tf: string; perDay: string; style: string; retired?: string };

@@ -14,6 +14,7 @@
 //  ny5     V12 NY session (13-18 UTC weekdays) 5m two-bar rejection with 1h/4h trend, stop
 //          max(2.5 ATR5, 0.75 ATR1h), target 1.5R, max 4h.
 //  sc15    M15 RSI(2) pullback in the 4h trend, limit 0.2 ATR, stop 1 ATR, target 0.25R, max 12h.
+//          RETIRED 10 Dec 2026: negative after broker spread in research and replay. Open trades still settle.
 //  sc5     M5 RSI(2) pullback in the 1h trend, limit 0.2 ATR, stop 3 ATR, target 0.25R, max 4h.
 //          RETIRED 10 Dec 2026: lost money in the 6-month replay even before costs. Open trades still settle.
 //  h4      4h breakout of 20 bars with EMA50/200, stop 2 ATR, BE at +1R, half at +1.5R, trail 3 ATR.
@@ -32,7 +33,7 @@ type K = { t: number; o: number; h: number; l: number; c: number };
 type Bars = { t: number[]; o: number[]; h: number[]; l: number[]; c: number[]; ms: number; atr: number[]; ema20: number[]; ema50: number[]; ema200: number[]; rsi2: number[] };
 type Engine = "grid15" | "ny5" | "sc15" | "sc5" | "h4" | "d1";
 /** Engines that no longer publish new signals. */
-const RETIRED: readonly Engine[] = ["sc5"];
+const RETIRED: readonly Engine[] = ["sc5", "sc15"];
 type Row = { id: string; engine: Engine; side: Side; signal_at: string; entry: string; stop: string; target: string | null; levels: number[] | null;
   status: "PENDING" | "OPEN"; filled_at: string | null; state: Record<string, unknown>; checked_until: string | null };
 

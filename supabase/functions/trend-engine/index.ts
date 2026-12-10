@@ -5,15 +5,17 @@
 //   - at each daily close (00:00 UTC): daily close above the highest high of the prior
 //     20 days -> LONG; below the lowest low of the prior 20 days -> SHORT;
 //   - entry at the next 1h open; initial stop 2 x ATR14 (daily) from entry;
-//   - exit when a daily close crosses the opposite 10-day channel, or when the stop is hit
-//     (checked on 1h candles; a gap through the stop fills at the candle open);
+//   - exit when the stop is hit (checked on 1h candles; a gap through the stop fills at the candle open).
+//     Since 10 Dec 2026 the stop steps every daily close to the prior 10-day low (long) / high (short),
+//     only ever tighter (research: lib/trading/sim/research-trend-exit.ts, variant ch10). It used to wait
+//     for a daily close through that channel.
 //   - one open trade per symbol, at most 5 per side, symbols in the fixed research order.
 // The correlation cap counts this engine's own book. Trend shorts do not consume
 // the swing or intraday cap, and those books do not consume the trend cap.
 // Every write carries the header x-engine: trend-d1 (the table guard only lets this engine
 // touch trend rows).
 // The protective stop moves to breakeven (entry ± 0.15%) once price trades +1R.
-// The daily channel exit is unchanged. Deploy with the CLI so the exit-policy import bundles.
+// Deploy with scripts/build-trend-edge.sh (bundles the lib imports into one file).
 import { EXIT_PROFILES, blendedR, statusForClose, stepExit } from "../../../lib/trading/v2/exit-policy.ts";
 import { INITIAL_STOP, initialStop } from "../../../lib/trading/v2/initial-stop.ts";
 import { correlationAllows } from "../../../lib/trading/v2/correlation-cap.ts";
@@ -94,7 +96,7 @@ async function settle(row: Row, now: number) {
     klines(row.symbol, "60", 1000, now, from),
     klines(row.symbol, "D", 40, now),
   ]);
-  const close = async (at: number, price: number, reason: "stop" | "breakeven" | "channel") => {
+  const close = async (at: number, price: number, reason: "stop" | "breakeven" | "trail" | "channel") => {
     const r = reason === "channel"
       ? (dir * (price - entry)) / Math.abs(entry - initialStop)
       : blendedR(state, price, profile.partialFraction);
@@ -109,37 +111,30 @@ async function settle(row: Row, now: number) {
   };
   let checked = from;
   let stopMoved = false;
+  /** Move the stop to the 10-day channel that ends before daily index `upTo`, only tighter. */
+  const stepToChannel = (d: K[], upTo: number) => {
+    const { hh, ll } = channel(d, upTo, 10);
+    const level = long ? ll : hh;
+    if (!Number.isFinite(level) || !(long ? level > state.stop : level < state.stop)) return false;
+    state = { ...state, stop: level, phase: "trailing" };
+    return true;
+  };
   for (const b of bars) {
     if (b.t < from) continue;
     const step = stepExit(state, { open: b.o, high: b.h, low: b.l, close: b.c, time: b.t, durationMs: H }, 0, profile, null);
     state = step.state;
     if (step.stopMoved) stopMoved = true;
-    if (step.close) return close(b.t + H, step.close.price, step.close.reason === "breakeven" ? "breakeven" : "stop");
+    if (step.close) return close(b.t + H, step.close.price, step.close.reason === "breakeven" ? "breakeven" : step.close.reason === "trail" ? "trail" : "stop");
     const end = b.t + H;
     if (end % DAY === 0) {
       const i = daily.findIndex(d => d.t + DAY === end);
-      if (i >= 10) {
-        const { hh, ll } = channel(daily, i, 10);
-        if (long ? daily[i].c < ll : daily[i].c > hh) return close(end, b.c, "channel");
-      }
+      if (i >= 9 && stepToChannel(daily, i + 1)) stopMoved = true;
     }
     checked = end;
   }
-  // Channel exit does not depend on the 1h cursor. The minute watcher advances
-  // last_checked_at, which would otherwise skip the candle that closes the day.
-  const lastDaily = daily.length ? daily[daily.length - 1] : null;
-  if (lastDaily && lastDaily.t + DAY > Date.parse(row.filled_at) && daily.length >= 11) {
-    const i = daily.length - 1;
-    const { hh, ll } = channel(daily, i, 10);
-    if (long ? lastDaily.c < ll : lastDaily.c > hh) return close(lastDaily.t + DAY, lastDaily.c, "channel");
-  }
-  // Level that ends the trade at the next daily close (shown to users as the trailing exit).
-  const last = daily.length - 1;
-  let exitLevel: number | null = null;
-  if (last >= 9) {
-    const { hh, ll } = channel(daily, last + 1, 10);
-    exitLevel = long ? ll : hh;
-  }
+  // The 1h cursor can be past a daily close the minute watcher already consumed; step from the last closed day too.
+  if (daily.length >= 10 && daily[daily.length - 1].t + DAY > Date.parse(row.filled_at) && stepToChannel(daily, daily.length)) stopMoved = true;
+  const exitLevel = state.stop;
   await rest(`ha_signals?id=eq.${row.id}`, { method: "PATCH", body: JSON.stringify({
     last_checked_at: new Date(checked).toISOString(), exit_level: exitLevel,
     current_stop: state.stop, stop_phase: state.phase, reached_1r: state.reached1R,
@@ -189,7 +184,7 @@ async function scan(now: number, open: { symbol: string; side: Side }[]) {
         reasons: [
           side === "LONG" ? "Close harian menembus high 20 hari" : "Close harian menembus low 20 hari",
           `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 6%), pindah ke breakeven setelah +1R`,
-          side === "LONG" ? "Exit saat close harian di bawah low 10 hari" : "Exit saat close harian di atas high 10 hari",
+          side === "LONG" ? "Stop digeser tiap hari ke low 10 hari (hanya naik)" : "Stop digeser tiap hari ke high 10 hari (hanya turun)",
         ],
       });
       busy.add(symbol);

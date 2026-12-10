@@ -10,7 +10,7 @@ import PushToggle from "@/components/account/push-toggle";
 import type { TopWin } from "@/lib/trading/v2/signal-feed";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
-import { CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { liveStop, markR } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, journey } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
@@ -25,7 +25,7 @@ type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 /** Market first (Crypto | Gold XAU), then the trading style inside that market. */
 type Market = "crypto" | "gold";
 type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | (typeof GOLD_ENGINES)[number];
-const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: CRYPTO_ENGINES, gold: GOLD_ENGINES };
+const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: ACTIVE_CRYPTO_ENGINES, gold: ACTIVE_GOLD_ENGINES };
 const inCat = (s: FeedSignal, c: Cat) => c === "all" || s.engine === c;
 /** Gold Grid: stage 2 and 3 prices, read from the signal's published reasons. */
 function gridStages(s: FeedSignal): [string, string] | null {

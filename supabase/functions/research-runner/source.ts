@@ -1,6 +1,9 @@
 // Source for the Supabase Edge Function `research-runner` (verify_jwt = false, x-cron-secret).
 // Small research jobs that need Bybit history. Bundled by scripts/build-research-edge.sh.
 //   {mode:"trend-research", symbol}   Trend Harian exit variants -> ha_research_trades
+//   {mode:"intra2", symbol, tf}       intraday round 2 (5m also writes 10m) -> ha_research_trades
+import { RESEARCH2_RUN, runIntradayResearch2 } from "../../../lib/trading/sim/research-intraday2.ts";
+import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
 import { TREND_FROM, TREND_RUN, runTrendExitResearch } from "../../../lib/trading/sim/research-trend-exit.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -64,14 +67,33 @@ async function trendResearch(symbol: string) {
   return { symbol, trades: trades.length, days: d.length, hours: h1.length };
 }
 
+async function intra2(symbol: string, tf: string) {
+  const now = Date.now();
+  const iv: Record<string, [string, number]> = { "5m": ["5", 5 * MIN], "15m": ["15", 15 * MIN], "30m": ["30", 30 * MIN], "1h": ["60", H] };
+  if (!iv[tf]) throw new Error("unknown tf");
+  const [code, ms] = iv[tf];
+  const htfMs = tf === "1h" ? 4 * H : H;
+  const [bars, htf] = await Promise.all([
+    range(symbol, code, RESEARCH_FROM - 400 * ms, Math.min(now, RESEARCH_TO + 3 * DAY)),
+    range(symbol, htfMs === H ? "60" : "240", RESEARCH_FROM - 80 * htfMs, Math.min(now, RESEARCH_TO + 3 * DAY)),
+  ]);
+  const trades = runIntradayResearch2(symbol, tf, ms, bars, htf, htfMs);
+  if (tf === "5m") trades.push(...runIntradayResearch2(symbol, "10m", 10 * MIN, aggregate(bars, 10 * MIN), htf, htfMs));
+  const tfs = tf === "5m" ? "(5m,10m)" : `(${tf})`;
+  await rest(`ha_research_trades?run=eq.${RESEARCH2_RUN}&symbol=eq.${symbol}&tf=in.${tfs}`, { method: "DELETE" });
+  await insertRows("ha_research_trades", trades.map(t => ({ run: RESEARCH2_RUN, ...t })));
+  return { symbol, tf, trades: trades.length, bars: bars.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
   const ok = await (await rest("rpc/ha_verify_cron_secret", { method: "POST", body: JSON.stringify({ p_secret: secret }), headers: { Prefer: "" } })).json().catch(() => false);
   if (ok !== true) return Response.json({ ok: false }, { status: 401 });
-  const b = await req.json().catch(() => ({})) as { mode?: string; symbol?: string };
+  const b = await req.json().catch(() => ({})) as { mode?: string; symbol?: string; tf?: string };
   try {
-    if (b.mode !== "trend-research") throw new Error("unknown mode");
-    return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
+    if (b.mode === "trend-research") return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
+    if (b.mode === "intra2") return Response.json({ ok: true, ...(await intra2(String(b.symbol), String(b.tf))) });
+    throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
 });
