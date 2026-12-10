@@ -6,10 +6,12 @@
 //   {mode:"crypto", engine, symbol, from, to}  one symbol of one crypto engine -> ha_sim_candidates
 //   {mode:"select", engine}                    book rules over all candidates -> ha_sim_signals
 //   {mode:"gold", engine, from, to}            one gold engine -> ha_sim_signals
+//   {mode:"research", symbol, tf}              intraday research (5m also writes 10m) -> ha_research_trades
 import {
   INTRA, SWING, TREND, intradayCandidates, selectCandidates, swingCandidates, trendCandidates, type K, type SimRow,
 } from "../../../lib/trading/sim/crypto.ts";
 import { GOLD_PUB, goldSim, type GoldEngine } from "../../../lib/trading/sim/gold.ts";
+import { RESEARCH_FROM, RESEARCH_RUN, RESEARCH_TO, aggregate, runIntradayResearch } from "../../../lib/trading/sim/research-intraday.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
@@ -108,6 +110,24 @@ async function gold(engine: GoldEngine, from: number, to: number) {
   return { engine: GOLD_PUB[engine].id, published: rows.length, bars5: k5.length, first5: k5[0] ? new Date(k5[0].t).toISOString() : null };
 }
 
+async function research(symbol: string, tf: string) {
+  const now = Date.now(), M = MIN;
+  const iv: Record<string, [string, number]> = { "5m": ["5", 5 * M], "15m": ["15", 15 * M], "30m": ["30", 30 * M], "1h": ["60", H] };
+  if (!iv[tf]) throw new Error("unknown tf");
+  const [code, ms] = iv[tf];
+  const htfMs = tf === "1h" ? 4 * H : H;
+  const [bars, htf] = await Promise.all([
+    range(symbol, code, RESEARCH_FROM - 200 * ms, Math.min(now, RESEARCH_TO + 3 * DAY)),
+    range(symbol, htfMs === H ? "60" : "240", RESEARCH_FROM - 80 * htfMs, Math.min(now, RESEARCH_TO + 3 * DAY)),
+  ]);
+  const trades = runIntradayResearch(symbol, tf, ms, bars, htf, htfMs);
+  if (tf === "5m") trades.push(...runIntradayResearch(symbol, "10m", 10 * M, aggregate(bars, 10 * M), htf, htfMs));
+  const tfs = tf === "5m" ? "(5m,10m)" : `(${tf})`;
+  await rest(`ha_research_trades?run=eq.${RESEARCH_RUN}&symbol=eq.${symbol}&tf=in.${tfs}`, { method: "DELETE" });
+  await insertRows("ha_research_trades", trades.map(t => ({ run: RESEARCH_RUN, ...t })));
+  return { symbol, tf, trades: trades.length, bars: bars.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -119,6 +139,7 @@ Deno.serve(async (req) => {
     const out = b.mode === "crypto" ? await crypto(String(b.engine), String(b.symbol), from, to)
       : b.mode === "select" ? await select(String(b.engine))
       : b.mode === "gold" ? await gold(b.engine as GoldEngine, from, to)
+      : b.mode === "research" ? await research(String(b.symbol), String((b as { tf?: string }).tf))
       : (() => { throw new Error("unknown mode"); })();
     return Response.json({ ok: true, ...out });
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
