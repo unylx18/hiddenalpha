@@ -47,7 +47,7 @@ export function EquityCurve({ rows, t, locale, id = "trc", sim = false }: { rows
   </figure>;
 }
 
-export function SignalTable({ rows: all, usd, t, locale, sim = false, limit, backtestIds }: { rows: ClosedSignal[]; usd: Usd; t: Dictionary; locale: Locale; sim?: boolean; limit?: number; backtestIds?: ReadonlySet<string> }) {
+export function SignalTable({ rows: all, usd, t, locale, sim = false, limit }: { rows: ClosedSignal[]; usd: Usd; t: Dictionary; locale: Locale; sim?: boolean; limit?: number }) {
   const when = (iso: string | null) => formatWhenLong(iso, locale);
   const rows = limit ? all.slice(0, limit) : all;
   return <>
@@ -57,7 +57,7 @@ export function SignalTable({ rows: all, usd, t, locale, sim = false, limit, bac
       const v = usd(r), win = v > 0;
       return <li key={r.id} className={"flex items-center gap-3 px-4 py-3 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "opacity-75")}>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">{(sim || backtestIds?.has(r.id)) && <SimBadge/>}<b>{r.symbol.replace("USDT", "")}</b>
+          <div className="flex items-center gap-2">{sim && <SimBadge/>}<b>{r.symbol.replace("USDT", "")}</b>
             <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{r.side}</span></div>
           <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{when(r.signal_at)} → {when(r.closed_at)}</div>
           <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">{t.signal.entry} {px(r.entry)} · {t.signal.exitInline(px(r.exit_price))}</div>
@@ -81,7 +81,7 @@ export function SignalTable({ rows: all, usd, t, locale, sim = false, limit, bac
           const v = usd(r), win = v > 0;
           return <tr key={r.id} className={"border-b border-[var(--ha-line)] last:border-b-0 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "text-[var(--ha-muted)]")}>
             <td className="whitespace-nowrap px-4 py-3 text-[var(--ha-muted)]">{when(r.signal_at)}</td>
-            <td className="px-4 py-3 font-semibold">{(sim || backtestIds?.has(r.id)) && <SimBadge/>}{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
+            <td className="px-4 py-3 font-semibold">{sim && <SimBadge/>}{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
             <td className={"px-4 py-3 font-bold " + (win ? "" : "opacity-70 ") + (r.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.side}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.entry)}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.stop)}</td>
