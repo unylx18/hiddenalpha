@@ -4,9 +4,9 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
 import { formatR } from "@/lib/trading/v2/closed-trade";
-import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { isGoldEngine, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { liveStop, markR } from "@/lib/trading/v2/signal-row";
-import { formatUsd, journey } from "@/lib/trading/v2/stake";
+import { formatUsd } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { localeTag } from "@/lib/i18n/locale";
 import { cancelText, engineCopy, formatWhen, pendingText, sizeText, stopPhaseText } from "@/lib/i18n/trade-copy";
@@ -14,6 +14,7 @@ import CoinIcon from "./coin-icon";
 import SignalChart from "./signal-chart";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
+import { useStrategyAccount } from "./use-strategy-account";
 
 const termTf = (tf: string) => (["15m", "4h", "1d"].includes(tf) ? tf : "1h");
 
@@ -96,6 +97,7 @@ export default function SignalDetail({ id }: { id: string }) {
   const { t, locale } = useI18n();
   const when = (iso: string | null) => formatWhen(iso, locale) + (iso ? " WIB" : "");
   const feed = useSignalFeed(30_000);
+  const { jc, jg, backtest, backtestError } = useStrategyAccount(feed.history);
   const [own, setOwn] = useState<FeedSignal | null>(null);
   const [missing, setMissing] = useState(false);
   const fromFeed = feed.history.find(x => x.id === id) ?? null;
@@ -128,8 +130,9 @@ export default function SignalDetail({ id }: { id: string }) {
   const long = s.side === "LONG";
   const rr = s.takeProfit !== null ? Math.abs(s.takeProfit - s.entry) / Math.abs(s.entry - s.stop) : null;
   const closed = s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT";
-  const j = journey(feed.history);
-  const usd = j.byId.get(s.id) ?? null;
+  const j = isGoldEngine(s.engine) ? jg : jc;
+  // Never display a live-only fallback while the full model is loading or unavailable.
+  const usd = backtest !== null && !backtestError ? j.byId.get(s.id) ?? null : null;
   const price = prices.get(s.symbol) ?? null;
 
   return <main className="min-w-0">
@@ -162,6 +165,7 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
           {closed && usd !== null && <div className="ml-auto text-right">
+            <div className="text-[10px] text-[var(--ha-faint)]">Model P&L</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>
