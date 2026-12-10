@@ -14,3 +14,4 @@ create table if not exists public.ha_research_trades (
 create index if not exists ha_research_trades_run on public.ha_research_trades (run, rule, tf, signal_at);
 alter table public.ha_research_trades enable row level security;
 revoke all on public.ha_research_trades from anon, authenticated;
+alter table public.ha_research_trades add column if not exists hold_h int;

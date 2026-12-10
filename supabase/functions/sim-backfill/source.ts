@@ -6,11 +6,13 @@
 //   {mode:"crypto", engine, symbol, from, to}  one symbol of one crypto engine -> ha_sim_candidates
 //   {mode:"select", engine}                    book rules over all candidates -> ha_sim_signals
 //   {mode:"gold", engine, from, to}            one gold engine -> ha_sim_signals
+//   {mode:"trend-research", symbol}            Trend Harian exit variants -> ha_research_trades
 //   {mode:"research", symbol, tf}              intraday research (5m also writes 10m) -> ha_research_trades
 import {
   INTRA, SWING, TREND, intradayCandidates, selectCandidates, swingCandidates, trendCandidates, type K, type SimRow,
 } from "../../../lib/trading/sim/crypto.ts";
 import { GOLD_PUB, goldSim, type GoldEngine } from "../../../lib/trading/sim/gold.ts";
+import { TREND_FROM, TREND_RUN, runTrendExitResearch } from "../../../lib/trading/sim/research-trend-exit.ts";
 import { RESEARCH_FROM, RESEARCH_RUN, RESEARCH_TO, aggregate, runIntradayResearch } from "../../../lib/trading/sim/research-intraday.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -128,6 +130,15 @@ async function research(symbol: string, tf: string) {
   return { symbol, tf, trades: trades.length, bars: bars.length };
 }
 
+async function trendResearch(symbol: string) {
+  const now = Date.now();
+  const [d, h1] = await Promise.all([range(symbol, "D", TREND_FROM - 60 * DAY, now), range(symbol, "60", TREND_FROM, now)]);
+  const trades = runTrendExitResearch(symbol, d, h1);
+  await rest(`ha_research_trades?run=eq.${TREND_RUN}&symbol=eq.${symbol}`, { method: "DELETE" });
+  await insertRows("ha_research_trades", trades.map(t => ({ run: TREND_RUN, ...t })));
+  return { symbol, trades: trades.length, days: d.length, hours: h1.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -139,6 +150,7 @@ Deno.serve(async (req) => {
     const out = b.mode === "crypto" ? await crypto(String(b.engine), String(b.symbol), from, to)
       : b.mode === "select" ? await select(String(b.engine))
       : b.mode === "gold" ? await gold(b.engine as GoldEngine, from, to)
+      : b.mode === "trend-research" ? await trendResearch(String(b.symbol))
       : b.mode === "research" ? await research(String(b.symbol), String((b as { tf?: string }).tf))
       : (() => { throw new Error("unknown mode"); })();
     return Response.json({ ok: true, ...out });
