@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
 import { TierBadge } from "./tier-badge";
@@ -137,6 +137,10 @@ function heldFor(s: FeedSignal, hours: (n: number) => string, days: (n: number) 
   return h < 24 ? hours(Math.max(1, Math.round(h))) : days(Math.round(h / 24));
 }
 
+function ReplayTag() {
+  return <span className="inline-flex rounded border border-[#f5b544]/40 px-1.5 py-0.5 text-[9px] font-semibold text-[#f5b544]">Backtest</span>;
+}
+
 /** Small category badge: "Intraday 15m". */
 function EngineTag({ engine, tier }: { engine: string; tier?: "vip" | "vvip" }) {
   const { locale } = useI18n();
@@ -170,7 +174,7 @@ function TopWins({ wins }: { wins: TopWin[] }) {
 /** Signals published since 00:00 WIB today. */
 const todayWib = (items: FeedSignal[], now: number) => {
   const start = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
-  return items.filter(s => Date.parse(s.signalAt) >= start).length;
+  return items.filter(s => s.source === "live" && Date.parse(s.signalAt) >= start).length;
 };
 
 
@@ -195,6 +199,8 @@ function Hero({
   const { t, locale } = useI18n();
   const j = useMemo(() => journey(all), [all]);
   const closed = items.filter(isClosed);
+  const historical = closed.filter(s => s.source === "replay").length;
+  const model = all.some(s => s.source === "replay");
   const st = feedStats(items);
   const part = closed.reduce((sum, s) => sum + usd(s), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => usd(s) > (b ? usd(b) : 0) ? s : b, null);
@@ -219,7 +225,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{t.signal.executionAccount} · {t.signal.realizedBalance}</div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={model ? (locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance") : t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{model ? (locale === "id" ? "Strategy Account · Saldo Model (Backtest + Live)" : "Strategy Account · Model Balance (Backtest + Live)") : <>{t.signal.executionAccount} · {t.signal.realizedBalance}</>}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -242,7 +248,8 @@ function Hero({
         </div>)}
       </div>
     </div>
-    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b> · {t.signal.closedSignals(st.closed)}</div>
+    <div className="mt-2 flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]"><Clock3 size={12} className="text-[var(--ha-cyan)]"/><b className="text-[var(--ha-muted)]">{t.signal.monitoring}</b> · {t.signal.closedSignals(st.closed)}{historical > 0 ? ` (${historical.toLocaleString()} backtest · ${(st.closed - historical).toLocaleString()} live)` : ""}</div>
+    {model && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{locale === "id" ? "Model strategi sejak Juni 2026; bukan saldo atau P&L eksekusi broker." : "Strategy model since June 2026; not broker-executed balance or P&L."}</div>}
     {note && <div className="mt-1 text-[10px] text-[var(--ha-faint)]">{note}</div>}
   </section>;
 }
@@ -260,7 +267,7 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
       {wins.map(s => <div key={s.id} className="min-w-[190px] snap-start rounded-xl border border-[rgba(31,196,127,.35)] bg-[linear-gradient(160deg,rgba(31,196,127,.16),rgba(31,196,127,.03))] px-4 py-3 shadow-[0_0_30px_-12px_rgba(31,196,127,.6)]">
         <div className="flex items-center gap-2">
           <CoinIcon symbol={s.symbol} size={22}/>
-          <span className="font-semibold">{base(s.symbol)}</span>
+          <span className="font-semibold">{base(s.symbol)}</span>{s.source === "replay" && <ReplayTag/>}
           <span className={"ml-auto text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</span>
         </div>
         <div className="mt-2 text-[26px] font-bold leading-none tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_18px_rgba(31,196,127,.5)]">{formatUsd(usd(s))}</div>
@@ -291,7 +298,7 @@ function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
   const rows = [...pairs.entries()].sort((a, b) => b[1].usd - a[1].usd);
   return <div className="grid gap-4 border-b border-[var(--ha-line)] px-4 py-4 lg:grid-cols-[1.4fr_1fr]">
     <div>
-      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{t.signal.journeyResults(formatJourneyCapital(locale), closed.length)} · {formatUsd(run)}</div>
+      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{t.signal.journeyResults(formatJourneyCapital(locale), closed.length)}{closed.some(s => s.source === "replay") ? " · Backtest + Live (model)" : ""} · {formatUsd(run)}</div>
       <svg viewBox={`0 0 ${W} ${Ht}`} preserveAspectRatio="none" className="mt-2 h-[120px] w-full" role="img" aria-label={t.signal.journeyAria}>
         <defs><linearGradient id="eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--ha-bull)" stopOpacity=".35"/><stop offset="1" stopColor="var(--ha-bull)" stopOpacity="0"/></linearGradient></defs>
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
@@ -433,15 +440,14 @@ function MobileStatus({ s, now }: { s: FeedSignal; now: number }) {
 function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedSignal; usd: Usd; now: number; follow: React.ReactNode; price: number | null; equity: number | null; onOpen: () => void }) {
   const { t, locale } = useI18n();
   const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
-  return <li onClick={onOpen} className={"cursor-pointer px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
+  return <li onClick={s.source === "replay" ? undefined : onOpen} className={(s.source === "replay" ? "" : "cursor-pointer ") + "px-3 py-3.5 active:bg-[var(--ha-panel-2)] " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "opacity-75" : "")}>
     <div className="flex items-start gap-2.5">
       <div className="mt-0.5 shrink-0"><CoinIcon symbol={s.symbol} size={32}/></div>
       <div className="min-w-0 flex-1">
-        <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2">
-          <b className="text-[15px]">{base(s.symbol)}</b>
-          <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
-        </Link>
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
+        {s.source === "replay" ? <div className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
+          <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></div> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
+          <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></Link>}
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span>{s.source === "replay" && <ReplayTag/>}<span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
         {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">{t.signal.cancelledAt(formatWhen(s.closedAt, locale))}</div>}
       </div>
       <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
@@ -487,8 +493,33 @@ export default function SignalFeedTable() {
   const account = useAccount();
   const membership = account?.isAdmin ? "vvip" : account?.membership ?? "none";
   const feed = useSignalFeed(30_000);
+  const [backtest, setBacktest] = useState<FeedSignal[] | null>(null);
+  const [backtestError, setBacktestError] = useState(false);
+  const loadBacktest = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const res = await fetch("/api/v2/signals?history=backtest", { cache: "no-store", signal });
+      const j = await res.json();
+      if (!res.ok || !j.success || !Array.isArray(j.history)) throw new Error("Backtest history unavailable");
+      if (!signal?.aborted) {
+        setBacktest((j.history as FeedSignal[]).filter(s => s.source === "replay" && isClosed(s)));
+        setBacktestError(false);
+      }
+    } catch {
+      if (!signal?.aborted) setBacktestError(true);
+    }
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadBacktest(controller.signal);
+    return () => controller.abort();
+  }, [loadBacktest]);
+  const history = useMemo(() => {
+    const ids = new Set(feed.history.map(s => s.id));
+    return [...feed.history, ...(backtest ?? []).filter(s => !ids.has(s.id))]
+      .sort((a, b) => Date.parse(b.signalAt) - Date.parse(a.signalAt) || a.id.localeCompare(b.id));
+  }, [feed.history, backtest]);
   const [filter, setFilter] = useState<Filter>("all");
-  const [expanded, setExpanded] = useState(false);
+  const [shown, setShown] = useState(20);
   const [market, setMarket] = useState<Market>("crypto");
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
@@ -509,8 +540,8 @@ export default function SignalFeedTable() {
   const [now, setNow] = useState(0);
   useEffect(() => { const tick = () => setNow(Date.now()); const t0 = window.setTimeout(tick, 0); const t = window.setInterval(tick, 30_000); return () => { window.clearTimeout(t0); window.clearInterval(t); }; }, []);
   // Crypto and gold each run their own $30,000 journey.
-  const cryptoRows = useMemo(() => feed.history.filter(s => !isGoldEngine(s.engine)), [feed.history]);
-  const goldRows = useMemo(() => feed.history.filter(s => isGoldEngine(s.engine)), [feed.history]);
+  const cryptoRows = useMemo(() => history.filter(s => !isGoldEngine(s.engine)), [history]);
+  const goldRows = useMemo(() => history.filter(s => isGoldEngine(s.engine)), [history]);
   const jc = useMemo(() => journey(cryptoRows), [cryptoRows]);
   const jg = useMemo(() => journey(goldRows), [goldRows]);
   const jOf = (s: FeedSignal) => isGoldEngine(s.engine) ? jg : jc;
@@ -522,7 +553,7 @@ export default function SignalFeedTable() {
     : filter === "active" ? s.status === "OPEN"
     : filter === "cancelled" ? s.status === "EXPIRED"
     : isClosed(s));
-  const visibleRows = expanded ? rows : rows.slice(0, 20);
+  const visibleRows = rows.slice(0, shown);
   const { loading, error } = feed;
 
   return <main className="min-w-0">
@@ -532,14 +563,14 @@ export default function SignalFeedTable() {
         <p className="text-[11px] text-[var(--ha-faint)]">{t.signal.subtitle}</p>
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <button type="button" onClick={feed.reload} title={t.signal.refresh} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
+        <button type="button" onClick={() => { void feed.reload(); void loadBacktest(); }} title={t.signal.refresh} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
         <span className="hidden lg:block"><SignalBell/></span>
       </div>
     </header>
 
     <nav aria-label={t.signal.categories} className="border-b border-[var(--ha-line)] px-3 md:px-4 lg:px-6">
       <div className="ha-no-scrollbar flex gap-1 overflow-x-auto">
-        {(["crypto", "gold"] as Market[]).map(m => <button key={m} type="button" onClick={() => { setMarket(m); setCat("all"); setExpanded(false); setSym(null); }} aria-current={market === m ? "page" : undefined}
+        {(["crypto", "gold"] as Market[]).map(m => <button key={m} type="button" onClick={() => { setMarket(m); setCat("all"); setShown(20); setSym(null); }} aria-current={market === m ? "page" : undefined}
           className={"shrink-0 border-b-2 px-3 py-2.5 text-[14px] font-semibold transition " + (market === m ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
           {m === "crypto" ? "Crypto" : "Gold XAU"}
           <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{(m === "gold" ? goldRows : cryptoRows).filter(s => s.status === "PENDING" || s.status === "OPEN").length || ""}</span>
@@ -549,7 +580,7 @@ export default function SignalFeedTable() {
         {(["all", ...ENGINES_OF[market]] as Cat[]).map(c => {
           const name = c === "all" ? t.signal.filters.all : (engineCopy(locale, c)?.name ?? c).replace(/^Gold /, "");
           const live = c === "all" ? 0 : marketRows.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length;
-          return <button key={c} type="button" onClick={() => { setCat(c); setExpanded(false); }} aria-pressed={cat === c}
+          return <button key={c} type="button" onClick={() => { setCat(c); setShown(20); }} aria-pressed={cat === c}
             className={"shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition " + (cat === c ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-ink)]" : "border-[var(--ha-line)] text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>
             {name}{live ? <span className="ml-1 tabular-nums text-[var(--ha-faint)]">{live}</span> : null}
           </button>;
@@ -572,13 +603,14 @@ export default function SignalFeedTable() {
         ready={!loading && !error && feed.updatedAt !== null &&
           now - feed.updatedAt < 90_000}
       />
+      {(backtest === null || backtestError) && <p className="text-[11px] text-[var(--ha-muted)]">{backtestError ? (locale === "id" ? "Histori backtest tidak tersedia; saldo live-only ditampilkan jika histori belum dimuat." : "Backtest history unavailable; live-only balance is shown if no history has loaded.") : (locale === "id" ? "Memuat histori sejak Juni…" : "Loading history since June…")}</p>}
       <WinStrip items={items} usd={usd}/>
 
       <section className="ha-panel overflow-hidden">
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
-          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setExpanded(false); }}>{t.signal.filters[f]}</button>)}</div>
-          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => { setSide(f); setExpanded(false); }}>{f === "all" ? t.signal.longShort : f === "LONG" ? t.signal.long : t.signal.short}</button>)}</div>
-          {sym && <button type="button" onClick={() => { setSym(null); setExpanded(false); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
+          <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setShown(20); }}>{t.signal.filters[f]}</button>)}</div>
+          <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => { setSide(f); setShown(20); }}>{f === "all" ? t.signal.longShort : f === "LONG" ? t.signal.long : t.signal.short}</button>)}</div>
+          {sym && <button type="button" onClick={() => { setSym(null); setShown(20); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{t.signal.count(visibleRows.length, rows.length)}</span>
         </div>
         {filter === "closed" && <ResultsPanel items={rows} usd={usd}/>}
@@ -600,12 +632,11 @@ export default function SignalFeedTable() {
             <tbody>
               {visibleRows.map(s => {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
-                return <tr key={s.id} onClick={() => router.push(`/signals/${s.id}`)} className={"cursor-pointer border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
+                return <tr key={s.id} onClick={s.source === "replay" ? undefined : () => router.push(`/signals/${s.id}`)} className={(s.source === "replay" ? "" : "cursor-pointer ") + "border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
                   <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
-                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
-                  <td className="px-4 py-3.5"><Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]">
-                    <CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link></td>
+                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/>{s.source === "replay" && <div className="mt-1"><ReplayTag/></div>}</td>
+                  <td className="px-4 py-3.5">{s.source === "replay" ? <span className="flex items-center gap-2"><CoinIcon symbol={s.symbol} size={22}/><b>{base(s.symbol)}/USDT</b></span> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]"><CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link>}</td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
                   <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">Tahap 2: {gridStages(s)![0]}<br/>Tahap 3 (2× lot): {gridStages(s)![1]}</span>}</td>
                   <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
@@ -621,12 +652,12 @@ export default function SignalFeedTable() {
             </tbody>
           </table>
         </div>}
-        {rows.length > 20 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(v => !v)} className="flex w-full items-center justify-center gap-2 border-t border-[var(--ha-line)] px-4 py-3 text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-panel-2)]">
-          {expanded ? t.signal.showLess : t.signal.showMore(rows.length - 20)}
-          <span aria-hidden="true" className={"transition-transform " + (expanded ? "rotate-180" : "")}>⌄</span>
+        {rows.length > 20 && <button type="button" aria-expanded={shown >= rows.length} onClick={() => setShown(v => v >= rows.length ? 20 : v + 100)} className="flex w-full items-center justify-center gap-2 border-t border-[var(--ha-line)] px-4 py-3 text-[12px] font-semibold text-[var(--ha-cyan)] hover:bg-[var(--ha-panel-2)]">
+          {shown >= rows.length ? t.signal.showLess : t.signal.showMore(Math.min(100, rows.length - shown))}
+          <span aria-hidden="true" className={"transition-transform " + (shown >= rows.length ? "rotate-180" : "")}>⌄</span>
         </button>}
       </section>
-      {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setExpanded(false); }}/>}
+      {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setShown(20); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
         {t.signal.disclaimer}
       </p>
