@@ -42,12 +42,14 @@ function Level({ k, v, cls = "", hint }: { k: string; v: string; cls?: string; h
 /** Share the result card (PNG): native share sheet on phones, otherwise open/download it. */
 function ShareCard({ id, name }: { id: string; name: string }) {
   const { t } = useI18n();
-  const url = `/card/signal/${id}?v=4`;
+  const url = `/card/signal/${id}?v=5`;
   const [busy, setBusy] = useState(false);
   async function share() {
     setBusy(true);
     try {
-      const blob = await (await fetch(url)).blob();
+      const response = await fetch(url, { cache: "no-store" });
+      if (!response.ok) throw new Error("Result card unavailable");
+      const blob = await response.blob();
       const file = new File([blob], `hidden-alpha-${name.replace(/\s+/g, "-").toLowerCase()}.png`, { type: "image/png" });
       const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
       if (nav.canShare?.({ files: [file] })) await nav.share({ files: [file], title: `Hidden Alpha · ${name}` });
@@ -97,7 +99,7 @@ export default function SignalDetail({ id }: { id: string }) {
   const { t, locale } = useI18n();
   const when = (iso: string | null) => formatWhen(iso, locale) + (iso ? " WIB" : "");
   const feed = useSignalFeed(30_000);
-  const { jc, jg, backtest, backtestError } = useStrategyAccount(feed.history);
+  const { jc, jg, history, modelReady, modelError } = useStrategyAccount(feed.history, feed.updatedAt);
   const [own, setOwn] = useState<FeedSignal | null>(null);
   const [missing, setMissing] = useState(false);
   const fromFeed = feed.history.find(x => x.id === id) ?? null;
@@ -110,7 +112,7 @@ export default function SignalDetail({ id }: { id: string }) {
       .catch(() => { if (alive) setMissing(true); });
     return () => { alive = false; };
   }, [id, fromFeed, feed.loading]);
-  const s = fromFeed ?? own;
+  const s = (modelReady ? history.find(x => x.id === id) : null) ?? fromFeed ?? own;
   const prices = useLivePrices(s && (s.status === "OPEN" || s.status === "PENDING") ? [s.symbol] : []);
 
   const teaser = feed.teasers.find(x => x.id === id);
@@ -132,7 +134,7 @@ export default function SignalDetail({ id }: { id: string }) {
   const closed = s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT";
   const j = isGoldEngine(s.engine) ? jg : jc;
   // Never display a live-only fallback while the full model is loading or unavailable.
-  const usd = backtest !== null && !backtestError ? j.byId.get(s.id) ?? null : null;
+  const usd = modelReady ? j.byId.get(s.id) ?? null : null;
   const price = prices.get(s.symbol) ?? null;
 
   return <main className="min-w-0">
@@ -164,6 +166,7 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.floating}</div>
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
+          {closed && !modelReady && <div className="ml-auto text-[11px] text-[var(--ha-faint)]">{modelError ? (locale === "id" ? "P&L belum tersedia" : "P&L unavailable") : t.signal.loadingShort}</div>}
           {closed && usd !== null && <div className="ml-auto text-right">
             <div className="text-[10px] text-[var(--ha-faint)]">Model P&L</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
@@ -204,7 +207,7 @@ export default function SignalDetail({ id }: { id: string }) {
           {e && <p className="mt-3 text-[12px] text-[var(--ha-faint)]">{e.style}</p>}
         </section>}
         <section className="ha-panel flex flex-col gap-2 p-4">
-          {closed && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}
+          {closed && usd !== null && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}
           <Link href={`/terminal?symbol=${s.symbol}&tf=${termTf(s.timeframe)}`} className="ha-btn-primary justify-center"><CandlestickChart size={15}/>{t.signal.openTerminal}</Link>
           <Link href={`/risk?entry=${s.entry}&side=${s.side}&stop=${s.stop}`} className="ha-btn-ghost justify-center"><Calculator size={15}/>{t.signal.sizeCalc}</Link>
         </section>
