@@ -8,9 +8,11 @@
 //   {mode:"scalp30-sim", symbol, from, to}  Scalp 30m preview candidates -> ha_sim_candidates
 //   {mode:"swing-resim", from, to}    Swing 4J replay on the live universe/cap from swingx candidates -> ha_sim_signals
 //   {mode:"select", engine}           book rules for one engine's candidates -> ha_sim_signals
+//   {mode:"mover", symbol}            top-mover 1:1 candidates (run mover-2026-12-11) -> ha_research_mover
 import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
 import { CORE_29, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
 import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
+import { MOVER_FROM, MOVER_TO, moverCandidates } from "../../../lib/trading/sim/research-mover.ts";
 import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
 
@@ -182,6 +184,15 @@ async function swingCompare(from: number, to: number, sizes: number[]) {
   return { rows: rows.length };
 }
 
+/** Top-mover candidates for one pair (see lib/trading/sim/research-mover.ts). */
+async function mover(symbol: string) {
+  const m5 = await range(symbol, "5", MOVER_FROM - DAY - 10 * MIN, Math.min(Date.now(), MOVER_TO + 5 * H));
+  const rows = moverCandidates(m5, MOVER_FROM, MOVER_TO);
+  await rest(`ha_research_mover?symbol=eq.${symbol}`, { method: "DELETE" });
+  for (let i = 0; i < rows.length; i += 2000) await rest("ha_research_mover", { method: "POST", body: JSON.stringify(rows.slice(i, i + 2000).map(r => ({ ...r, symbol }))) });
+  return { symbol, bars: m5.length, candidates: rows.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -191,12 +202,9 @@ Deno.serve(async (req) => {
   try {
     if (b.mode === "trend-sim") return Response.json({ ok: true, ...(await trendSim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
-    if (b.mode === "universe") return Response.json({ ok: true, ...(await universe()) });
-    if (b.mode === "swingx") return Response.json({ ok: true, ...(await swingx(String(b.symbol))) });
-    if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
-    if (b.mode === "swing-compare") return Response.json({ ok: true, ...(await swingCompare(Date.parse(String(b.from)), Date.parse(String(b.to)), Array.isArray(b.sizes) ? b.sizes.map(Number) : [29, 90])) });
+    if (b.mode === "mover") return Response.json({ ok: true, ...(await mover(String(b.symbol))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
