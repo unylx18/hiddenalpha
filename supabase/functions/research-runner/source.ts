@@ -163,10 +163,10 @@ async function swingResim(from: number, to: number, core: boolean, cap?: number)
   return { candidates: all.length, symbols: uni.size, published: chosen.length };
 }
 /** Same window, several universes and caps; stats only -> ha_research_agg (signal "swingcmp"). */
-async function swingCompare(from: number, to: number) {
+async function swingCompare(from: number, to: number, sizes: number[]) {
   const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
   const rows: Record<string, unknown>[] = [];
-  for (const [name, list] of [["core29", [...CORE_29]], ["u90", [...SWING_UNIVERSE]]] as const) {
+  for (const [name, list] of sizes.map(n => [`u${n}`, SWING_UNIVERSE.slice(0, n)] as const)) {
     const uni = new Set<string>(list);
     const mine = all.filter(r => uni.has(r.symbol));
     for (const cap of [5, 10, 20]) {
@@ -177,7 +177,7 @@ async function swingCompare(from: number, to: number) {
       rows.push({ run: SWINGX_RUN, symbol: name, signal: "swingcmp", tf: `cap${cap}`, exit: "6m", split: "hold", n: chosen.length, sum_net: sum, sumsq_net: sq, sum_gross: sum, wins, hold_bars: dd });
     }
   }
-  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingcmp`, { method: "DELETE" });
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingcmp&symbol=in.(${sizes.map(n => `u${n}`).join(",")})`, { method: "DELETE" });
   await insertRows("ha_research_agg", rows);
   return { rows: rows.length };
 }
@@ -196,7 +196,7 @@ Deno.serve(async (req) => {
     if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
-    if (b.mode === "swing-compare") return Response.json({ ok: true, ...(await swingCompare(Date.parse(String(b.from)), Date.parse(String(b.to)))) });
+    if (b.mode === "swing-compare") return Response.json({ ok: true, ...(await swingCompare(Date.parse(String(b.from)), Date.parse(String(b.to)), Array.isArray(b.sizes) ? b.sizes.map(Number) : [29, 90])) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
