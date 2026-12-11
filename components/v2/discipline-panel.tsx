@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { CircleCheck, CircleSlash, OctagonX, Settings2, TriangleAlert } from "lucide-react";
-import { JOURNAL_STORAGE_KEY, decodeJournalStorage } from "@/lib/trading/v2/journal";
+import { JOURNAL_STORAGE_KEY, decodeJournalStorage, realTrades } from "@/lib/trading/v2/journal";
 import {
   DEFAULT_DISCIPLINE_RULES, DISCIPLINE_RULES_STORAGE_KEY, decodeDisciplineRules,
   evaluateDiscipline, validateRuleValue,
@@ -58,7 +58,7 @@ export default function DisciplinePanel({ equityUsd, plannedRiskPercent, planned
   const journalRaw = useSyncExternalStore(subscribe, journalSnapshot, serverJournal);
   const rulesRaw = useSyncExternalStore(subscribe, rulesSnapshot, serverRules);
   const rules = useMemo(() => decodeDisciplineRules(rulesRaw), [rulesRaw]);
-  const trades = useMemo(() => { try { return decodeJournalStorage(journalRaw); } catch { return []; } }, [journalRaw]);
+  const trades = useMemo(() => { try { return realTrades(decodeJournalStorage(journalRaw)); } catch { return []; } }, [journalRaw]);
 
   // Re-evaluate each minute so the local day rolls over without a reload.
   const [now, setNow] = useState(() => new Date());

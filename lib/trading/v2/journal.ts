@@ -5,7 +5,10 @@
  * Forex quantities are base units; XAUUSD quantities are troy ounces.
  */
 export const JOURNAL_STORAGE_KEY = "hiddenalpha:v2:journal:closed-trades";
-export const JOURNAL_MAX_TRADES = 2000;
+export const JOURNAL_MAX_TRADES = 5000;
+/** Simulation trades added from the 6-month backtest carry the "sim-" id prefix and are kept out of real-trade summaries. */
+export const isSimulationTrade = (t: { id: string }) => t.id.startsWith("sim-");
+export const realTrades = <T extends { id: string }>(trades: readonly T[]) => trades.filter(t => !isSimulationTrade(t));
 export const JOURNAL_CSV_COLUMNS = [
   "id", "symbol", "direction", "quantity", "entry", "exit",
   "feesUsd", "openedAt", "closedAt", "riskUsd", "notes",

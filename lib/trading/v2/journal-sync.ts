@@ -79,3 +79,11 @@ export async function importSignalHistory(): Promise<number> {
   await syncJournal();
   return Number(data ?? 0);
 }
+
+/** Add the 6-month simulation to the account journal, marked "sim-" / SIMULASI. Returns how many were new. */
+export async function importSimulation(): Promise<number> {
+  const { data, error } = await createClient().rpc("ha_journal_import_simulation");
+  if (error) throw error;
+  await syncJournal();
+  return Number(data ?? 0);
+}

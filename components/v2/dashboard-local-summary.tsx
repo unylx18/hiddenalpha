@@ -8,7 +8,7 @@ import {
   calculatePortfolioAnalytics, decodeManualPortfolio,
 } from "@/lib/trading/v2/portfolio";
 import {
-  JOURNAL_STORAGE_KEY, calculateJournalStatistics, decodeJournalStorage,
+  JOURNAL_STORAGE_KEY, calculateJournalStatistics, decodeJournalStorage, realTrades,
 } from "@/lib/trading/v2/journal";
 import { panel } from "./instruments";
 
@@ -104,7 +104,7 @@ function PortfolioCard({ snapshot }: { snapshot: string }) {
 function JournalCard({ snapshot }: { snapshot: string }) {
   const state = useMemo(() => {
     try {
-      return { data: calculateJournalStatistics(decodeJournalStorage(snapshot)), error: false };
+      return { data: calculateJournalStatistics(realTrades(decodeJournalStorage(snapshot))), error: false };
     } catch {
       return { data: null, error: true };
     }

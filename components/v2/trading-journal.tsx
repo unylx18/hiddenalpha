@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   BookOpen, Download, FileUp, Pencil, Plus, ShieldAlert,
-  Trash2, TrendingUp, X, Info, History, Loader2,
+  Trash2, TrendingUp, X, Info, History, Loader2, FlaskConical,
 } from "lucide-react";
 import { AssetBadge } from "./brand";
 import { getInstrument, order, type SymbolKey } from "./instruments";
@@ -15,7 +15,8 @@ import {
 } from "@/lib/trading/v2/journal";
 import { useI18n } from "@/components/i18n/provider";
 import { useAccount } from "@/components/account/account-context";
-import { JOURNAL_UPDATE_EVENT, importSignalHistory, saveJournal, syncJournal } from "@/lib/trading/v2/journal-sync";
+import { JOURNAL_UPDATE_EVENT, importSignalHistory, importSimulation, saveJournal, syncJournal } from "@/lib/trading/v2/journal-sync";
+import { isSimulationTrade } from "@/lib/trading/v2/journal";
 
 const UPDATE_EVENT = JOURNAL_UPDATE_EVENT;
 const panel = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
@@ -120,7 +121,10 @@ export default function V2TradingJournal() {
     catch (error) { return { trades: [] as ClosedTrade[], storageError: error instanceof Error ? error.message : "Stored journal cannot be read" }; }
   }, [raw]);
   const trades = decoded.trades;
-  const stats = useMemo(()=>calculateJournalStatistics(trades),[trades]);
+  // Simulation trades (6-month backtest) can be shown with or without the real ones; summaries follow the choice.
+  const [scope, setScope] = useState<"all" | "real" | "sim">("all");
+  const scoped = useMemo(() => trades.filter(t => scope === "all" || (scope === "sim") === isSimulationTrade(t)), [trades, scope]);
+  const stats = useMemo(()=>calculateJournalStatistics(scoped),[scoped]);
   const [form, setForm] = useState<FormData>(blankForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [alert, setAlert] = useState("");
@@ -158,6 +162,13 @@ export default function V2TradingJournal() {
     window.localStorage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new Event(UPDATE_EVENT));
     setAlert(message);
+  }
+
+  async function importSim() {
+    setAlert(""); setError(""); setBusy(true);
+    try { setAlert(j.simImported(await importSimulation())); }
+    catch { setError(j.accountSaveFailed); }
+    finally { setBusy(false); }
   }
 
   async function importSignals() {
@@ -240,7 +251,7 @@ export default function V2TradingJournal() {
     }catch(cause){setError(cause instanceof Error?cause.message:"CSV import failed. No changes were saved.");}
   }
 
-  const visible=trades.filter(t=>symbolFilter==="ALL"||t.symbol===symbolFilter)
+  const visible=scoped.filter(t=>symbolFilter==="ALL"||t.symbol===symbolFilter)
     .sort((a,b)=>b.closedAt.localeCompare(a.closedAt)||b.id.localeCompare(a.id));
   const displayed=showAll?visible:visible.slice(0,25);
   const inputNotes = "Enter completed trades only. Crypto quantity = base units, Forex = currency units, Gold = ounces. Values are USD/USDT-equivalent, not a multi-currency conversion.";
@@ -260,6 +271,10 @@ export default function V2TradingJournal() {
       {error && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">{error}</div>}
       {alert && <div role="status" className="rounded border border-[#14364d] bg-[#0a1e2d] p-3 text-[12px] text-[#8fe6bd]">{alert}</div>}
 
+      <div className="ha-seg" role="group" aria-label={j.scopeLabel}>
+        {(["all", "real", "sim"] as const).map(k => <button key={k} type="button" aria-pressed={scope === k} onClick={() => { setScope(k); setShowAll(false); }}>{j.scope[k]}</button>)}
+      </div>
+      {scope !== "real" && trades.some(isSimulationTrade) && <p className="text-[11px] text-[#f5b544]">{j.simWarning}</p>}
       <div className="grid grid-cols-2 gap-2 md:gap-3 xl:grid-cols-4">
         <SummaryCard label={j.totalClosed} value={String(stats.totalTrades)} note={j.winLoss(stats.wins, stats.losses, stats.breakeven)}/>
         <SummaryCard label={j.netPnl} value={usd(stats.netPnlUsdEquivalent)} note={j.netHint}
@@ -318,7 +333,7 @@ export default function V2TradingJournal() {
         <div className="space-y-4">
           <section className={panel}>
             <h2 className="mb-3 flex items-center gap-2 text-[14px] font-bold"><TrendingUp size={17} className="text-[#1fc47f]"/> Realized performance</h2>
-            <RealizedPnlChart trades={trades}/>
+            <RealizedPnlChart trades={scoped}/>
           </section>
           <section className={panel}>
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#14364d] pb-3">
@@ -326,6 +341,8 @@ export default function V2TradingJournal() {
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={()=>download(exportJournalCsv(trades),"hiddenalpha-v2-journal.csv")}
                   className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb]"><Download size={13}/> Export CSV</button>
+                {account && <button type="button" onClick={()=>void importSim()} disabled={busy || !synced}
+                  className="inline-flex items-center gap-1 rounded border border-[#f5b544]/50 px-3 py-1.5 text-[11px] text-[#f5b544] disabled:opacity-40"><FlaskConical size={13}/> {j.importSim}</button>}
                 {account && <button type="button" onClick={()=>void importSignals()} disabled={busy || !synced}
                   className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb] disabled:opacity-40">{busy ? <Loader2 size={13} className="animate-spin"/> : <History size={13}/>} {j.importSignals}</button>}
                 <button type="button" onClick={()=>fileRef.current?.click()} disabled={Boolean(decoded.storageError)}
@@ -351,7 +368,7 @@ export default function V2TradingJournal() {
                     const pnl=tradeNetPnl(t);
                     return <tr key={t.id} className="border-b border-[#0f2a3d]">
                       <td className="px-2 py-3 text-[#8eb2c5]">{new Date(t.closedAt).toLocaleDateString()}</td>
-                      <td className="px-2 py-3"><span className="inline-flex items-center gap-1"><AssetBadge id={t.symbol as SymbolKey} small/>{t.symbol}</span></td>
+                      <td className="px-2 py-3"><span className="inline-flex items-center gap-1"><AssetBadge id={t.symbol as SymbolKey} small/>{t.symbol}{isSimulationTrade(t) && <span className="rounded border border-[#f5b544]/60 px-1 text-[9px] font-bold text-[#f5b544]">SIM</span>}</span></td>
                       <td className="px-2 py-3">{t.direction}</td>
                       <td className="px-2 py-3">{number(t.quantity)}</td>
                       <td className={"px-2 py-3 font-semibold "+(pnl>=0?"text-[#1fc47f]":"text-[#f0505c]")}>{usd(pnl)}</td>
