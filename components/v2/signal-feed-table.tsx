@@ -631,7 +631,7 @@ export default function SignalFeedTable() {
       </section>
       {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setShown(20); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Gold Scalp 5m dan Intraday 15m diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Gold Scalp 5m and Intraday 15m are archived and excluded."}
+        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Engine nonaktif diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Inactive engines are archived and excluded."}
       </p>
       </>}
     </div>
