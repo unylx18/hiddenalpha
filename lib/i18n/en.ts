@@ -472,7 +472,7 @@ export const enDict = {
     howTitle: "How the simulation is computed",
     how: [
       "Entry, stop, target, cancels (MISSED, stop before entry, time cap) and exits run the same rule code as the live engines.",
-      "Book rules are the same too: one position per pair, republish cooldown, correlation cap and a cap on positions per side (10 for Swing 4H, 5 for the other engines).",
+      "Book rules are the same too: one position per pair, republish cooldown, correlation cap and at most 5 positions per side.",
       "Live manages positions every minute; the simulation uses 1-hour (Swing, Trend) and 5-minute (Gold) candles. When stop and target fall in the same candle, the stop counts.",
       "Gold: the ±30 minute pause around major news is not applied, because the calendar only starts in Dec 2026.",
     ],
@@ -708,7 +708,7 @@ export const enDict = {
     steps: ["Market", "Risk", "Alerts"],
     marketsTitle: "What do you trade?",
     crypto: "Crypto perpetuals",
-    cryptoHint: "BTC, ETH, SOL and hundreds of other coins. Swing signals watch the 60 most liquid coins.",
+    cryptoHint: "BTC, ETH, SOL and hundreds of other coins. Signals watch 29 major coins.",
     forex: "Forex & gold",
     forexHint: "Charts and analysis for XAUUSD, EURUSD and GBPUSD.",
     both: "Both",

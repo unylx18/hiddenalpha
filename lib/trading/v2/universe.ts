@@ -1,7 +1,7 @@
 /**
  * Crypto signal universes (11 Dec 2026).
  * CORE_29: the original Swing 4J list; still used by Trend Harian and the Scalp 30m preview.
- * SWING_UNIVERSE_90: Swing 4J candidate list (live uses the first 60, see SWING_LIVE_UNIVERSE) = CORE_29 first, then the 61 most traded other Bybit USDT
+ * SWING_UNIVERSE_90: Swing 4J candidate list (research only; live uses CORE_29) = CORE_29 first, then the 61 most traded other Bybit USDT
  * perpetuals listed before Nov 2024 (24h turnover on 11 Dec 2026, lowest ≈ $0.8M). The order is the
  * priority when more signals fire at once than the book allows.
  * Research: claude/riset-scalp30-swing-universe-2026-12-11.md (run swingx-2026-12-11). The wider list did not
@@ -20,9 +20,9 @@ export const SWING_UNIVERSE_90 = [...CORE_29,
   "EDUUSDT"] as const;
 /** Open Swing 4J trades allowed per side (was 5). */
 /**
- * Pairs the live Swing 4J engine scans: the first 60 of SWING_UNIVERSE_90 (CORE_29 + 31 by turnover), chosen by Richie
- * on 11 Dec 2026 from the 6-month comparison (60 pairs, cap 10: 6.3/day, +29R, max drawdown 103R before costs).
- * 90 pairs (−196R drawdown) was rolled back the same day.
+ * Pairs the live Swing 4J engine scans: CORE_29, at most 5 positions per side. On 11 Dec 2026 90/20 and 60/10 were
+ * deployed briefly and rolled back the same day at Richie's request (no signal was published under either).
+ * Comparison table: claude/riset-scalp30-swing-universe-2026-12-11.md.
  */
-export const SWING_LIVE_UNIVERSE: readonly string[] = SWING_UNIVERSE_90.slice(0, 60);
-export const SWING_MAX_PER_SIDE = 10;
+export const SWING_LIVE_UNIVERSE: readonly string[] = CORE_29;
+export const SWING_MAX_PER_SIDE = 5;
