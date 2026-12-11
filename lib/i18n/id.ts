@@ -461,7 +461,7 @@ export const idDict = {
     howTitle: "Cara simulasi dihitung",
     how: [
       "Entry, stop, target, batal (MISSED, stop sebelum entry, waktu habis) dan exit memakai kode aturan yang sama dengan engine live.",
-      "Aturan buku juga sama: satu posisi per pair, jeda republish, batas korelasi, dan maksimal 5 posisi per arah.",
+      "Aturan buku juga sama: satu posisi per pair, jeda republish, batas korelasi, dan maksimal posisi per arah (Swing 4 Jam 20, engine lain 5).",
       "Live mengelola posisi tiap 1 menit; simulasi memakai candle 1 jam (Swing, Trend) dan 5 menit (Gold). Kalau stop dan target kena di candle yang sama, dihitung stop.",
       "Gold: jeda ±30 menit di sekitar berita besar tidak diterapkan karena kalender baru tersedia sejak Des 2026.",
     ],
@@ -697,7 +697,7 @@ export const idDict = {
     steps: ["Market", "Risiko", "Alert"],
     marketsTitle: "Apa yang kamu trade?",
     crypto: "Crypto perpetual",
-    cryptoHint: "BTC, ETH, SOL dan ratusan koin lain. Sinyal memantau 29 koin utama.",
+    cryptoHint: "BTC, ETH, SOL dan ratusan koin lain. Sinyal Swing memantau 90 koin paling likuid.",
     forex: "Forex & emas",
     forexHint: "Chart dan analisis XAUUSD, EURUSD, GBPUSD.",
     both: "Keduanya",

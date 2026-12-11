@@ -16,6 +16,7 @@
 // Every write carries x-engine so the table guard lets only this engine touch its own rows.
 // The correlation cap counts this engine's own book. A MISSED or EXPIRED cancel
 // blocks the same symbol and side until REPUBLISH_COOLDOWN elapses.
+import { SWING_MAX_PER_SIDE, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
 import {
   EXIT_PROFILES, blendedPct, blendedR, statusForClose, stepExit,
 } from "../../../lib/trading/v2/exit-policy.ts";
@@ -34,11 +35,8 @@ const BYBIT = "https://api.bybit.id";
 const MIN = 60_000, H = 3_600_000, H4 = 4 * H;
 const SLIP = 0.0002;
 const SWING = "swing-4h", INTRA = "intraday-15m";
-const SWING_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
-  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
-  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
+const SWING_UNIVERSE: readonly string[] = SWING_UNIVERSE_90;
 const INTRA_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
-const MAX_PER_SIDE = 5;
 const M15 = 15 * MIN;
 type Side = "LONG" | "SHORT";
 type K = { t: number; o: number; h: number; l: number; c: number; v: number };
@@ -213,7 +211,7 @@ async function swingScan(now: number, open: SwingRow[]) {
     const row = found.get(symbol);
     if (!row) continue;
     const side = row.side as Side;
-    if (perSide(side) + rows.filter(x => x.side === side).length >= MAX_PER_SIDE) continue;
+    if (perSide(side) + rows.filter(x => x.side === side).length >= SWING_MAX_PER_SIDE) continue;
     if (republishBlocked(cooling, { symbol, side, engine: SWING }, now)) continue;
     if (!correlationAllows([...live, ...accepted], { symbol, side, engine: SWING })) continue;
     accepted.push({ symbol, side, engine: SWING });

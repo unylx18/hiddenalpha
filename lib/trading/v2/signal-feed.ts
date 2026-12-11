@@ -1,3 +1,4 @@
+import { SWING_UNIVERSE_90 } from "./universe.ts";
 /** Shared types and mapping for the public signal feed (server and client). */
 import { isClosedStatus } from "./closed-trade.ts";
 import type { SignalStatus } from "./signal-lifecycle";
@@ -65,10 +66,8 @@ export const ENGINES: Record<string, EngineInfo> = {
   "gold-trend-d1": { name: "Gold Trend Harian", short: "Gold Trend", tf: "1D", perDay: "± 1 / bulan", style: "XAU: momentum 20 hari, trailing stop, ditahan berhari-hari." },
   "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", tf: "1J", perDay: "-", style: "Engine lama, sudah pensiun.", retired: "2026-12-03" },
 };
-/** Coins the signal engines scan (Swing 4J universe; Intraday uses the first 12 of these plus SUI). */
-export const SIGNAL_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
-  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
-  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
+/** Coins the Swing 4J engine scans (90 pairs since 11 Dec 2026; see universe.ts). */
+export const SIGNAL_UNIVERSE: readonly string[] = SWING_UNIVERSE_90;
 export const isLiveEngine = (e: string) => (LIVE_ENGINES as readonly string[]).includes(e);
 
 /** How long a published signal stays actionable (enforced in the database). */

@@ -45,7 +45,8 @@ function Market({ title, rows, engines, window, curveId, t, locale }: {
   </section>;
 }
 
-export default async function SimulationPage() {
+export default async function SimulationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const preview = (await searchParams).preview === "1";
   const locale = await getLocale();
   const t = dictionary[locale];
   const [all, liveAll] = await Promise.all([getSimSignals(), getClosedSignals()]);
@@ -55,7 +56,7 @@ export default async function SimulationPage() {
   // Only engines that still publish: the replay shows what the current rule set would have done.
   const crypto = all ? all.filter(r => isCryptoEngine(r.engine ?? "") && !isRetiredEngine(r.engine ?? "")) : [];
   const gold = all ? all.filter(r => isGoldEngine(r.engine ?? "") && !isRetiredEngine(r.engine ?? "")) : [];
-  const scalp = all ? all.filter(r => r.engine === "scalp-30m") : [];
+  const scalp = all && preview ? all.filter(r => r.engine === "scalp-30m") : [];
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
 

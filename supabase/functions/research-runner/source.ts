@@ -6,8 +6,10 @@
 //   {mode:"swingx", symbol}           Swing 4J candidates 2025 -> Dec 2026 -> ha_sim_candidates (engine "swingx")
 //   {mode:"swingx-stats", top}        caps 5/10/15/20 x top-N universe -> ha_research_agg (signal "swingx")
 //   {mode:"scalp30-sim", symbol, from, to}  Scalp 30m preview candidates -> ha_sim_candidates
+//   {mode:"swing-resim", from, to}    Swing 4J replay on the live universe/cap from swingx candidates -> ha_sim_signals
 //   {mode:"select", engine}           book rules for one engine's candidates -> ha_sim_signals
 import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
+import { CORE_29 } from "../../../lib/trading/v2/universe.ts";
 import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
 import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
@@ -133,7 +135,7 @@ async function swingxStats(top: number) {
   const order = uni.map(u => u.symbol).slice(0, top);
   const inUni = new Set(order);
   const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && inUni.has(r.symbol));
-  const st = universeStats(all, order, SWING_UNIVERSE);
+  const st = universeStats(all, order, CORE_29);
   await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingx&symbol=eq.top${top}`, { method: "DELETE" });
   await insertRows("ha_research_agg", st.map(x => ({ run: SWINGX_RUN, symbol: `top${top}`, signal: "swingx", tf: `cap${x.cap}`, exit: x.set, split: x.split,
     n: x.n, sum_net: x.net, sumsq_net: x.sq, sum_gross: x.gross, wins: x.wins, hold_bars: x.maxdd })));
@@ -150,6 +152,16 @@ async function scalp30Sim(symbol: string, from: number, to: number) {
 
 
 
+/** Swing 4J 6-month replay on the live universe and cap, from the stored swingx candidates. */
+async function swingResim(from: number, to: number) {
+  const uni = new Set(SWING_UNIVERSE);
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && uni.has(r.symbol) && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
+  const chosen = selectCandidates(SWING, all);
+  await rest(`ha_sim_signals?engine=eq.${SWING}`, { method: "DELETE" });
+  await insertRows("ha_sim_signals", chosen.map(r => ({ ...r })));
+  return { candidates: all.length, symbols: new Set(all.map(r => r.symbol)).size, published: chosen.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -163,6 +175,7 @@ Deno.serve(async (req) => {
     if (b.mode === "swingx") return Response.json({ ok: true, ...(await swingx(String(b.symbol))) });
     if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
+    if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
