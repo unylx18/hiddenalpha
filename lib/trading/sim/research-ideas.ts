@@ -15,6 +15,9 @@
  *     direction → trade the pair in BTC's direction at the next open. k 1.5, target 1.5R, max 6h.
  *     L1: x = 1.2%.   L2: x = 2%.
  *
+ * Amendment (11 Dec, after a one-pair ETH smoke test, before the full run): "beyond the percentile" is strict, and a
+ * SHORT also needs the rate above the 0.01% base rate (ties at the base rate made ">=" fire on ordinary settlements).
+ *
  * Pass (candidate level, every signal counted): mean R after cost > +0.03 in dev and in hold, dev t ≥ 1.5, and at
  * least 0.5 signals per day across the 29 pairs. A pass goes on to a book-level replay before anything goes live.
  */
@@ -70,7 +73,9 @@ export function ideaCandidates(h1: readonly K[], btc: readonly K[], funding: rea
     if (j === undefined || j < 25) continue;
     const prev = funding.slice(n - 270, n).map(x => x.rate).sort((a, b) => a - b);
     const p95 = prev[Math.floor(0.95 * prev.length)], p5 = prev[Math.floor(0.05 * prev.length)];
-    const s: 1 | -1 | 0 = f.rate >= p95 && f.rate > 0 ? -1 : f.rate <= p5 && f.rate < 0 ? 1 : 0;
+    // Strictly beyond the percentile: funding sits at the 0.01% base rate most of the time, so ">=" fired on ordinary
+    // settlements (amendment 11 Dec 2026, made after a one-pair ETH smoke test, before the 29-pair run).
+    const s: 1 | -1 | 0 = f.rate > p95 && f.rate > 0.0001 ? -1 : f.rate < p5 && f.rate < 0 ? 1 : 0;
     if (!s) continue;
     const a = atr[j - 1];
     add("F1", f.t, f.rate, trade(h1, j, s, a, 1.5, 1.5, 24));
