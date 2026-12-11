@@ -477,6 +477,8 @@ export const enDict = {
     unavailable: "Simulation data can't be loaded right now. Try again shortly.",
     liveGoldTitle: (d: string) => `What came next: live Gold signals since ${d}`,
     liveGoldBody: "This part is real, not simulated: signals actually sent to members, with a separate live journey starting at $30,000.",
+    scalpTitle: "Preview: Scalp 30m (not live yet)",
+    scalpBody: "A new engine under review. Shown separately and not yet part of the Crypto journey above.",
   },
   footer: {
     copyright: (year: number) => `© ${year} Hidden Alpha · part of Hidden Co`,

@@ -476,6 +476,8 @@ export const idDict = {
     unavailable: "Data simulasi sedang tidak bisa dimuat. Coba lagi sebentar lagi.",
     liveGoldTitle: (d: string) => `Lanjutannya: sinyal Gold live sejak ${d}`,
     liveGoldBody: "Bagian ini hasil nyata, bukan simulasi: sinyal yang benar-benar dikirim ke member, dengan journey live terpisah mulai $30.000.",
+    scalpTitle: "Pratinjau: Scalp 30m (belum live)",
+    scalpBody: "Engine baru yang sedang ditinjau. Ditampilkan terpisah dan belum masuk journey Crypto di atas.",
   },
   footer: {
     copyright: (year: number) => `© ${year} Hidden Alpha · bagian dari Hidden Co`,

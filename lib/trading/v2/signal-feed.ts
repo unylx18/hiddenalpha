@@ -54,6 +54,7 @@ export const isCryptoEngine = (e: string) => (CRYPTO_ENGINES as readonly string[
 export type EngineInfo = { name: string; short: string; tf: string; perDay: string; style: string; retired?: string };
 export const ENGINES: Record<string, EngineInfo> = {
   "trend-d1": { name: "Trend Harian", short: "Trend", tf: "1D", perDay: "± 1–2 / minggu", style: "Ikut tren besar, ditahan berhari-hari sampai tren patah." },
+  "scalp-30m": { name: "Scalp 30m", short: "Scalp", tf: "30m", perDay: "± 10–15 / hari", style: "Pantulan cepat di candle 30 menit: wick + volume di ujung range, atau RSI(2) ekstrem searah tren 4 jam. Target 1R/3R, maksimal 24 jam." },
   "swing-4h": { name: "Swing 4 Jam", short: "Swing", tf: "4J", perDay: "± 1 / hari", style: "Breakout 4 jam, stop ikut naik (trailing) saat harga jalan." },
   "intraday-15m": { name: "Intraday 15m", short: "Intraday", tf: "15m", perDay: "± 5–10 / hari", style: "Entry limit saat harga balik ke VWAP, target 2× risiko, selesai dalam jam." },
   "gold-scalp-5m": { name: "Gold Scalp 5m", short: "Gold Scalp", tf: "5m", perDay: "± 5 / hari", style: "XAU: beli turun sesaat searah tren 1 jam, entry limit, target 0,25R." },

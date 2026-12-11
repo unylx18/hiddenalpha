@@ -10,6 +10,8 @@
  * Net R = result R − 0.15% round trip (taker + slippage both sides) ÷ stop distance.
  * Decision rule: take the largest cap whose all-universe net R per trade is > 0 in dev and holdout, and whose
  * trades on the new (non-live-29) symbols are also net positive in both periods. If none qualifies, keep 29 / 5.
+ * Evaluated for the top 50, top 100 and top 150 by turnover (added before any result was seen: 24h turnover
+ * falls below $1M around rank 100, so liquidity is a real constraint).
  */
 import { SWING, selectCandidates, type SimRow } from "./crypto.ts";
 

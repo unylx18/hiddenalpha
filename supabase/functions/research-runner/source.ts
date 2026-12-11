@@ -4,7 +4,7 @@
 //   {mode:"trend-select"}             book rules for Trend Harian -> ha_sim_signals
 //   {mode:"universe"}                 top 150 Bybit USDT perps (listed < Nov 2024) -> ha_research_agg (signal "universe")
 //   {mode:"swingx", symbol}           Swing 4J candidates 2025 -> Dec 2026 -> ha_sim_candidates (engine "swingx")
-//   {mode:"swingx-stats"}             caps 5/10/15/20 x universe -> ha_research_agg (signal "swingx")
+//   {mode:"swingx-stats", top}        caps 5/10/15/20 x top-N universe -> ha_research_agg (signal "swingx")
 //   {mode:"scalp30-sim", symbol, from, to}  Scalp 30m preview candidates -> ha_sim_candidates
 //   {mode:"select", engine}           book rules for one engine's candidates -> ha_sim_signals
 import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
@@ -128,13 +128,14 @@ async function swingx(symbol: string) {
   await insertRows("ha_sim_candidates", rows.map(r => ({ engine: "swingx", symbol, signal_at: r.signal_at, row: r })));
   return { symbol, candidates: rows.length, bars4h: b4.length };
 }
-async function swingxStats() {
+async function swingxStats(top: number) {
   const uni = await (await rest(`ha_research_agg?select=symbol&run=eq.${SWINGX_RUN}&signal=eq.universe&order=n`, { headers: { Prefer: "" } })).json() as { symbol: string }[];
-  const order = uni.map(u => u.symbol);
-  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING);
+  const order = uni.map(u => u.symbol).slice(0, top);
+  const inUni = new Set(order);
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && inUni.has(r.symbol));
   const st = universeStats(all, order, SWING_UNIVERSE);
-  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingx`, { method: "DELETE" });
-  await insertRows("ha_research_agg", st.map(x => ({ run: SWINGX_RUN, symbol: "ALL", signal: "swingx", tf: `cap${x.cap}`, exit: x.set, split: x.split,
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingx&symbol=eq.top${top}`, { method: "DELETE" });
+  await insertRows("ha_research_agg", st.map(x => ({ run: SWINGX_RUN, symbol: `top${top}`, signal: "swingx", tf: `cap${x.cap}`, exit: x.set, split: x.split,
     n: x.n, sum_net: x.net, sumsq_net: x.sq, sum_gross: x.gross, wins: x.wins, hold_bars: x.maxdd })));
   return { candidates: all.length, symbols: new Set(all.map(r => r.symbol)).size, rows: st.length };
 }
@@ -160,7 +161,7 @@ Deno.serve(async (req) => {
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
     if (b.mode === "universe") return Response.json({ ok: true, ...(await universe()) });
     if (b.mode === "swingx") return Response.json({ ok: true, ...(await swingx(String(b.symbol))) });
-    if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats()) });
+    if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
