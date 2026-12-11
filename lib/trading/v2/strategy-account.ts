@@ -1,10 +1,12 @@
 import { isClosedStatus } from "./closed-trade.ts";
-import { isGoldEngine, type FeedSignal } from "./signal-feed.ts";
+import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, isGoldEngine, type FeedSignal } from "./signal-feed.ts";
 import { journey } from "./stake.ts";
 
-// Archived strategies are retained but excluded from the displayed strategy account.
-const ARCHIVED_MODEL_ENGINES = new Set(["gold-scalp-5m", "intraday-15m"]);
-export const inModel = (s: { engine: string }) => !ARCHIVED_MODEL_ENGINES.has(s.engine);
+// Use the same engine allowlist as the Signals category tabs. Retired/unknown engines
+// remain archived, but never enter the strategy account or its displayed history.
+export const ACTIVE_MODEL_ENGINES = [...ACTIVE_CRYPTO_ENGINES, ...ACTIVE_GOLD_ENGINES];
+const activeModelEngines = new Set<string>(ACTIVE_MODEL_ENGINES);
+export const inModel = (s: { engine: string }) => activeModelEngines.has(s.engine);
 
 export function strategyAccount(live: readonly FeedSignal[], historical: readonly FeedSignal[]) {
   const ids = new Set<string>();
