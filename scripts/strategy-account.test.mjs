@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { strategyAccount, strategySnapshot } from "../lib/trading/v2/strategy-account.ts";
+import { ACTIVE_MODEL_ENGINES, inModel, strategyAccount, strategySnapshot } from "../lib/trading/v2/strategy-account.ts";
+
+import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, RETIRED_ENGINES } from "../lib/trading/v2/signal-feed.ts";
 
 const trade = (id, engine, resultR, source = "live", day = "03") => ({
   id, engine, resultR, source, status: resultR > 0 ? "WIN" : "LOSS",
@@ -52,4 +54,23 @@ test("duplicate replay pages are counted once", () => {
   const account = strategyAccount([], [r, r]);
   assert.equal(account.history.length, 1);
   assert.equal(account.jc.pnl, 300);
+});
+
+test("the strategy model includes precisely the active category engines", () => {
+  assert.deepEqual(ACTIVE_MODEL_ENGINES, [...ACTIVE_CRYPTO_ENGINES, ...ACTIVE_GOLD_ENGINES]);
+  for (const engine of [...RETIRED_ENGINES, "alpha-v1", "unknown-engine"]) {
+    assert.equal(inModel({ engine }), false, engine);
+  }
+  for (const engine of ACTIVE_MODEL_ENGINES) assert.equal(inModel({ engine }), true, engine);
+
+  const retiredLive = RETIRED_ENGINES.map(engine => trade("live-"+engine, engine, 100));
+  const retiredReplay = RETIRED_ENGINES.map(engine => trade("replay-"+engine, engine, 100, "replay"));
+  const retiredOpen = RETIRED_ENGINES.map(engine => ({ ...trade("open-"+engine, engine, 100), status: "OPEN" }));
+  const gold = trade("gold-grid", "gold-grid", 1);
+  const crypto = trade("crypto", "swing-4h", 2);
+  const model = strategySnapshot(retiredOpen, [...retiredLive, gold, crypto], retiredReplay);
+  assert.deepEqual(model.history.map(s => s.id).sort(), ["crypto", "gold-grid"]);
+  assert.equal(model.jg.pnl, 300);
+  assert.equal(model.jc.pnl, 600);
+  assert.equal(model.jg.byId.has("replay-gold-scalp-15m"), false);
 });
