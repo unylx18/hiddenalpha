@@ -13,7 +13,7 @@ import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidate
 import { CORE_29, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
 import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
 import { MOVER_FROM, MOVER_TO, moverCandidates } from "../../../lib/trading/sim/research-mover.ts";
-import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, universeStats } from "../../../lib/trading/sim/research-universe.ts";
+import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, extraStats, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
@@ -193,6 +193,16 @@ async function mover(symbol: string) {
   return { symbol, bars: m5.length, candidates: rows.length };
 }
 
+/** Round 3: extra pairs as their own small book -> ha_research_agg (signal "swingextra"). */
+async function swingExtra() {
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING);
+  const st = extraStats(all, SWING_UNIVERSE_90);
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingextra`, { method: "DELETE" });
+  await insertRows("ha_research_agg", st.map(x => ({ run: SWINGX_RUN, symbol: `p${x.pool}-${x.filter}`, signal: "swingextra", tf: `cap${x.cap}`, exit: "extra", split: x.split,
+    n: x.n, sum_net: x.net, sumsq_net: x.sq, sum_gross: x.gross, wins: x.wins, hold_bars: x.maxdd })));
+  return { candidates: all.length, rows: st.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -204,6 +214,7 @@ Deno.serve(async (req) => {
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
+    if (b.mode === "swing-extra") return Response.json({ ok: true, ...(await swingExtra()) });
     if (b.mode === "mover") return Response.json({ ok: true, ...(await mover(String(b.symbol))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");

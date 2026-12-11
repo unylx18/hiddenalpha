@@ -64,3 +64,34 @@ export function universeStats(candidates: readonly SimRow[], order: readonly str
  *   If (a) and (b) hold, expand the live universe to 29 + picked. Otherwise keep 29.
  */
 export const PICK_END = Date.UTC(2026, 0, 1), PICK_MIN_N = 15, PICK_MIN_R = 0.10, PICK_MIN_TURNOVER = 1e6;
+
+/**
+ * Round 3 (11 Dec 2026, 17:25 WITA): extra pairs as a separate, smaller book. Pre-registered before any result.
+ * Richie's product decision: more variety than the live 29, but the extra pairs should fire rarely and never take
+ * a slot from the live 29.
+ *   Core book: live 29, cap 5 per side, unchanged.
+ *   Extra book (its own slots, own book rules): pool = ranks 30–60 or 30–90 of SWING_UNIVERSE_90,
+ *     cap 1 / 2 / 3 per side, filter none or "tight" (initial stop ≤ 1.5% of entry).
+ *   Split: dev = signals 1 Jan 2025 → 3 Jun 2026, hold = 3 Jun → 3 Dec 2026 (the 6-month simulation).
+ *   Pass: the extra book's net R per trade > 0 in dev and in hold. Among passing configurations take the one with the
+ *     most extra trades in hold. If none passes, report it; the live engine stays 29 / 5.
+ */
+export type ExtraStat = UniverseStat & { pool: number; filter: "none" | "tight" };
+export function extraStats(candidates: readonly SimRow[], universe90: readonly string[]): ExtraStat[] {
+  const out: ExtraStat[] = [];
+  const tight = (r: SimRow) => Math.abs(r.entry - r.stop) / r.entry <= 0.015;
+  for (const pool of [60, 90]) {
+    const order = universe90.slice(29, pool), inPool = new Set(order);
+    for (const filter of ["none", "tight"] as const) {
+      const mine = candidates.filter(c => inPool.has(c.symbol) && (filter === "none" || tight(c)));
+      for (const cap of [1, 2, 3]) {
+        const book = selectCandidates(SWING, mine, { order, maxPerSide: cap });
+        for (const split of ["dev", "hold"] as const) {
+          const inSplit = (r: SimRow) => (Date.parse(r.signal_at) < SWINGX_DEV_END) === (split === "dev");
+          out.push({ ...stats(book.filter(inSplit), cap, "new", split), pool, filter });
+        }
+      }
+    }
+  }
+  return out;
+}
