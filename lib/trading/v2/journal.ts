@@ -15,7 +15,8 @@ export const JOURNAL_SYMBOLS = [
   "BTCUSDT", "ETHUSDT", "SOLUSDT", "XAUUSD", "EURUSD", "GBPUSD",
 ] as const;
 
-export type JournalSymbol = (typeof JOURNAL_SYMBOLS)[number];
+/** Form presets above; any Bybit-style symbol (e.g. DOTUSDT, XAUUSDT) is accepted, e.g. from imported signals. */
+export type JournalSymbol = string;
 export type JournalDirection = "LONG" | "SHORT";
 export type ClosedTrade = {
   id: string;
@@ -31,7 +32,7 @@ export type ClosedTrade = {
   notes: string;
 };
 
-const symbolSet = new Set<string>(JOURNAL_SYMBOLS);
+const SYMBOL_RE = /^[A-Z0-9]{2,24}$/;
 
 function finitePositive(v: unknown, label: string): asserts v is number {
   if (typeof v !== "number" || !Number.isFinite(v) || v <= 0) {
@@ -57,7 +58,7 @@ export function validateClosedTrade(trade: unknown): ClosedTrade {
   if (typeof t.id !== "string" || !/^[a-zA-Z0-9_-]{1,100}$/.test(t.id)) {
     throw new Error("Trade ID must contain 1–100 letters, digits, hyphens or underscores.");
   }
-  if (typeof t.symbol !== "string" || !symbolSet.has(t.symbol)) {
+  if (typeof t.symbol !== "string" || !SYMBOL_RE.test(t.symbol)) {
     throw new Error("Unsupported symbol.");
   }
   if (t.direction !== "LONG" && t.direction !== "SHORT") {
@@ -81,7 +82,7 @@ export function validateClosedTrade(trade: unknown): ClosedTrade {
   }
   return {
     id: t.id,
-    symbol: t.symbol as JournalSymbol,
+    symbol: t.symbol,
     direction: t.direction,
     quantity: t.quantity,
     entry: t.entry,

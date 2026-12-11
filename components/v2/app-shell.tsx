@@ -2,7 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import { useAccount } from "@/components/account/account-context";
+import { syncJournal } from "@/lib/trading/v2/journal-sync";
 import { BellRing, LayoutDashboard, Menu, MessageCircle, Newspaper, Radar } from "lucide-react";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { LogoMark } from "./logo-mark";
@@ -47,6 +49,9 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
  */
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { t } = useI18n();
+  const account = useAccount();
+  // Keep this browser's journal copy (read by the dashboard and portfolio) in step with the account.
+  useEffect(() => { if (account) void syncJournal().catch(() => null); }, [account]);
   const route = usePathname();
   const pageTitles: Record<string, string> = {
     "/radar": t.nav.radar,

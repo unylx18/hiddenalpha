@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   BookOpen, Download, FileUp, Pencil, Plus, ShieldAlert,
-  Trash2, TrendingUp, X, Info,
+  Trash2, TrendingUp, X, Info, History, Loader2,
 } from "lucide-react";
 import { AssetBadge } from "./brand";
 import { getInstrument, order, type SymbolKey } from "./instruments";
@@ -14,8 +14,10 @@ import {
   type JournalSymbol,
 } from "@/lib/trading/v2/journal";
 import { useI18n } from "@/components/i18n/provider";
+import { useAccount } from "@/components/account/account-context";
+import { JOURNAL_UPDATE_EVENT, importSignalHistory, saveJournal, syncJournal } from "@/lib/trading/v2/journal-sync";
 
-const UPDATE_EVENT = "hiddenalpha:v2:journal-updated";
+const UPDATE_EVENT = JOURNAL_UPDATE_EVENT;
 const panel = "rounded-xl border border-[#14364d] bg-[#0a1e2d] p-4";
 
 function subscribe(callback: () => void) {
@@ -126,6 +128,17 @@ export default function V2TradingJournal() {
   const [symbolFilter, setSymbolFilter] = useState("ALL");
   const [showAll, setShowAll] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const account = useAccount();
+  const [synced, setSynced] = useState(false);
+  const [busy, setBusy] = useState(false);
+  // Signed in: the account is the source of truth; this browser keeps a copy.
+  useEffect(() => {
+    if (!account) return;
+    let alive = true;
+    syncJournal().then(() => { if (alive) setSynced(true); })
+      .catch(() => { if (alive) setError(j.syncFailed); });
+    return () => { alive = false; };
+  }, [account, j.syncFailed]);
 
   function update<K extends keyof FormData>(key: K, value: FormData[K]) {
     setForm(previous=>({...previous,[key]:value}));
@@ -134,10 +147,24 @@ export default function V2TradingJournal() {
   function persist(next: ClosedTrade[], message: string) {
     if (decoded.storageError) throw new Error("Stored journal is invalid. Export a backup of the original browser data before making changes.");
     if (next.length > JOURNAL_MAX_TRADES) throw new Error("Maximum " + JOURNAL_MAX_TRADES + " trades per local journal.");
+    setError("");
+    if (account) {
+      // Save to the account first; the browser copy is updated only when the account accepted the change.
+      setBusy(true);
+      saveJournal(trades, next).then(() => setAlert(message))
+        .catch(() => setError(j.accountSaveFailed)).finally(() => setBusy(false));
+      return;
+    }
     window.localStorage.setItem(JOURNAL_STORAGE_KEY, JSON.stringify(next));
     window.dispatchEvent(new Event(UPDATE_EVENT));
-    setError("");
     setAlert(message);
+  }
+
+  async function importSignals() {
+    setAlert(""); setError(""); setBusy(true);
+    try { setAlert(j.signalsImported(await importSignalHistory())); }
+    catch { setError(j.accountSaveFailed); }
+    finally { setBusy(false); }
   }
 
   function saveTrade(event: React.FormEvent<HTMLFormElement>) {
@@ -162,7 +189,7 @@ export default function V2TradingJournal() {
       }
       const existing = trades.some(previous=>previous.id===t.id);
       const next = existing ? trades.map(previous=>previous.id===t.id?t:previous) : [...trades,t];
-      persist(next, existing ? "Closed trade updated." : "Closed trade saved locally.");
+      persist(next, existing ? "Closed trade updated." : "Closed trade saved.");
       setEditingId(null);
       setForm(blankForm());
     } catch (cause) {
@@ -226,7 +253,7 @@ export default function V2TradingJournal() {
     <div className="mx-auto max-w-[1420px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
       <p className="flex items-start gap-2 text-[11px] leading-5 text-[var(--ha-faint)]">
         <ShieldAlert size={14} className="mt-0.5 shrink-0 text-[var(--ha-cyan)]"/>
-        {j.localNote}
+        {account ? (synced ? j.accountNote : j.syncing) : j.localNote}
       </p>
 
       {decoded.storageError && <div role="alert" className="rounded border border-[#1d4a66] bg-[#0d2638] p-3 text-[12px] text-[#ff9fa7]">Stored journal cannot be loaded: {decoded.storageError}. Data was not overwritten.</div>}
@@ -299,6 +326,8 @@ export default function V2TradingJournal() {
               <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={()=>download(exportJournalCsv(trades),"hiddenalpha-v2-journal.csv")}
                   className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb]"><Download size={13}/> Export CSV</button>
+                {account && <button type="button" onClick={()=>void importSignals()} disabled={busy || !synced}
+                  className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb] disabled:opacity-40">{busy ? <Loader2 size={13} className="animate-spin"/> : <History size={13}/>} {j.importSignals}</button>}
                 <button type="button" onClick={()=>fileRef.current?.click()} disabled={Boolean(decoded.storageError)}
                   className="inline-flex items-center gap-1 rounded border border-[#1d4a66] px-3 py-1.5 text-[11px] text-[#8fe3fb] disabled:opacity-40"><FileUp size={13}/> Import CSV</button>
                 <input type="file" hidden ref={fileRef} accept=".csv,text/csv" onChange={importFile}/>
@@ -309,7 +338,7 @@ export default function V2TradingJournal() {
               <select aria-label="Filter trades by symbol" value={symbolFilter} onChange={e=>{setSymbolFilter(e.target.value);setShowAll(false);}}
                 className="rounded border border-[#14364d] bg-[#071723] px-2 py-1.5 text-[11px]">
                 <option value="ALL">All instruments</option>
-                {order.map(id=><option key={id} value={id}>{id}</option>)}
+                {[...new Set([...order, ...trades.map(t=>t.symbol)])].map(id=><option key={id} value={id}>{id}</option>)}
               </select>
             </div>
             <div className="mt-3 overflow-x-auto">
