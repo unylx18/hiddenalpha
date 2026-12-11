@@ -52,7 +52,8 @@ async function deliver(targets: Target[], payload: (t: Target) => Payload) {
   return sent;
 }
 
-const ENGINE: Record<string, string> = { "intraday-15m": "Intraday 15m", "swing-4h": "Swing 4 Jam", "trend-d1": "Trend Harian", "gold-scalp-5m": "Gold Scalp 5m", "gold-scalp-15m": "Gold Scalp 15m", "gold-grid": "Gold Grid", "gold-ny-5m": "Gold NY 5m", "gold-swing-4h": "Gold Swing 4 Jam", "gold-trend-d1": "Gold Trend Harian" };
+// One product per market (11 Dec 2026): members see the market, not the strategy behind a signal.
+const ENGINE: Record<string, string> = { "intraday-15m": "Crypto", "swing-4h": "Crypto", "trend-d1": "Crypto", "gold-scalp-5m": "Gold XAU", "gold-scalp-15m": "Gold XAU", "gold-grid": "Gold XAU", "gold-ny-5m": "Gold XAU", "gold-swing-4h": "Gold XAU", "gold-trend-d1": "Gold XAU" };
 const fmt = (v: number) => v >= 1000 ? v.toFixed(2) : v >= 10 ? v.toFixed(3) : v >= 1 ? v.toFixed(4) : v.toFixed(6);
 const base = (s: string) => s.replace(/USDT$/, "");
 
@@ -152,7 +153,7 @@ async function econ() {
     url: "/calendar", tag: `econ-${e.id}` })) };
 }
 
-const GOLD: Record<string, string> = { grid15: "Gold Grid (risiko tinggi)", ny5: "Gold NY 5m", sc15: "Gold Scalp 15m", sc5: "Gold Scalp 5m", h4: "Gold Swing 4J", d1: "Gold Harian" };
+const GOLD: Record<string, string> = { grid15: "Gold XAU", ny5: "Gold XAU", sc15: "Gold XAU", sc5: "Gold XAU", h4: "Gold XAU", d1: "Gold XAU" };
 type GoldRow = { id: string; engine: string; side: "LONG" | "SHORT"; entry: number; stop: number; target: number | null; levels: number[] | null };
 async function gold(ids: string[]) {
   const clean = ids.filter(x => /^[0-9a-f-]{36}$/i.test(x)).slice(0, 10);

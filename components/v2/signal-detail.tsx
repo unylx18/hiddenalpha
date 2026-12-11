@@ -9,7 +9,8 @@ import { liveStop, markR, tp1Level } from "@/lib/trading/v2/signal-row";
 import { formatUsd } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { localeTag } from "@/lib/i18n/locale";
-import { cancelText, engineCopy, formatWhen, pendingText, sizeText, stopPhaseText } from "@/lib/i18n/trade-copy";
+import { cancelText, formatWhen, pendingText, sizeText, stopPhaseText } from "@/lib/i18n/trade-copy";
+import { TierBadge } from "./tier-badge";
 import CoinIcon from "./coin-icon";
 import SignalChart from "./signal-chart";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
@@ -147,7 +148,8 @@ export default function SignalDetail({ id }: { id: string }) {
       : <Loader2 className="animate-spin text-[var(--ha-faint)]"/>}
   </main>;
 
-  const e = engineCopy(locale, s.engine);
+  // One product per market: no strategy names, only the market and the plan the signal belongs to.
+  const market = isGoldEngine(s.engine) ? "Gold XAU" : "Crypto";
   const long = s.side === "LONG";
   const rr = s.takeProfit !== null ? Math.abs(s.takeProfit - s.entry) / Math.abs(s.entry - s.stop) : null;
   const closed = s.status === "WIN" || s.status === "LOSS" || s.status === "TIMEOUT";
@@ -161,7 +163,7 @@ export default function SignalDetail({ id }: { id: string }) {
       <Link href="/signals" className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]" aria-label={t.signal.back}><ArrowLeft size={15}/></Link>
       <div className="min-w-0">
         <h1 className="truncate text-[16px] font-semibold tracking-tight">{t.signal.detailTitle}</h1>
-        <p className="text-[11px] text-[var(--ha-faint)]">{e?.name ?? s.timeframe} · {t.signal.published(when(s.signalAt))}</p>
+        <p className="text-[11px] text-[var(--ha-faint)]">{market} · {t.signal.published(when(s.signalAt))}</p>
       </div>
     </header>
 
@@ -175,7 +177,7 @@ export default function SignalDetail({ id }: { id: string }) {
               <span className={"rounded-md px-2 py-0.5 text-[12px] font-bold tracking-wider " + (long ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span>
               <StatusPill s={s}/>
             </div>
-            <div className="mt-0.5 text-[12px] text-[var(--ha-faint)]">{e?.name} · {t.signal.timeframe(s.timeframe)}</div>
+            <div className="mt-0.5 flex items-center gap-2 text-[12px] text-[var(--ha-faint)]">{market}<TierBadge tier={s.tier ?? "vip"}/></div>
           </div>
           {price !== null && <div className="ml-auto text-right">
             <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.livePrice}</div>
@@ -223,7 +225,6 @@ export default function SignalDetail({ id }: { id: string }) {
         {s.reasons.length > 0 && <section className="ha-panel p-4">
           <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Target size={15} className="text-[var(--ha-cyan)]"/>{t.signal.why}</h2>
           <ul className="mt-2 space-y-1.5 text-[13px] leading-6 text-[var(--ha-muted)]">{s.reasons.map((r, i) => <li key={i} className="flex gap-2"><CircleDot size={12} className="mt-1.5 shrink-0 text-[var(--ha-faint)]"/>{r}</li>)}</ul>
-          {e && <p className="mt-3 text-[12px] text-[var(--ha-faint)]">{e.style}</p>}
         </section>}
         <section className="ha-panel flex flex-col gap-2 p-4">
           {closed && usd !== null && <ShareCard id={s.id} name={`${s.symbol.replace(/USDT$/, "")} ${s.side}`}/>}

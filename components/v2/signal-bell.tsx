@@ -7,10 +7,10 @@ import { TierBadge } from "./tier-badge";
 import type { SignalTeaser } from "@/lib/trading/v2/signal-feed";
 import { isUnreadSignal, latestSeenSignal } from "@/lib/trading/v2/notification-read";
 import { canNotifyNew } from "@/lib/trading/v2/feed-lifecycle";
-import { stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { isGoldEngine, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locale";
-import { cancelText, engineCopy, feedErrorText, pendingText, sizeText } from "@/lib/i18n/trade-copy";
+import { cancelText, feedErrorText, pendingText, sizeText } from "@/lib/i18n/trade-copy";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
 import { useI18n } from "@/components/i18n/provider";
 
@@ -44,7 +44,7 @@ function notify(fresh: FeedSignal[], t: Dictionary, locale: Locale) {
     if (list.every(s => notified.has(s.id))) continue;
     list.forEach(s => notified.add(s.id));
     const tag = list.map(s => s.id).sort().join(",");
-    const cat = engineCopy(locale, list[0].engine)?.name ?? list[0].timeframe;
+    const cat = isGoldEngine(list[0].engine) ? "Gold XAU" : "Crypto";
     try {
       if (list.length === 1) {
         const s = list[0];

@@ -3,7 +3,7 @@ import { LogoMark } from "@/components/v2/logo-mark";
 import { getClosedSignals } from "@/lib/track-record";
 import { getBybitKlines } from "@/lib/market-data/bybit";
 import { getBybitTimeframe } from "@/lib/market-data/config/timeframes";
-import { ENGINES, isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
+import { isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
 import { strategyAccount } from "@/lib/trading/v2/strategy-account";
 import { getStrategyClosedHistory } from "@/lib/trading/v2/strategy-history";
@@ -49,7 +49,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const hours = (Date.parse(s.closed_at) - Date.parse(s.filled_at ?? s.signal_at)) / 36e5;
   const held = hours < 24 ? `${Math.max(1, Math.round(hours))} jam` : `${Math.round(hours / 24)} hari`;
   const base = s.symbol.replace(/USDT$/, "");
-  const cat = ENGINES[s.engine ?? ""]?.name ?? s.timeframe;
+  const cat = gold ? "Gold XAU" : "Crypto";
 
   // Plot candle closes and recorded fills on the same time/price scale.
   // Trade markers use persisted execution times and prices, never guessed times.

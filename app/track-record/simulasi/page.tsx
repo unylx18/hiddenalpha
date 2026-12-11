@@ -6,12 +6,11 @@ import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/componen
 import { SIM_WINDOW, getSimSignals } from "@/lib/sim-record";
 import { getClosedSignals, type ClosedSignal } from "@/lib/track-record";
 import { JOURNEY } from "@/lib/trading/v2/stake";
-import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, isCryptoEngine, isGoldEngine, isRetiredEngine } from "@/lib/trading/v2/signal-feed";
+import { isCryptoEngine, isGoldEngine, isRetiredEngine } from "@/lib/trading/v2/signal-feed";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
-import { engineCopy } from "@/lib/i18n/trade-copy";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = dictionary[await getLocale()].sim;
@@ -20,10 +19,10 @@ export async function generateMetadata(): Promise<Metadata> {
 export const dynamic = "force-dynamic";
 
 const day = (d: string, locale: Locale) => new Date(`${d}T00:00:00Z`).toLocaleDateString(locale === "id" ? "id-ID" : "en-US", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const ROWS_PER_ENGINE = 20;
+const ROWS_SHOWN = 50;
 
-function Market({ title, rows, engines, window, curveId, t, locale }: {
-  title: string; rows: ClosedSignal[]; engines: readonly string[]; window: { from: string; to: string };
+function Market({ title, rows, window, curveId, t, locale }: {
+  title: string; rows: ClosedSignal[]; window: { from: string; to: string };
   curveId: string; t: Dictionary; locale: Locale;
 }) {
   const j = journeyOf(rows);
@@ -32,16 +31,7 @@ function Market({ title, rows, engines, window, curveId, t, locale }: {
     <h2 className="text-[22px] font-bold">{title} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {t.sim.period(day(window.from, locale), day(window.to, locale))} · {t.track.closedCount(rows.length)}</span></h2>
     {rows.length ? <><Stats rows={rows} usd={usd} t={t}/><div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale} id={curveId} sim/></div></>
       : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
-    {engines.map(id => {
-      const mine = rows.filter(r => r.engine === id);
-      const engine = engineCopy(locale, id);
-      return mine.length ? <section key={id} className="mt-8">
-        <h3 className="text-[16px] font-bold">{engine?.name ?? id} <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {engine?.tf} · {t.track.closedCount(mine.length)}</span></h3>
-        <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{engine?.style}</p>
-        <Stats rows={mine} usd={usd} t={t}/>
-        <SignalTable rows={mine} usd={usd} t={t} locale={locale} sim limit={ROWS_PER_ENGINE}/>
-      </section> : null;
-    })}
+    {rows.length > 0 && <SignalTable rows={rows} usd={usd} t={t} locale={locale} sim limit={ROWS_SHOWN}/>}
   </section>;
 }
 
@@ -77,7 +67,7 @@ export default async function SimulationPage({ searchParams }: { searchParams: P
       </details>
 
       {all === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.sim.unavailable}</p> : <>
-        <Market title={t.sim.gold} rows={gold} engines={ACTIVE_GOLD_ENGINES} window={SIM_WINDOW.gold} curveId="simg" t={t} locale={locale}/>
+        <Market title={t.sim.gold} rows={gold} window={SIM_WINDOW.gold} curveId="simg" t={t} locale={locale}/>
         <section className="mt-10 rounded-xl border border-[var(--ha-bull)] bg-[rgba(31,196,127,.05)] p-5">
           <h2 className="text-[18px] font-bold text-[var(--ha-bull)]">{t.sim.liveGoldTitle(day(SIM_WINDOW.gold.to, locale))}</h2>
           <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{t.sim.liveGoldBody}</p>
@@ -85,10 +75,10 @@ export default async function SimulationPage({ searchParams }: { searchParams: P
             : <p className="mt-3 text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.sim.seeLive} →</Link>
         </section>
-        <Market title={t.sim.crypto} rows={crypto} engines={ACTIVE_CRYPTO_ENGINES} window={SIM_WINDOW.crypto} curveId="simc" t={t} locale={locale}/>
+        <Market title={t.sim.crypto} rows={crypto} window={SIM_WINDOW.crypto} curveId="simc" t={t} locale={locale}/>
         {scalp.length ? <div className="mt-10 rounded-xl border border-dashed border-[#f5b544] p-5">
           <p className="text-[13px] text-[var(--ha-muted)]">{t.sim.scalpBody}</p>
-          <Market title={t.sim.scalpTitle} rows={scalp} engines={["scalp-30m"]} window={SIM_WINDOW.crypto} curveId="sims" t={t} locale={locale}/>
+          <Market title={t.sim.scalpTitle} rows={scalp} window={SIM_WINDOW.crypto} curveId="sims" t={t} locale={locale}/>
         </div> : null}
         <p className="mt-6 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.journeyNote(capital, risk)}</p>
       </>}

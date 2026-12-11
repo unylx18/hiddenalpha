@@ -31,7 +31,8 @@ async function recipientsFor(vvip: boolean) {
   try { return await rpc("ha_telegram_recipients_tier", { p_tier: vvip ? "vvip" : "vip" }) as { chat_id: number }[]; }
   catch { return vvip ? [] : await rpc("ha_telegram_recipients", {}) as { chat_id: number }[]; }
 }
-const CATEGORY: Record<string, string> = { "trend-d1": "Trend Harian", "swing-4h": "Swing 4 Jam", "intraday-15m": "Intraday 15m", "gold-scalp-5m": "Gold Scalp 5m", "gold-scalp-15m": "Gold Scalp 15m", "gold-grid": "Gold Grid", "gold-ny-5m": "Gold NY 5m", "gold-swing-4h": "Gold Swing 4 Jam", "gold-trend-d1": "Gold Trend Harian" };
+// One product per market (11 Dec 2026): members see the market, not the strategy behind a signal.
+const CATEGORY: Record<string, string> = { "trend-d1": "Crypto", "swing-4h": "Crypto", "intraday-15m": "Crypto", "gold-scalp-5m": "Gold XAU", "gold-scalp-15m": "Gold XAU", "gold-grid": "Gold XAU", "gold-ny-5m": "Gold XAU", "gold-swing-4h": "Gold XAU", "gold-trend-d1": "Gold XAU" };
 const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
 
@@ -109,7 +110,7 @@ function eligibleNew(s: Signal, now = Date.now()) {
 export function formatNew(s: Signal) {
   const icon = s.side === "LONG" ? "🟢" : "🔴";
   const trend = s.engine === "trend-d1", swing = s.engine === "swing-4h";
-  const cat = trend ? "Trend Harian" : swing ? "Swing 4 Jam" : CATEGORY[s.engine ?? ""] ?? esc(s.timeframe);
+  const cat = CATEGORY[s.engine ?? ""] ?? "Crypto";
   const lines: (string | null)[] = [
     `${icon} <b>${s.side} ${esc(s.symbol)}</b> · ${cat} · ${s.status === "OPEN" ? "Berjalan" : "Menunggu entry"}`,
     "",

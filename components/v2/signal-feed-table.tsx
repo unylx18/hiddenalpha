@@ -10,12 +10,12 @@ import PushToggle from "@/components/account/push-toggle";
 import type { TopWin } from "@/lib/trading/v2/signal-feed";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
-import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES, CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
+import { CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
 import { liveStop, markR } from "@/lib/trading/v2/signal-row";
 import { JOURNEY, formatUsd, type JourneyResult } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
-import { engineCopy, feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
+import { feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
 import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
@@ -27,7 +27,6 @@ type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
 /** Market first (Crypto | Gold XAU), then the trading style inside that market. */
 type Market = "crypto" | "gold";
 type Cat = "all" | (typeof CRYPTO_ENGINES)[number] | (typeof GOLD_ENGINES)[number];
-const ENGINES_OF: Record<Market, readonly Cat[]> = { crypto: ACTIVE_CRYPTO_ENGINES, gold: ACTIVE_GOLD_ENGINES };
 const inCat = (s: FeedSignal, c: Cat) => c === "all" || s.engine === c;
 /** Gold Grid: stage 2 and 3 prices, read from the signal's published reasons. */
 function gridStages(s: FeedSignal): [string, string] | null {
@@ -139,13 +138,9 @@ function heldFor(s: FeedSignal, hours: (n: number) => string, days: (n: number) 
   return h < 24 ? hours(Math.max(1, Math.round(h))) : days(Math.round(h / 24));
 }
 
-/** Small category badge: "Intraday 15m". */
-function EngineTag({ engine, tier }: { engine: string; tier?: "vip" | "vvip" }) {
-  const { locale } = useI18n();
-  const e = engineCopy(locale, engine);
-  if (!e) return null;
-  const tone = engine === "trend-d1" ? "border-[rgba(34,200,245,.35)] text-[var(--ha-cyan)]" : engine === "swing-4h" ? "border-[rgba(167,139,250,.4)] text-[#b9a6ff]" : isGoldEngine(engine) ? "border-[rgba(234,179,8,.5)] text-[#facc15]" : "border-[rgba(245,185,66,.4)] text-[var(--ha-warn)]";
-  return <span className="inline-flex items-center gap-1"><span className={"inline-flex items-center rounded-md border px-1.5 py-0.5 text-[10px] font-semibold tracking-wide " + tone}>{e.short} {e.tf}</span>{tier === "vvip" && <TierBadge tier="vvip"/>}</span>;
+/** Plan badge (VIP / VVIP). Strategy names are not shown: each market is one product. */
+function EngineTag({ tier }: { engine?: string; tier?: "vip" | "vvip" }) {
+  return <TierBadge tier={tier ?? "vip"}/>;
 }
 
 
@@ -164,7 +159,7 @@ function TopWins({ wins }: { wins: TopWin[] }) {
           <span className={"text-[10px] font-bold " + (w.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{w.side}</span>
           <span className="ml-auto"><TierBadge tier={w.tier}/></span></div>
         <div className="mt-2 text-[22px] font-bold tabular-nums text-[var(--ha-bull)]">+{w.resultR.toFixed(2)}R{w.resultPct !== null && <span className="ml-2 text-[13px] font-semibold opacity-80">+{w.resultPct.toFixed(2)}%</span>}</div>
-        <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{engineCopy(locale, w.engine)?.name} · {formatWhen(w.closedAt, locale)}</div>
+        <div className="mt-1 text-[11px] text-[var(--ha-faint)]">{isGoldEngine(w.engine) ? "Gold XAU" : "Crypto"} · {formatWhen(w.closedAt, locale)}</div>
       </Link>)}
     </div>
   </section>;
@@ -182,14 +177,13 @@ const todayWib = (items: FeedSignal[], now: number) => {
  * equity per trade so results compound. Nobody has to enter a capital amount.
  */
 function Hero({
-  items, all, j, usd, now, cat, prices, ready, stale, hasFeed,
+  items, all, j, usd, now, prices, ready, stale, hasFeed,
 }: {
   items: FeedSignal[];
   all: FeedSignal[];
   j: AccountJourney;
   usd: Usd;
   now: number;
-  cat: Cat;
   prices: Map<string, number>;
   ready: boolean;
   stale: boolean;
@@ -198,7 +192,6 @@ function Hero({
   const { t, locale } = useI18n();
   const closed = items.filter(isClosed);
   const st = feedStats(items);
-  const part = closed.reduce((sum, s) => sum + usd(s), 0);
   const best = closed.reduce<FeedSignal | null>((b, s) => usd(s) > (b ? usd(b) : 0) ? s : b, null);
   const active = all.filter(s => s.status === "OPEN");
 
@@ -230,7 +223,6 @@ function Hero({
           <span>{t.signal.openPnl} <b className={open === null ? "" : pnlTone(open)}>{open === null ? "—" : signedMoney(open)}</b></span>
           <span>{t.signal.totalEquity} <b className="text-[var(--ha-ink)]">{equity === null ? "—" : money2(equity)}</b></span>
         </div>}
-        {cat !== "all" && closed.length > 0 && <div className="mt-1 text-[12px] text-[var(--ha-muted)]">{t.signal.contribution(engineCopy(locale, cat)?.name ?? cat)} <b className={part > 0 ? "text-[var(--ha-bull)]" : ""}>{formatUsd(part)}</b></div>}
       </div>
       <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:gap-5">
         {[
@@ -462,25 +454,6 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
   </li>;
 }
 
-/** One card per signal category with its own live record, so nobody mixes them up. */
-function Categories({ items, usd, market, onPick }: { items: FeedSignal[]; usd: Usd; market: Market; onPick: (c: Cat) => void }) {
-  const { t, locale } = useI18n();
-  return <section className={"grid gap-2 md:gap-3 " + (market === "gold" ? "md:grid-cols-2 xl:grid-cols-3" : "md:grid-cols-3")}>
-    {ENGINES_OF[market].filter(id => id !== "all").map(id => {
-      const e = engineCopy(locale, id);
-      const mine = items.filter(s => inCat(s, id)), st = feedStats(mine);
-      const total = mine.filter(isClosed).reduce((sum, s) => sum + usd(s), 0);
-      return <button key={id} type="button" onClick={() => onPick(id)} className="ha-panel px-4 py-3 text-left transition hover:border-[var(--ha-cyan)]">
-        <div className="flex items-center gap-2"><EngineTag engine={id}/><b className="text-[14px]">{e?.name}</b><span className="ml-auto text-[11px] text-[var(--ha-faint)]">{e?.perDay}</span></div>
-        <p className="mt-1.5 text-[12px] leading-5 text-[var(--ha-muted)]">{e?.style}</p>
-        <div className="mt-2 flex items-center gap-3 text-[12px] tabular-nums text-[var(--ha-faint)]">
-          <span>{t.signal.doneCount(st.closed)}</span><span>{st.winRate === null ? t.signal.winUnknown : t.signal.winShort(st.winRate)}</span><span>{t.signal.runningCount(st.active)}</span>
-          {st.closed > 0 && <span className={"ml-auto font-semibold " + (total > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-muted)]")}>{formatUsd(total)}</span>}
-        </div>
-      </button>;
-    })}
-  </section>;
-}
 
 export default function SignalFeedTable() {
   const { t, locale } = useI18n();
@@ -541,16 +514,6 @@ export default function SignalFeedTable() {
           <span className="ml-1.5 text-[11px] font-normal tabular-nums text-[var(--ha-faint)]">{(m === "gold" ? goldRows : cryptoRows).filter(s => s.status === "PENDING" || s.status === "OPEN").length || ""}</span>
         </button>)}
       </div>
-      <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto py-2">
-        {(["all", ...ENGINES_OF[market]] as Cat[]).map(c => {
-          const name = c === "all" ? t.signal.filters.all : (engineCopy(locale, c)?.name ?? c).replace(/^Gold /, "");
-          const live = c === "all" ? 0 : marketRows.filter(s => s.engine === c && (s.status === "PENDING" || s.status === "OPEN")).length;
-          return <button key={c} type="button" onClick={() => { setCat(c); setShown(20); }} aria-pressed={cat === c}
-            className={"shrink-0 rounded-full border px-3 py-1 text-[12px] font-medium transition " + (cat === c ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] text-[var(--ha-ink)]" : "border-[var(--ha-line)] text-[var(--ha-muted)] hover:text-[var(--ha-ink)]")}>
-            {name}{live ? <span className="ml-1 tabular-nums text-[var(--ha-faint)]">{live}</span> : null}
-          </button>;
-        })}
-      </div>
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
@@ -568,7 +531,6 @@ export default function SignalFeedTable() {
         j={market === "gold" ? jg : jc}
         usd={usd}
         now={now}
-        cat={cat}
         prices={prices}
         stale={snapshot.stale}
         hasFeed={feed.updatedAt !== null}
@@ -629,9 +591,8 @@ export default function SignalFeedTable() {
           <span aria-hidden="true" className={"transition-transform " + (shown >= rows.length ? "rotate-180" : "")}>⌄</span>
         </button>}
       </section>
-      {cat === "all" && <Categories items={marketRows} usd={usd} market={market} onPick={c => { setCat(c); setShown(20); }}/>}
       <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Engine nonaktif diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Inactive engines are archived and excluded."}
+        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Sinyal dari aturan lama yang sudah tidak dipakai diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Signals from retired rule sets are archived and excluded."}
       </p>
       </>}
     </div>
