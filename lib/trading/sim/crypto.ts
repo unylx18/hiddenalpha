@@ -234,11 +234,14 @@ export function trendCandidates(symbol: string, d: readonly K[], h1: readonly K[
 }
 
 // ---------- book rules ----------
-const UNIVERSE_OF: Record<string, readonly string[]> = { [INTRA]: INTRA_UNIVERSE, [SWING]: SWING_UNIVERSE, [TREND]: TREND_UNIVERSE };
+export const SCALP30 = "scalp-30m";
+const UNIVERSE_OF: Record<string, readonly string[]> = { [INTRA]: INTRA_UNIVERSE, [SWING]: SWING_UNIVERSE, [TREND]: TREND_UNIVERSE, [SCALP30]: SWING_UNIVERSE };
 
-/** Apply the live scan's book rules to every candidate of one engine, in time order. */
-export function selectCandidates(engine: string, candidates: readonly SimRow[]): SimRow[] {
-  const order = UNIVERSE_OF[engine] ?? [];
+/** Apply the live scan's book rules to every candidate of one engine, in time order.
+ *  opts (research only): a different symbol order for ties, and a different cap on open trades per side. */
+export function selectCandidates(engine: string, candidates: readonly SimRow[], opts: { order?: readonly string[]; maxPerSide?: number } = {}): SimRow[] {
+  const order = opts.order ?? UNIVERSE_OF[engine] ?? [];
+  const maxPerSide = opts.maxPerSide ?? MAX_PER_SIDE;
   const sorted = [...candidates].sort((a, b) => Date.parse(a.signal_at) - Date.parse(b.signal_at) || order.indexOf(a.symbol) - order.indexOf(b.symbol));
   const accepted: SimRow[] = [];
   const end = (r: SimRow) => r.closed_at ? Date.parse(r.closed_at) : Infinity;
@@ -257,7 +260,7 @@ export function selectCandidates(engine: string, candidates: readonly SimRow[]):
     }
     cancels = cancels.filter(x => now - x.closedAt < keepMs);
     if (live.some(r => r.symbol === c.symbol)) continue;
-    if (engine !== INTRA && live.filter(r => r.side === c.side).length >= MAX_PER_SIDE) continue;
+    if (engine !== INTRA && live.filter(r => r.side === c.side).length >= maxPerSide) continue;
     if (republishBlocked(cancels, { symbol: c.symbol, side: c.side, engine }, now)) continue;
     if (!correlationAllows(live.map(r => ({ symbol: r.symbol, side: r.side, engine })), { symbol: c.symbol, side: c.side, engine })) continue;
     accepted.push(c);
