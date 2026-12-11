@@ -13,6 +13,7 @@ import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidate
 import { CORE_29, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
 import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
 import { MOVER_FROM, MOVER_TO, moverCandidates } from "../../../lib/trading/sim/research-mover.ts";
+import { IDEAS_FROM, IDEAS_TO, IDEAS_VARIANTS, ideaCandidates, type Funding } from "../../../lib/trading/sim/research-ideas.ts";
 import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, extraStats, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
 
@@ -188,7 +189,7 @@ async function swingCompare(from: number, to: number, sizes: number[]) {
 async function mover(symbol: string) {
   const m5 = await range(symbol, "5", MOVER_FROM - DAY - 10 * MIN, Math.min(Date.now(), MOVER_TO + 5 * H));
   const rows = moverCandidates(m5, MOVER_FROM, MOVER_TO);
-  await rest(`ha_research_mover?symbol=eq.${symbol}`, { method: "DELETE" });
+  await rest(`ha_research_mover?symbol=eq.${symbol}&variant=in.(A3,A5,B,C3)`, { method: "DELETE" });
   for (let i = 0; i < rows.length; i += 2000) await rest("ha_research_mover", { method: "POST", body: JSON.stringify(rows.slice(i, i + 2000).map(r => ({ ...r, symbol }))) });
   return { symbol, bars: m5.length, candidates: rows.length };
 }
@@ -203,6 +204,34 @@ async function swingExtra() {
   return { candidates: all.length, rows: st.length };
 }
 
+/** Settled funding rates in [start, end), oldest first (Bybit pages 200 at a time, newest first). */
+async function fundingHistory(symbol: string, start: number, end: number): Promise<Funding[]> {
+  const out = new Map<number, number>();
+  let cursorEnd = end;
+  for (let page = 0; page < 40; page++) {
+    const list = await bybit(`/v5/market/funding/history?category=linear&symbol=${symbol}&startTime=${start}&endTime=${cursorEnd}&limit=200`) as unknown as { fundingRate: string; fundingRateTimestamp: string }[];
+    if (!list.length) break;
+    for (const f of list) out.set(+f.fundingRateTimestamp, +f.fundingRate);
+    const oldest = Math.min(...list.map(f => +f.fundingRateTimestamp));
+    if (list.length < 200 || oldest <= start) break;
+    cursorEnd = oldest - 1;
+  }
+  return [...out.entries()].filter(([t]) => t >= start && t < end).sort((a, b) => a[0] - b[0]).map(([t, rate]) => ({ t, rate }));
+}
+/** Research run ideas-2026-12-11 for one pair (see lib/trading/sim/research-ideas.ts). */
+async function ideas(symbol: string) {
+  const start = IDEAS_FROM - 40 * DAY, end = Math.min(Date.now(), IDEAS_TO + 2 * DAY);
+  const [h1, btc, funding] = await Promise.all([
+    range(symbol, "60", start, end),
+    symbol === "BTCUSDT" ? Promise.resolve([] as K[]) : range("BTCUSDT", "60", start, end),
+    fundingHistory(symbol, IDEAS_FROM - 100 * DAY, IDEAS_TO),
+  ]);
+  const rows = ideaCandidates(h1, symbol === "BTCUSDT" ? h1 : btc, funding, IDEAS_FROM, IDEAS_TO, symbol === "BTCUSDT");
+  await rest(`ha_research_mover?symbol=eq.${symbol}&variant=in.(${IDEAS_VARIANTS.join(",")})`, { method: "DELETE" });
+  for (let i = 0; i < rows.length; i += 2000) await rest("ha_research_mover", { method: "POST", body: JSON.stringify(rows.slice(i, i + 2000).map(r => ({ ...r, symbol }))) });
+  return { symbol, bars: h1.length, funding: funding.length, candidates: rows.length };
+}
+
 Deno.serve(async (req) => {
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32) return Response.json({ ok: false }, { status: 401 });
@@ -214,6 +243,7 @@ Deno.serve(async (req) => {
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
+    if (b.mode === "ideas") return Response.json({ ok: true, ...(await ideas(String(b.symbol))) });
     if (b.mode === "swing-extra") return Response.json({ ok: true, ...(await swingExtra()) });
     if (b.mode === "mover") return Response.json({ ok: true, ...(await mover(String(b.symbol))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
