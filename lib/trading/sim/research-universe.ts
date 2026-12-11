@@ -49,3 +49,18 @@ export function universeStats(candidates: readonly SimRow[], order: readonly str
   }
   return out;
 }
+
+/**
+ * Round 2 (11 Dec 2026, 15:50 WITA): pick pairs by their own edge, then test out of sample.
+ * Pre-registered before any 2026 result per symbol was looked at.
+ *   Pool: the top 150 above minus the live 29.
+ *   Pick (signals in 2025 only, every candidate of the Swing 4J rule, before book rules):
+ *     n ≥ 15 closed trades and mean result R ≥ +0.10 (pre-cost, the same bar the live 29 reach: +0.09).
+ *     Liquidity: 24h turnover ≥ $1M on 11 Dec 2026.
+ *   Test (signals 1 Jan → 3 Dec 2026):
+ *     a) candidate level: picked pairs' mean R ≥ +0.06 (≈ cost) and above the not-picked pairs;
+ *     b) book level: live 29 + picked, caps 5/10/15/20: net R per trade of the picked pairs' trades > 0
+ *        and the combined net R per trade not below the live-29-only book at the same cap.
+ *   If (a) and (b) hold, expand the live universe to 29 + picked. Otherwise keep 29.
+ */
+export const PICK_END = Date.UTC(2026, 0, 1), PICK_MIN_N = 15, PICK_MIN_R = 0.10, PICK_MIN_TURNOVER = 1e6;
