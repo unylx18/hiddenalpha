@@ -48,3 +48,12 @@ export function nextCandleLabel(category: "all" | "swing-4h" | "intraday-15m" | 
   const clock = new Date(next).toLocaleTimeString("en-GB", { timeZone: "Asia/Jakarta", hour: "2-digit", minute: "2-digit", hour12: false });
   return `Live · candle ${name} berikutnya ${clock} WIB`;
 }
+
+/** Engines that close half the position at +1.5R (TP1) and trail the rest (TP2). */
+const TP1_R: Record<string, number> = { "swing-4h": 1.5, "intraday-15m": 1.5, "gold-swing-4h": 1.5, "gold-trend-d1": 1.5 };
+/** TP1 price for engines with a partial take-profit, from the entry and the initial stop. Null otherwise. */
+export function tp1Level(s: { engine: string; side: "LONG" | "SHORT"; entry: number; stop: number }): number | null {
+  const r = TP1_R[s.engine];
+  if (!r || !(s.entry > 0) || !(s.stop > 0)) return null;
+  return s.entry + (s.side === "LONG" ? 1 : -1) * r * Math.abs(s.entry - s.stop);
+}

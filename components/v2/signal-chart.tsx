@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CandlestickSeries, ColorType, LineStyle, createChart, createSeriesMarkers,
   type IChartApi, type ISeriesApi, type IPriceLine, type SeriesMarker, type Time, type UTCTimestamp,
 } from "lightweight-charts";
-import type { FeedSignal } from "@/lib/trading/v2/signal-feed";
+import type { FeedSignal, SignalEvent } from "@/lib/trading/v2/signal-feed";
+import { tp1Level } from "@/lib/trading/v2/signal-row";
 import { useI18n } from "@/components/i18n/provider";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 
@@ -60,6 +61,11 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
     return () => { chart.remove(); chartRef.current = null; seriesRef.current = null; markersRef.current = null; };
   }, [tf, s.entry]);
 
+  // Stable across polls when nothing changed, so the chart is not refetched or reframed.
+  const evKey = JSON.stringify(s.events);
+  const events = useMemo(() => JSON.parse(evKey) as SignalEvent[], [evKey]);
+  const tp1 = tp1Level(s);
+
   // Level lines.
   useEffect(() => {
     const series = seriesRef.current;
@@ -73,8 +79,16 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
     if (s.takeProfit !== null) add(s.takeProfit, "#1fc47f", "TP");
     if (s.takeProfit === null && s.exitLevel !== null && s.exitLevel !== s.stop) add(s.exitLevel, "#f5b942", "Trailing", LineStyle.Dotted);
     if (s.exitPrice !== null && !live) add(s.exitPrice, "#c9d4de", "Exit", LineStyle.SparseDotted, 1);
+    // TP1 (close 50% at +1.5R) while it is still ahead.
+    if (tp1 !== null && s.partialPrice === null && live) add(tp1, "#1fc47f", t.signal.tp1Label, LineStyle.Dotted, 1);
+    // Gold Grid: stages still waiting, and the running average once a later stage has filled.
+    const fills = events.filter(e => e.type === "grid_fill");
+    const maxFilled = Math.max(1, ...fills.map(f => f.stage));
+    if (live) for (const e of events) if (e.type === "grid_level" && e.stage > maxFilled) add(e.price, "#f5b942", t.signal.stageLabel(e.stage), LineStyle.Dashed, 1);
+    const lastFill = fills.at(-1);
+    if (lastFill && lastFill.stage > 1) add(lastFill.avg, "#a78bfa", t.signal.avgLabel, LineStyle.Dotted, 1);
     return () => { for (const l of lines) series.removePriceLine(l); };
-  }, [s.entry, s.stop, s.takeProfit, s.exitLevel, s.exitPrice, live]);
+  }, [s.entry, s.stop, s.takeProfit, s.exitLevel, s.exitPrice, s.partialPrice, tp1, events, live, t.signal]);
 
   // Candles (and markers), refreshed while the signal is live.
   useEffect(() => {
@@ -100,6 +114,11 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
           const win = (s.resultR ?? 0) > 0;
           markers.push({ time: barOf(closedAt - 1), position: long ? "aboveBar" : "belowBar", shape: "circle", color: win ? "#1fc47f" : "#f0445a", text: win ? t.signal.profit : t.signal.markerExit });
         }
+        // TP1 and each later grid stage, on the candle where they happened.
+        if (s.partialAt) markers.push({ time: barOf(Math.floor(Date.parse(s.partialAt) / 1000) - 1), position: long ? "aboveBar" : "belowBar", shape: "square", color: "#1fc47f", text: t.signal.tp1Label });
+        for (const e of events) if (e.type === "grid_fill" && e.stage > 1)
+          markers.push({ time: barOf(Math.floor(Date.parse(e.at) / 1000) - 1), position: long ? "belowBar" : "aboveBar", shape: long ? "arrowUp" : "arrowDown", color: "#f5b942", text: `${t.signal.stageLabel(e.stage)} +${e.units}` });
+        markers.sort((a, b) => Number(a.time) - Number(b.time));
         markersRef.current?.setMarkers(markers);
         setError("");
       } catch (e) {
@@ -113,7 +132,7 @@ export default function SignalChart({ s, className = "h-[420px] md:h-[520px]" }:
     });
     const timer = live ? window.setInterval(load, 30_000) : undefined;
     return () => { alive = false; if (timer) window.clearInterval(timer); };
-  }, [s.symbol, s.signalAt, s.closedAt, s.side, s.resultR, tf, step, live, t.signal.profit, t.signal.markerExit]);
+  }, [s.symbol, s.signalAt, s.closedAt, s.side, s.resultR, s.partialAt, events, tf, step, live, t.signal]);
 
   return <div className={"relative w-full " + className}>
     <div ref={host} className="absolute inset-0"/>

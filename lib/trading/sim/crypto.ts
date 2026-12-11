@@ -27,6 +27,7 @@ import { republishBlocked, type CancelStamp } from "../v2/republish-cooldown.ts"
 export type K = { t: number; o: number; h: number; l: number; c: number; v: number };
 export type Side = "LONG" | "SHORT";
 export type SimStatus = "WIN" | "LOSS" | "TIMEOUT" | "EXPIRED" | "OPEN";
+import { CORE_29, SWING_LIVE_UNIVERSE, SWING_MAX_PER_SIDE } from "../v2/universe.ts";
 export type SimRow = {
   engine: string; symbol: string; timeframe: string; side: Side;
   entry: number; stop: number; take_profit: number | null; leverage: number;
@@ -39,10 +40,8 @@ export type SimRow = {
 const MIN = 60_000, H = 60 * MIN, H4 = 4 * H, DAY = 24 * H, M15 = 15 * MIN;
 const SLIP = 0.0002;
 export const INTRA = "intraday-15m", SWING = "swing-4h", TREND = "trend-d1";
-export const SWING_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
-  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
-  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
-export const TREND_UNIVERSE = SWING_UNIVERSE;
+export const SWING_UNIVERSE: readonly string[] = SWING_LIVE_UNIVERSE;
+export const TREND_UNIVERSE: readonly string[] = CORE_29;
 export const INTRA_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
 const MAX_PER_SIDE = 5;
 
@@ -234,11 +233,14 @@ export function trendCandidates(symbol: string, d: readonly K[], h1: readonly K[
 }
 
 // ---------- book rules ----------
-const UNIVERSE_OF: Record<string, readonly string[]> = { [INTRA]: INTRA_UNIVERSE, [SWING]: SWING_UNIVERSE, [TREND]: TREND_UNIVERSE };
+export const SCALP30 = "scalp-30m";
+const UNIVERSE_OF: Record<string, readonly string[]> = { [INTRA]: INTRA_UNIVERSE, [SWING]: SWING_UNIVERSE, [TREND]: TREND_UNIVERSE, [SCALP30]: CORE_29 };
 
-/** Apply the live scan's book rules to every candidate of one engine, in time order. */
-export function selectCandidates(engine: string, candidates: readonly SimRow[]): SimRow[] {
-  const order = UNIVERSE_OF[engine] ?? [];
+/** Apply the live scan's book rules to every candidate of one engine, in time order.
+ *  opts (research only): a different symbol order for ties, and a different cap on open trades per side. */
+export function selectCandidates(engine: string, candidates: readonly SimRow[], opts: { order?: readonly string[]; maxPerSide?: number } = {}): SimRow[] {
+  const order = opts.order ?? UNIVERSE_OF[engine] ?? [];
+  const maxPerSide = opts.maxPerSide ?? (engine === SWING ? SWING_MAX_PER_SIDE : MAX_PER_SIDE);
   const sorted = [...candidates].sort((a, b) => Date.parse(a.signal_at) - Date.parse(b.signal_at) || order.indexOf(a.symbol) - order.indexOf(b.symbol));
   const accepted: SimRow[] = [];
   const end = (r: SimRow) => r.closed_at ? Date.parse(r.closed_at) : Infinity;
@@ -257,7 +259,7 @@ export function selectCandidates(engine: string, candidates: readonly SimRow[]):
     }
     cancels = cancels.filter(x => now - x.closedAt < keepMs);
     if (live.some(r => r.symbol === c.symbol)) continue;
-    if (engine !== INTRA && live.filter(r => r.side === c.side).length >= MAX_PER_SIDE) continue;
+    if (engine !== INTRA && live.filter(r => r.side === c.side).length >= maxPerSide) continue;
     if (republishBlocked(cancels, { symbol: c.symbol, side: c.side, engine }, now)) continue;
     if (!correlationAllows(live.map(r => ({ symbol: r.symbol, side: r.side, engine })), { symbol: c.symbol, side: c.side, engine })) continue;
     accepted.push(c);

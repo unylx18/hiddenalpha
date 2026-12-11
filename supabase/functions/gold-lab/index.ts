@@ -150,6 +150,16 @@ function momD1(b: Bars): Sig | null {
   return { side: dir > 0 ? "LONG" : "SHORT", entry: b.c[i], stop: b.c[i] - dir * risk, target: null, state: { kind: "trail", trailAtr: 3, maxMs: 40 * b.ms, risk, tf: "D" } };
 }
 
+// ---------- lifecycle events for the member page ----------
+type GridFill = { stage: number; at: number; price: number; units: number; avg: number; tp: number };
+/** Planned grid levels (shifted to the actual fill) and each stage fill, in order. */
+function gridEvents(row: Row, st: Record<string, any>) {
+  const shift = Number(st.shift ?? 0), lv = row.levels ?? [], u = (st.units ?? [1, 1, 2]) as number[];
+  const plan = lv.map((p: number, i: number) => ({ type: "grid_level", stage: i + 1, price: round(p + shift), units: u[i] }));
+  const fills = ((st.fills ?? []) as GridFill[]).map(f => ({ type: "grid_fill", stage: f.stage, at: iso(f.at), price: round(f.price), units: f.units, avg: round(f.avg), tp: round(f.tp) }));
+  return [...plan, ...fills];
+}
+
 // ---------- settlement on 1m bars ----------
 type Close = { exit: number; at: number; reason: string; grossR: number; netR: number; status: "WIN" | "LOSS" };
 type Patch = Record<string, unknown>;
@@ -161,6 +171,11 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
   const grid = st.kind === "grid", scale = grid ? 7 / 3 : 1;
   const phase = () => st.partial != null ? "trailing" : st.be ? "breakeven" : "initial";
   const pubStop = () => grid ? round(Number(row.stop) + Number(st.shift ?? 0)) : round(Number(row.stop) + Number(st.shift0 ?? 0));
+  // Lifecycle shown to members: TP1 time, and for the grid each stage as it fills (with the new average and target).
+  const lifecycle = () => ({
+    partial_at: st.partialAt ? iso(st.partialAt) : null,
+    events: grid ? gridEvents(row, st) : [],
+  });
   const finish = (c: Omit<Close, "status">, avg = entry) => {
     const status = c.grossR > 0 ? "WIN" : "LOSS";
     const reasons = [...((st.pubReasons as string[] | undefined) ?? []), `Hasil setelah spread broker XAUUSD: ${(c.netR * scale).toFixed(2)}R`];
@@ -171,7 +186,7 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
         result_r: Number((c.grossR * scale).toFixed(4)), result_pct: Number((dir * (c.exit - avg) / avg * 100).toFixed(4)),
         entry: round(entry), stop: pubStop(), filled_at: filledAt ? iso(filledAt) : null, current_stop: round(grid ? pubStop() : stop), stop_phase: phase(),
         partial_price: st.partial != null ? round(st.partial) : null, partial_fraction: st.partial != null ? 0.5 : null, reached_1r: Boolean(st.be),
-        last_checked_at: iso(c.at), reasons },
+        last_checked_at: iso(c.at), reasons, ...lifecycle() },
     };
   };
   const costR = (exitPx: number, market: boolean, held: number) =>
@@ -190,7 +205,7 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
       } else {
         // market entry at the next minute's open; levels keep their published distances
         entry = k.o; filledAt = k.t; const shift = entry - Number(row.entry);
-        if (st.kind === "grid") { st.shift = shift; st.cost = entry; st.n = 1; st.filled = 1; }
+        if (st.kind === "grid") { st.shift = shift; st.cost = entry; st.n = 1; st.filled = 1; st.fills = [{ stage: 1, at: k.t, price: entry, units: 1, avg: entry, tp: entry + dir * 0.25 * st.step }]; }
         else { stop += shift; st.shift0 = shift; if (target !== null) st.target = target + shift; }
       }
     }
@@ -198,7 +213,12 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
     if (st.kind === "grid") {
       const lv = row.levels!, u = st.units as number[];
       const shift = Number(st.shift ?? 0);
-      while (st.filled < 3 && (dir > 0 ? k.l <= lv[st.filled] + shift : k.h >= lv[st.filled] + shift)) { st.cost += (lv[st.filled] + shift) * u[st.filled]; st.n += u[st.filled]; st.filled++; }
+      while (st.filled < 3 && (dir > 0 ? k.l <= lv[st.filled] + shift : k.h >= lv[st.filled] + shift)) {
+        const px = lv[st.filled] + shift;
+        st.cost += px * u[st.filled]; st.n += u[st.filled]; st.filled++;
+        const avgNow = st.cost / st.n;
+        (st.fills ??= []).push({ stage: st.filled, at: t, price: px, units: u[st.filled - 1], avg: avgNow, tp: avgNow + dir * 0.25 * st.step });
+      }
       const avg = st.cost / st.n, hardStop = lv[0] + shift - 3 * dir * st.step, tp = avg + dir * 0.25 * st.step;
       let ex: number | null = null, reason = "";
       if (dir > 0 ? k.l <= hardStop : k.h >= hardStop) { ex = dir > 0 ? Math.min(k.o, hardStop) : Math.max(k.o, hardStop); reason = "stop"; }
@@ -225,7 +245,7 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
         st.ext = dir > 0 ? Math.max(st.ext ?? entry, k.h) : Math.min(st.ext ?? entry, k.l);
         const fav = dir * (st.ext - entry) / risk;
         if (!st.be && fav >= 1) { st.be = true; stop = dir > 0 ? Math.max(stop, entry) : Math.min(stop, entry); }
-        if (st.partial == null && fav >= 1.5) st.partial = entry + dir * 1.5 * risk;
+        if (st.partial == null && fav >= 1.5) { st.partial = entry + dir * 1.5 * risk; st.partialAt = t; }
         const tb = tfAtr.get(st.tf); const bi = tb ? lastClosed(tb, t) : -1; const a = bi >= 0 ? tb!.atr[bi] : risk / 2;
         if (st.be) { const ts = st.ext - dir * st.trailAtr * a; stop = dir > 0 ? Math.max(stop, ts) : Math.min(stop, ts); }
       }
@@ -242,7 +262,7 @@ function settle(row: Row, m1: K[], tfAtr: Map<string, Bars>): { gold: Patch; pub
     gold: { status: "OPEN", entry: round(entry), stop: round(stop), filled_at: iso(filledAt), state: st, checked_until: iso(from) },
     pub: { status: "OPEN", entry: round(entry), stop: pubStop(), filled_at: iso(filledAt), current_stop: round(grid ? pubStop() : stop), stop_phase: phase(),
       ...(tgt != null ? { take_profit: round(tgt) } : {}), partial_price: st.partial != null ? round(st.partial) : null,
-      partial_fraction: st.partial != null ? 0.5 : null, reached_1r: Boolean(st.be), last_checked_at: iso(from) },
+      partial_fraction: st.partial != null ? 0.5 : null, reached_1r: Boolean(st.be), last_checked_at: iso(from), ...lifecycle() },
   };
 }
 
@@ -308,7 +328,8 @@ async function run(now: number) {
       levels: s.levels?.map(round) ?? null, status: "PENDING", state: { ...s.state, pubReasons: reasons } });
     pubs.push({ engine, row: { id, symbol: SYM, timeframe: P.tf, side: s.side, entry: round(s.entry), stop: round(s.stop), take_profit: s.target == null ? null : round(s.target),
       leverage: leverageFor(s.entry, s.stop), confidence: 50, status: "PENDING", signal_at: iso(at + P.off), bar_time: iso(at - P.tfMs), source: "live",
-      valid_until: iso(validUntil), engine: P.id, current_stop: round(s.stop), stop_phase: "initial", reasons } });
+      valid_until: iso(validUntil), engine: P.id, current_stop: round(s.stop), stop_phase: "initial", reasons,
+      events: s.levels ? s.levels.map((p, i) => ({ type: "grid_level", stage: i + 1, price: round(p), units: [1, 1, 2][i] })) : [] } });
   }
   let ids: string[] = [];
   if (inserts.length) {

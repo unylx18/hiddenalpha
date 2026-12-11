@@ -1,13 +1,18 @@
 // Source for the Supabase Edge Function `research-runner` (verify_jwt = false, x-cron-secret).
 // Small research jobs that need Bybit history. Bundled by scripts/build-research-edge.sh.
-//   {mode:"trend-research", symbol}   Trend Harian exit variants -> ha_research_trades
 //   {mode:"trend-sim", symbol, from, to}  re-run the Trend Harian replay for one symbol -> ha_sim_candidates
 //   {mode:"trend-select"}             book rules for Trend Harian -> ha_sim_signals
-//   {mode:"intra2", symbol, tf}       intraday round 2 (5m also writes 10m) -> ha_research_trades
-import { TREND, selectCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
-import { RESEARCH2_RUN, runIntradayResearch2 } from "../../../lib/trading/sim/research-intraday2.ts";
+//   {mode:"universe"}                 top 150 Bybit USDT perps (listed < Nov 2024) -> ha_research_agg (signal "universe")
+//   {mode:"swingx", symbol}           Swing 4J candidates 2025 -> Dec 2026 -> ha_sim_candidates (engine "swingx")
+//   {mode:"swingx-stats", top}        caps 5/10/15/20 x top-N universe -> ha_research_agg (signal "swingx")
+//   {mode:"scalp30-sim", symbol, from, to}  Scalp 30m preview candidates -> ha_sim_candidates
+//   {mode:"swing-resim", from, to}    Swing 4J replay on the live universe/cap from swingx candidates -> ha_sim_signals
+//   {mode:"select", engine}           book rules for one engine's candidates -> ha_sim_signals
+import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
+import { CORE_29, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
+import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
+import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
-import { TREND_FROM, TREND_RUN, runTrendExitResearch } from "../../../lib/trading/sim/research-trend-exit.ts";
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
@@ -61,32 +66,7 @@ async function insertRows(table: string, rows: Record<string, unknown>[], prefer
   for (let i = 0; i < rows.length; i += 400) await rest(table, { method: "POST", body: JSON.stringify(rows.slice(i, i + 400)), headers: { Prefer: prefer } });
 }
 
-async function trendResearch(symbol: string) {
-  const now = Date.now();
-  const [d, h1] = await Promise.all([range(symbol, "D", TREND_FROM - 60 * DAY, now), range(symbol, "60", TREND_FROM, now)]);
-  const trades = runTrendExitResearch(symbol, d, h1);
-  await rest(`ha_research_trades?run=eq.${TREND_RUN}&symbol=eq.${symbol}`, { method: "DELETE" });
-  await insertRows("ha_research_trades", trades.map(t => ({ run: TREND_RUN, ...t })));
-  return { symbol, trades: trades.length, days: d.length, hours: h1.length };
-}
 
-async function intra2(symbol: string, tf: string) {
-  const now = Date.now();
-  const iv: Record<string, [string, number]> = { "5m": ["5", 5 * MIN], "15m": ["15", 15 * MIN], "30m": ["30", 30 * MIN], "1h": ["60", H] };
-  if (!iv[tf]) throw new Error("unknown tf");
-  const [code, ms] = iv[tf];
-  const htfMs = tf === "1h" ? 4 * H : H;
-  const [bars, htf] = await Promise.all([
-    range(symbol, code, RESEARCH_FROM - 400 * ms, Math.min(now, RESEARCH_TO + 3 * DAY)),
-    range(symbol, htfMs === H ? "60" : "240", RESEARCH_FROM - 80 * htfMs, Math.min(now, RESEARCH_TO + 3 * DAY)),
-  ]);
-  const trades = runIntradayResearch2(symbol, tf, ms, bars, htf, htfMs);
-  if (tf === "5m") trades.push(...runIntradayResearch2(symbol, "10m", 10 * MIN, aggregate(bars, 10 * MIN), htf, htfMs));
-  const tfs = tf === "5m" ? "(5m,10m)" : `(${tf})`;
-  await rest(`ha_research_trades?run=eq.${RESEARCH2_RUN}&symbol=eq.${symbol}&tf=in.${tfs}`, { method: "DELETE" });
-  await insertRows("ha_research_trades", trades.map(t => ({ run: RESEARCH2_RUN, ...t })));
-  return { symbol, tf, trades: trades.length, bars: bars.length };
-}
 
 async function trendSim(symbol: string, from: number, to: number) {
   const now = Date.now();
@@ -96,17 +76,110 @@ async function trendSim(symbol: string, from: number, to: number) {
   await insertRows("ha_sim_candidates", rows.map(r => ({ engine: TREND, symbol, signal_at: r.signal_at, row: r })));
   return { symbol, candidates: rows.length };
 }
-async function trendSelect() {
+async function candidatesOf(engine: string) {
   const all: SimRow[] = [];
   for (let off = 0; ; off += 1000) {
-    const page = await (await rest(`ha_sim_candidates?select=row&engine=eq.${TREND}&order=id&limit=1000&offset=${off}`, { headers: { Prefer: "" } })).json() as { row: SimRow }[];
+    const page = await (await rest(`ha_sim_candidates?select=row&engine=eq.${engine}&order=id&limit=1000&offset=${off}`, { headers: { Prefer: "" } })).json() as { row: SimRow }[];
     all.push(...page.map(p => p.row));
     if (page.length < 1000) break;
   }
-  const chosen = selectCandidates(TREND, all);
-  await rest(`ha_sim_signals?engine=eq.${TREND}`, { method: "DELETE" });
+  return all;
+}
+async function selectEngine(engine: string) {
+  const all = await candidatesOf(engine);
+  const chosen = selectCandidates(engine, all);
+  await rest(`ha_sim_signals?engine=eq.${engine}`, { method: "DELETE" });
   await insertRows("ha_sim_signals", chosen.map(r => ({ ...r })));
   return { candidates: all.length, published: chosen.length };
+}
+const trendSelect = () => selectEngine(TREND);
+
+const STABLE = new Set(["USDC", "USDE", "FDUSD", "TUSD", "DAI", "USDD", "PYUSD", "USD1", "BUSD", "XAUT", "PAXG", "XAU", "XAG"]);
+async function getJson<T>(path: string): Promise<T> {
+  let last: unknown;
+  for (const h of HOSTS) {
+    try { const j = await (await fetch(h + path, { signal: AbortSignal.timeout(15_000) })).json() as { retCode: number; retMsg: string }; if (j.retCode !== 0) throw new Error(j.retMsg); return j as T; }
+    catch (e) { last = e; }
+  }
+  throw last;
+}
+async function universe() {
+  type Inst = { symbol: string; baseCoin: string; quoteCoin: string; status: string; contractType: string; launchTime: string };
+  const insts: Inst[] = [];
+  let cursor = "";
+  for (let i = 0; i < 10; i++) {
+    const j = await getJson<{ result: { list: Inst[]; nextPageCursor?: string } }>(`/v5/market/instruments-info?category=linear&limit=1000${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`);
+    insts.push(...j.result.list);
+    cursor = j.result.nextPageCursor ?? "";
+    if (!cursor) break;
+  }
+  const ok = new Set(insts.filter(x => x.quoteCoin === "USDT" && x.status === "Trading" && x.contractType === "LinearPerpetual"
+    && +x.launchTime < Date.UTC(2024, 10, 1) && !STABLE.has(x.baseCoin) && /^[A-Z0-9]{2,20}USDT$/.test(x.symbol)).map(x => x.symbol));
+  const t = await getJson<{ result: { list: { symbol: string; turnover24h: string }[] } }>("/v5/market/tickers?category=linear");
+  const top = t.result.list.filter(x => ok.has(x.symbol)).sort((a, b) => +b.turnover24h - +a.turnover24h).slice(0, 150);
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.universe`, { method: "DELETE" });
+  await insertRows("ha_research_agg", top.map((x, i) => ({ run: SWINGX_RUN, symbol: x.symbol, signal: "universe", tf: "-", exit: "-", split: "-",
+    n: i + 1, sum_net: +x.turnover24h, sumsq_net: 0, sum_gross: 0, wins: 0, hold_bars: 0 })));
+  return { eligible: ok.size, picked: top.length, last: top.at(-1)?.symbol, lastTurnover: top.at(-1)?.turnover24h };
+}
+async function swingx(symbol: string) {
+  const now = Date.now(), H4 = 4 * H;
+  const [b4, h1] = await Promise.all([range(symbol, "240", SWINGX_FROM - 320 * H4, now), range(symbol, "60", SWINGX_FROM, now)]);
+  const rows = swingCandidates(symbol, b4, h1, SWINGX_FROM, SWINGX_TO);
+  await rest(`ha_sim_candidates?engine=eq.swingx&symbol=eq.${symbol}`, { method: "DELETE" });
+  await insertRows("ha_sim_candidates", rows.map(r => ({ engine: "swingx", symbol, signal_at: r.signal_at, row: r })));
+  return { symbol, candidates: rows.length, bars4h: b4.length };
+}
+async function swingxStats(top: number) {
+  const uni = await (await rest(`ha_research_agg?select=symbol&run=eq.${SWINGX_RUN}&signal=eq.universe&order=n`, { headers: { Prefer: "" } })).json() as { symbol: string }[];
+  const order = uni.map(u => u.symbol).slice(0, top);
+  const inUni = new Set(order);
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && inUni.has(r.symbol));
+  const st = universeStats(all, order, CORE_29);
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingx&symbol=eq.top${top}`, { method: "DELETE" });
+  await insertRows("ha_research_agg", st.map(x => ({ run: SWINGX_RUN, symbol: `top${top}`, signal: "swingx", tf: `cap${x.cap}`, exit: x.set, split: x.split,
+    n: x.n, sum_net: x.net, sumsq_net: x.sq, sum_gross: x.gross, wins: x.wins, hold_bars: x.maxdd })));
+  return { candidates: all.length, symbols: new Set(all.map(r => r.symbol)).size, rows: st.length };
+}
+async function scalp30Sim(symbol: string, from: number, to: number) {
+  const end = Math.min(Date.now(), to + 2 * DAY);
+  const m5 = await range(symbol, "5", from - 14 * DAY, end);
+  const rows = scalp30Candidates(symbol, aggregate(m5, 30 * MIN), aggregate(m5, 4 * H), m5, from, to);
+  await rest(`ha_sim_candidates?engine=eq.${SCALP30}&symbol=eq.${symbol}`, { method: "DELETE" });
+  await insertRows("ha_sim_candidates", rows.map(r => ({ engine: SCALP30, symbol, signal_at: r.signal_at, row: r })));
+  return { symbol, candidates: rows.length };
+}
+
+
+
+/** Swing 4J 6-month replay from the stored swingx candidates. core=true uses the original 29; cap overrides per-side cap. */
+async function swingResim(from: number, to: number, core: boolean, cap?: number) {
+  const uni = new Set<string>(core ? CORE_29 : SWING_UNIVERSE);
+  const order = core ? [...CORE_29] : [...SWING_UNIVERSE];
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && uni.has(r.symbol) && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
+  const chosen = selectCandidates(SWING, all, { order, ...(cap ? { maxPerSide: cap } : {}) });
+  await rest(`ha_sim_signals?engine=eq.${SWING}`, { method: "DELETE" });
+  await insertRows("ha_sim_signals", chosen.map(r => ({ ...r })));
+  return { candidates: all.length, symbols: uni.size, published: chosen.length };
+}
+/** Same window, several universes and caps; stats only -> ha_research_agg (signal "swingcmp"). */
+async function swingCompare(from: number, to: number, sizes: number[]) {
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
+  const rows: Record<string, unknown>[] = [];
+  for (const [name, list] of sizes.map(n => [`u${n}`, SWING_UNIVERSE_90.slice(0, n)] as const)) {
+    const uni = new Set<string>(list);
+    const mine = all.filter(r => uni.has(r.symbol));
+    for (const cap of [5, 10, 20]) {
+      const chosen = selectCandidates(SWING, mine, { order: list, maxPerSide: cap })
+        .filter(r => r.result_r != null && r.closed_at).sort((a, b) => Date.parse(a.closed_at!) - Date.parse(b.closed_at!));
+      let eq = 0, peak = 0, dd = 0, sum = 0, sq = 0, wins = 0;
+      for (const r of chosen) { const x = r.result_r!; sum += x; sq += x * x; if (x > 0) wins++; eq += x; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); }
+      rows.push({ run: SWINGX_RUN, symbol: name, signal: "swingcmp", tf: `cap${cap}`, exit: "6m", split: "hold", n: chosen.length, sum_net: sum, sumsq_net: sq, sum_gross: sum, wins, hold_bars: dd });
+    }
+  }
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingcmp&symbol=in.(${sizes.map(n => `u${n}`).join(",")})`, { method: "DELETE" });
+  await insertRows("ha_research_agg", rows);
+  return { rows: rows.length };
 }
 
 Deno.serve(async (req) => {
@@ -116,10 +189,15 @@ Deno.serve(async (req) => {
   if (ok !== true) return Response.json({ ok: false }, { status: 401 });
   const b = await req.json().catch(() => ({})) as { mode?: string; symbol?: string; tf?: string; from?: string; to?: string };
   try {
-    if (b.mode === "trend-research") return Response.json({ ok: true, ...(await trendResearch(String(b.symbol))) });
     if (b.mode === "trend-sim") return Response.json({ ok: true, ...(await trendSim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "trend-select") return Response.json({ ok: true, ...(await trendSelect()) });
-    if (b.mode === "intra2") return Response.json({ ok: true, ...(await intra2(String(b.symbol), String(b.tf))) });
+    if (b.mode === "universe") return Response.json({ ok: true, ...(await universe()) });
+    if (b.mode === "swingx") return Response.json({ ok: true, ...(await swingx(String(b.symbol))) });
+    if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
+    if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
+    if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
+    if (b.mode === "swing-compare") return Response.json({ ok: true, ...(await swingCompare(Date.parse(String(b.from)), Date.parse(String(b.to)), Array.isArray(b.sizes) ? b.sizes.map(Number) : [29, 90])) });
+    if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
 });

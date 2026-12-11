@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Calculator, CandlestickChart, CircleDot, Clock3, Loader2, Share2, Target } from "lucide-react";
 import { formatR } from "@/lib/trading/v2/closed-trade";
 import { isGoldEngine, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
-import { liveStop, markR } from "@/lib/trading/v2/signal-row";
+import { liveStop, markR, tp1Level } from "@/lib/trading/v2/signal-row";
 import { formatUsd } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { localeTag } from "@/lib/i18n/locale";
@@ -66,22 +66,41 @@ function ShareCard({ id, name }: { id: string; name: string }) {
   </div>;
 }
 
-/** Only use timestamps actually persisted by the engine; do not infer partial-fill time. */
+/** Only use timestamps actually persisted by the engine; never infer a fill time. Events are listed in time order. */
 function LifecycleTimeline({ s }: { s: FeedSignal }) {
   const { t, locale } = useI18n();
   const when = (iso: string | null) => formatWhen(iso, locale) + (iso ? " WIB" : "");
-  const events: { label: string; at: string | null; detail: string; tone?: string }[] = [
-    { label: t.signal.publishedEvent, at: s.signalAt, detail: `Entry ${formatPrice(s.entry)} · ${t.trade.stopInitial} ${formatPrice(s.stop)}` },
-  ];
-  if (s.filledAt) events.push({ label: t.signal.filledEvent, at: s.filledAt, detail: formatPrice(s.entry) });
+  type Ev = { label: string; at: string | null; detail: string; tone?: string };
+  const timed: Ev[] = [];
+  const fills = s.events.filter(e => e.type === "grid_fill");
+  const grid = s.events.some(e => e.type === "grid_level");
+  if (s.filledAt && !fills.some(f => f.stage === 1)) timed.push({ label: grid ? t.signal.stageFilled(1) : t.signal.filledEvent, at: s.filledAt, detail: formatPrice(s.entry) });
+  for (const f of fills) timed.push({
+    label: f.stage === 1 ? t.signal.stageFilled(1) : t.signal.stageFilled(f.stage), at: f.at,
+    detail: t.signal.stageDetail(formatPrice(f.price), f.units, formatPrice(f.avg), formatPrice(f.tp)), tone: f.stage > 1 ? "text-[var(--ha-warn)]" : undefined,
+  });
   if (s.stopUpdatedAt && (s.stopPhase !== "initial" || liveStop(s) !== s.stop)) {
-    events.push({ label: t.signal.stopUpdate, at: s.stopUpdatedAt, detail: `${stopPhaseText(locale, s.stopPhase)} · ${formatPrice(liveStop(s))}` });
+    timed.push({ label: t.signal.stopUpdate, at: s.stopUpdatedAt, detail: `${stopPhaseText(locale, s.stopPhase)} · ${formatPrice(liveStop(s))}` });
   }
-  if (s.partialPrice !== null) events.push({ label: t.signal.partial, at: null, detail: `${s.partialFraction === null ? "" : (s.partialFraction * 100).toLocaleString(localeTag(locale)) + "% · "}${formatPrice(s.partialPrice)} · ${t.signal.partialTime}`, tone: "text-[var(--ha-bull)]" });
+  if (s.partialPrice !== null) {
+    const pct = s.partialFraction === null ? "50" : (s.partialFraction * 100).toLocaleString(localeTag(locale));
+    timed.push({ label: t.signal.tp1Event, at: s.partialAt, detail: t.signal.tp1Detail(pct, formatPrice(s.partialPrice)) + (s.partialAt ? "" : ` · ${t.signal.partialTime}`), tone: "text-[var(--ha-bull)]" });
+  }
+  // Undated entries (older TP1 rows) keep their place after the dated ones.
+  timed.sort((a, b) => (a.at ? Date.parse(a.at) : Infinity) - (b.at ? Date.parse(b.at) : Infinity));
+  const events: Ev[] = [{ label: t.signal.publishedEvent, at: s.signalAt, detail: `Entry ${formatPrice(s.entry)} · ${t.trade.stopInitial} ${formatPrice(s.stop)}` }, ...timed];
   if (s.status === "EXPIRED") events.push({ label: t.signal.cancelledEvent, at: s.closedAt, detail: cancelText(locale, s.cancelReason), tone: "text-[var(--ha-warn)]" });
   else if (["WIN", "LOSS", "TIMEOUT"].includes(s.status)) events.push({ label: t.signal.closedEvent, at: s.closedAt, detail: `${s.exitPrice === null ? t.signal.exitUnknown : t.signal.exitAt(formatPrice(s.exitPrice))} · ${formatR(s.resultR)}` });
   else if (s.status === "PENDING") events.push({ label: t.signal.waitingEntry, at: null, detail: s.validUntil ? t.signal.validUntil(when(s.validUntil)) : t.signal.notFilledYet });
-  else if (s.status === "OPEN") events.push({ label: t.signal.positionOpen, at: null, detail: t.signal.watchedAuto });
+  else if (s.status === "OPEN") {
+    // What can still happen next: grid stages not yet filled, and TP1 before it is hit.
+    const maxFilled = Math.max(1, ...fills.map(f => f.stage));
+    for (const l of s.events) if (l.type === "grid_level" && l.stage > maxFilled)
+      events.push({ label: t.signal.stageWaiting(l.stage), at: null, detail: t.signal.stageWaitingDetail(formatPrice(l.price), l.units) });
+    const tp1 = tp1Level(s);
+    if (tp1 !== null && s.partialPrice === null) events.push({ label: t.signal.tp1Label, at: null, detail: t.signal.tp1Waiting(formatPrice(tp1)) });
+    events.push({ label: t.signal.positionOpen, at: null, detail: t.signal.watchedAuto });
+  }
   return <section className="ha-panel p-4 md:p-5">
     <h2 className="flex items-center gap-2 text-[14px] font-semibold"><Clock3 size={15} className="text-[var(--ha-cyan)]"/>{t.signal.lifecycle}</h2>
     <p className="mt-1 text-[11px] text-[var(--ha-faint)]">{t.signal.lifecycleHint}</p>

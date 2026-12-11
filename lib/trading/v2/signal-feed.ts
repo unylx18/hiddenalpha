@@ -1,3 +1,4 @@
+import { SWING_LIVE_UNIVERSE } from "./universe.ts";
 /** Shared types and mapping for the public signal feed (server and client). */
 import { isClosedStatus } from "./closed-trade.ts";
 import type { SignalStatus } from "./signal-lifecycle";
@@ -32,6 +33,8 @@ export type SignalRow = {
   stop_updated_at?: string | null;
   partial_price?: number | string | null;
   partial_fraction?: number | string | null;
+  partial_at?: string | null;
+  events?: unknown;
   cancel_reason?: string | null;
   reasons?: unknown;
   tier?: "vip" | "vvip" | null;
@@ -54,6 +57,7 @@ export const isCryptoEngine = (e: string) => (CRYPTO_ENGINES as readonly string[
 export type EngineInfo = { name: string; short: string; tf: string; perDay: string; style: string; retired?: string };
 export const ENGINES: Record<string, EngineInfo> = {
   "trend-d1": { name: "Trend Harian", short: "Trend", tf: "1D", perDay: "± 1–2 / minggu", style: "Ikut tren besar, ditahan berhari-hari sampai tren patah." },
+  "scalp-30m": { name: "Scalp 30m", short: "Scalp", tf: "30m", perDay: "± 10–15 / hari", style: "Pantulan cepat di candle 30 menit: wick + volume di ujung range, atau RSI(2) ekstrem searah tren 4 jam. Target 1R/3R, maksimal 24 jam." },
   "swing-4h": { name: "Swing 4 Jam", short: "Swing", tf: "4J", perDay: "± 1 / hari", style: "Breakout 4 jam, stop ikut naik (trailing) saat harga jalan." },
   "intraday-15m": { name: "Intraday 15m", short: "Intraday", tf: "15m", perDay: "± 5–10 / hari", style: "Entry limit saat harga balik ke VWAP, target 2× risiko, selesai dalam jam." },
   "gold-scalp-5m": { name: "Gold Scalp 5m", short: "Gold Scalp", tf: "5m", perDay: "± 5 / hari", style: "XAU: beli turun sesaat searah tren 1 jam, entry limit, target 0,25R." },
@@ -64,10 +68,8 @@ export const ENGINES: Record<string, EngineInfo> = {
   "gold-trend-d1": { name: "Gold Trend Harian", short: "Gold Trend", tf: "1D", perDay: "± 1 / bulan", style: "XAU: momentum 20 hari, trailing stop, ditahan berhari-hari." },
   "alpha-v1": { name: "Alpha v1 (1 jam)", short: "Alpha v1", tf: "1J", perDay: "-", style: "Engine lama, sudah pensiun.", retired: "2026-12-03" },
 };
-/** Coins the signal engines scan (Swing 4J universe; Intraday uses the first 12 of these plus SUI). */
-export const SIGNAL_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT",
-  "LINKUSDT", "LTCUSDT", "DOTUSDT", "TRXUSDT", "BCHUSDT", "ETCUSDT", "ATOMUSDT", "NEARUSDT", "FILUSDT", "UNIUSDT",
-  "AAVEUSDT", "XLMUSDT", "HBARUSDT", "ALGOUSDT", "ICPUSDT", "INJUSDT", "OPUSDT", "APTUSDT", "ARBUSDT", "SUIUSDT", "SANDUSDT"];
+/** Coins the Swing 4J engine scans (90 pairs since 11 Dec 2026; see universe.ts). */
+export const SIGNAL_UNIVERSE: readonly string[] = SWING_LIVE_UNIVERSE;
 export const isLiveEngine = (e: string) => (LIVE_ENGINES as readonly string[]).includes(e);
 
 /** How long a published signal stays actionable (enforced in the database). */
@@ -109,6 +111,10 @@ export type FeedSignal = {
   stopUpdatedAt: string | null;
   partialPrice: number | null;
   partialFraction: number | null;
+  /** When TP1 (the partial) filled. Null on rows from before 11 Dec 2026 and when TP1 never filled. */
+  partialAt: string | null;
+  /** Gold Grid: planned stage levels and each stage fill (with the new average and target). */
+  events: SignalEvent[];
   /** Why a pending signal was cancelled. Null on older rows and on fills. */
   cancelReason: string | null;
   /** Why the engine fired (plain sentences). */
@@ -124,6 +130,25 @@ export type TierStat = { tier: SignalTier; closed: number; wins: number; netR: n
 
 const num = (v: number | string | null) => (v === null || v === undefined ? null : Number(v));
 
+export type SignalEvent =
+  | { type: "grid_level"; stage: number; price: number; units: number }
+  | { type: "grid_fill"; stage: number; at: string; price: number; units: number; avg: number; tp: number };
+
+/** Keep only well-formed events; anything else in the column is ignored. */
+export function parseEvents(raw: unknown): SignalEvent[] {
+  if (!Array.isArray(raw)) return [];
+  const out: SignalEvent[] = [];
+  for (const e of raw) {
+    if (!e || typeof e !== "object") continue;
+    const x = e as Record<string, unknown>, stage = Number(x.stage), price = Number(x.price), units = Number(x.units);
+    if (!Number.isFinite(stage) || !(price > 0) || !Number.isFinite(units)) continue;
+    if (x.type === "grid_level") out.push({ type: "grid_level", stage, price, units });
+    else if (x.type === "grid_fill" && typeof x.at === "string" && Number(x.avg) > 0 && Number(x.tp) > 0)
+      out.push({ type: "grid_fill", stage, at: x.at, price, units, avg: Number(x.avg), tp: Number(x.tp) });
+  }
+  return out;
+}
+
 export function toFeedSignal(r: SignalRow): FeedSignal {
   return {
     id: r.id, symbol: r.symbol, timeframe: r.timeframe, side: r.side,
@@ -136,6 +161,7 @@ export function toFeedSignal(r: SignalRow): FeedSignal {
     engine: r.engine ?? "alpha-v1", exitLevel: num(r.exit_level ?? null), exitReason: r.exit_reason ?? null,
     currentStop: num(r.current_stop ?? null), stopPhase: r.stop_phase ?? null, stopUpdatedAt: r.stop_updated_at ?? null,
     partialPrice: num(r.partial_price ?? null), partialFraction: num(r.partial_fraction ?? null),
+    partialAt: r.partial_at ?? null, events: parseEvents(r.events),
     cancelReason: r.cancel_reason ?? null,
     reasons: Array.isArray(r.reasons) ? r.reasons.filter((x): x is string => typeof x === "string") : [],
     tier: r.tier === "vip" || r.tier === "vvip" ? r.tier : signalTier(r.engine),

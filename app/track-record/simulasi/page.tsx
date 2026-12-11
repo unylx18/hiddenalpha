@@ -45,7 +45,8 @@ function Market({ title, rows, engines, window, curveId, t, locale }: {
   </section>;
 }
 
-export default async function SimulationPage() {
+export default async function SimulationPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const preview = (await searchParams).preview === "1";
   const locale = await getLocale();
   const t = dictionary[locale];
   const [all, liveAll] = await Promise.all([getSimSignals(), getClosedSignals()]);
@@ -55,6 +56,7 @@ export default async function SimulationPage() {
   // Only engines that still publish: the replay shows what the current rule set would have done.
   const crypto = all ? all.filter(r => isCryptoEngine(r.engine ?? "") && !isRetiredEngine(r.engine ?? "")) : [];
   const gold = all ? all.filter(r => isGoldEngine(r.engine ?? "") && !isRetiredEngine(r.engine ?? "")) : [];
+  const scalp = all && preview ? all.filter(r => r.engine === "scalp-30m") : [];
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
 
@@ -84,6 +86,10 @@ export default async function SimulationPage() {
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.sim.seeLive} →</Link>
         </section>
         <Market title={t.sim.crypto} rows={crypto} engines={ACTIVE_CRYPTO_ENGINES} window={SIM_WINDOW.crypto} curveId="simc" t={t} locale={locale}/>
+        {scalp.length ? <div className="mt-10 rounded-xl border border-dashed border-[#f5b544] p-5">
+          <p className="text-[13px] text-[var(--ha-muted)]">{t.sim.scalpBody}</p>
+          <Market title={t.sim.scalpTitle} rows={scalp} engines={["scalp-30m"]} window={SIM_WINDOW.crypto} curveId="sims" t={t} locale={locale}/>
+        </div> : null}
         <p className="mt-6 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.journeyNote(capital, risk)}</p>
       </>}
 
