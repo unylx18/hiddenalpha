@@ -27,7 +27,7 @@ import { republishBlocked, type CancelStamp } from "../v2/republish-cooldown.ts"
 export type K = { t: number; o: number; h: number; l: number; c: number; v: number };
 export type Side = "LONG" | "SHORT";
 export type SimStatus = "WIN" | "LOSS" | "TIMEOUT" | "EXPIRED" | "OPEN";
-import { CORE_29, SWING_MAX_PER_SIDE, SWING_UNIVERSE_90 } from "../v2/universe.ts";
+import { CORE_29, SWING_LIVE_UNIVERSE, SWING_MAX_PER_SIDE } from "../v2/universe.ts";
 export type SimRow = {
   engine: string; symbol: string; timeframe: string; side: Side;
   entry: number; stop: number; take_profit: number | null; leverage: number;
@@ -40,7 +40,7 @@ export type SimRow = {
 const MIN = 60_000, H = 60 * MIN, H4 = 4 * H, DAY = 24 * H, M15 = 15 * MIN;
 const SLIP = 0.0002;
 export const INTRA = "intraday-15m", SWING = "swing-4h", TREND = "trend-d1";
-export const SWING_UNIVERSE: readonly string[] = SWING_UNIVERSE_90;
+export const SWING_UNIVERSE: readonly string[] = SWING_LIVE_UNIVERSE;
 export const TREND_UNIVERSE: readonly string[] = CORE_29;
 export const INTRA_UNIVERSE = ["BTCUSDT", "ETHUSDT", "SOLUSDT", "XRPUSDT", "BNBUSDT", "DOGEUSDT", "ADAUSDT", "AVAXUSDT", "LINKUSDT", "SUIUSDT", "LTCUSDT", "DOTUSDT"];
 const MAX_PER_SIDE = 5;

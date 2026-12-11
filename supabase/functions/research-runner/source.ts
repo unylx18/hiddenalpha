@@ -9,7 +9,7 @@
 //   {mode:"swing-resim", from, to}    Swing 4J replay on the live universe/cap from swingx candidates -> ha_sim_signals
 //   {mode:"select", engine}           book rules for one engine's candidates -> ha_sim_signals
 import { SCALP30, SWING, SWING_UNIVERSE, TREND, selectCandidates, swingCandidates, trendCandidates, type SimRow } from "../../../lib/trading/sim/crypto.ts";
-import { CORE_29 } from "../../../lib/trading/v2/universe.ts";
+import { CORE_29, SWING_UNIVERSE_90 } from "../../../lib/trading/v2/universe.ts";
 import { scalp30Candidates } from "../../../lib/trading/sim/scalp30.ts";
 import { SWINGX_FROM, SWINGX_RUN, SWINGX_TO, universeStats } from "../../../lib/trading/sim/research-universe.ts";
 import { RESEARCH_FROM, RESEARCH_TO, aggregate } from "../../../lib/trading/sim/research-intraday.ts";
@@ -166,7 +166,7 @@ async function swingResim(from: number, to: number, core: boolean, cap?: number)
 async function swingCompare(from: number, to: number, sizes: number[]) {
   const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
   const rows: Record<string, unknown>[] = [];
-  for (const [name, list] of sizes.map(n => [`u${n}`, SWING_UNIVERSE.slice(0, n)] as const)) {
+  for (const [name, list] of sizes.map(n => [`u${n}`, SWING_UNIVERSE_90.slice(0, n)] as const)) {
     const uni = new Set<string>(list);
     const mine = all.filter(r => uni.has(r.symbol));
     for (const cap of [5, 10, 20]) {
