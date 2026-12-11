@@ -152,14 +152,34 @@ async function scalp30Sim(symbol: string, from: number, to: number) {
 
 
 
-/** Swing 4J 6-month replay on the live universe and cap, from the stored swingx candidates. */
-async function swingResim(from: number, to: number) {
-  const uni = new Set(SWING_UNIVERSE);
+/** Swing 4J 6-month replay from the stored swingx candidates. core=true uses the original 29; cap overrides per-side cap. */
+async function swingResim(from: number, to: number, core: boolean, cap?: number) {
+  const uni = new Set<string>(core ? CORE_29 : SWING_UNIVERSE);
+  const order = core ? [...CORE_29] : [...SWING_UNIVERSE];
   const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && uni.has(r.symbol) && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
-  const chosen = selectCandidates(SWING, all);
+  const chosen = selectCandidates(SWING, all, { order, ...(cap ? { maxPerSide: cap } : {}) });
   await rest(`ha_sim_signals?engine=eq.${SWING}`, { method: "DELETE" });
   await insertRows("ha_sim_signals", chosen.map(r => ({ ...r })));
-  return { candidates: all.length, symbols: new Set(all.map(r => r.symbol)).size, published: chosen.length };
+  return { candidates: all.length, symbols: uni.size, published: chosen.length };
+}
+/** Same window, several universes and caps; stats only -> ha_research_agg (signal "swingcmp"). */
+async function swingCompare(from: number, to: number) {
+  const all = (await candidatesOf("swingx")).filter(r => r.engine === SWING && Date.parse(r.signal_at) >= from && Date.parse(r.signal_at) < to);
+  const rows: Record<string, unknown>[] = [];
+  for (const [name, list] of [["core29", [...CORE_29]], ["u90", [...SWING_UNIVERSE]]] as const) {
+    const uni = new Set<string>(list);
+    const mine = all.filter(r => uni.has(r.symbol));
+    for (const cap of [5, 10, 20]) {
+      const chosen = selectCandidates(SWING, mine, { order: list, maxPerSide: cap })
+        .filter(r => r.result_r != null && r.closed_at).sort((a, b) => Date.parse(a.closed_at!) - Date.parse(b.closed_at!));
+      let eq = 0, peak = 0, dd = 0, sum = 0, sq = 0, wins = 0;
+      for (const r of chosen) { const x = r.result_r!; sum += x; sq += x * x; if (x > 0) wins++; eq += x; peak = Math.max(peak, eq); dd = Math.max(dd, peak - eq); }
+      rows.push({ run: SWINGX_RUN, symbol: name, signal: "swingcmp", tf: `cap${cap}`, exit: "6m", split: "hold", n: chosen.length, sum_net: sum, sumsq_net: sq, sum_gross: sum, wins, hold_bars: dd });
+    }
+  }
+  await rest(`ha_research_agg?run=eq.${SWINGX_RUN}&signal=eq.swingcmp`, { method: "DELETE" });
+  await insertRows("ha_research_agg", rows);
+  return { rows: rows.length };
 }
 
 Deno.serve(async (req) => {
@@ -175,7 +195,8 @@ Deno.serve(async (req) => {
     if (b.mode === "swingx") return Response.json({ ok: true, ...(await swingx(String(b.symbol))) });
     if (b.mode === "swingx-stats") return Response.json({ ok: true, ...(await swingxStats(Number(b.top) || 150)) });
     if (b.mode === "scalp30-sim") return Response.json({ ok: true, ...(await scalp30Sim(String(b.symbol), Date.parse(String(b.from)), Date.parse(String(b.to)))) });
-    if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)))) });
+    if (b.mode === "swing-resim") return Response.json({ ok: true, ...(await swingResim(Date.parse(String(b.from)), Date.parse(String(b.to)), b.core === true, Number(b.cap) || undefined)) });
+    if (b.mode === "swing-compare") return Response.json({ ok: true, ...(await swingCompare(Date.parse(String(b.from)), Date.parse(String(b.to)))) });
     if (b.mode === "select") return Response.json({ ok: true, ...(await selectEngine(String(b.engine))) });
     throw new Error("unknown mode");
   } catch (e) { console.error(String(e)); return Response.json({ ok: false, error: String(e).slice(0, 300) }, { status: 500 }); }
