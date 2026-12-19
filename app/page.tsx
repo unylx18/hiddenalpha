@@ -5,9 +5,10 @@ import { getUniverse } from "@/lib/market-data/bybit-universe";
 import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
 import { PLANS, trialLength, formatIdr } from "@/lib/billing/plans";
 import { FEATURE_ROWS } from "@/lib/billing/tiers";
-import { MIN_SIGNALS_FOR_STATS, getClosedSignals, getTrackRecord } from "@/lib/track-record";
-import { isCryptoEngine } from "@/lib/trading/v2/signal-feed";
+import { MIN_SIGNALS_FOR_STATS, getEngineOpenCounts, openOnEngines, summarize } from "@/lib/track-record";
+import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
+import { getPublicStrategyRecord } from "@/lib/trading/v2/strategy-history";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { formatJourneyCapital, formatJourneyCompact, formatJourneyRisk } from "@/lib/i18n/capital";
@@ -76,12 +77,18 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
   const t = dictionary[locale];
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
-  const [record, live, closedRows] = await Promise.all([getTrackRecord(), liveMarket(), getClosedSignals()]);
-  const trip = journey((closedRows ?? []).filter(r => isCryptoEngine(r.engine ?? "alpha-v1"))
-    .map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
-  const enough = Boolean(record && record.closed >= MIN_SIGNALS_FOR_STATS);
-  const winRate = record && record.closed > 0 ? Math.round((record.wins / record.closed) * 100) : null;
-  const sinceLabel = record?.since ? new Date(record.since).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" }) : "";
+  const [book, live, opens] = await Promise.all([getPublicStrategyRecord(), liveMarket(), getEngineOpenCounts()]);
+  const cryptoRows = book?.crypto ?? null;
+  const trip = journey((cryptoRows ?? []).map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
+  const cryptoStats = cryptoRows ? summarize(cryptoRows) : null;
+  const goldTrip = journey((book?.gold ?? []).map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
+  const enough = Boolean(cryptoStats && cryptoStats.closed >= MIN_SIGNALS_FOR_STATS);
+  const winRate = cryptoStats && cryptoStats.winRate !== null ? Math.round(cryptoStats.winRate * 100) : null;
+  const sinceIso = cryptoRows?.reduce<string | null>((earliest, row) => earliest === null || row.signal_at < earliest ? row.signal_at : earliest, null);
+  const sinceLabel = sinceIso ? new Date(sinceIso).toLocaleDateString(localeTag(locale), { day: "numeric", month: "short", year: "numeric" }) : "";
+  const running = openOnEngines(opens, ACTIVE_CRYPTO_ENGINES);
+  const goldOpen = openOnEngines(opens, ACTIVE_GOLD_ENGINES);
+  const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
   const journeyLabel = t.capital.journeyStat(formatJourneyCompact(locale));
   const telegramOn = telegramAlertsEnabled();
   const features = [
@@ -128,22 +135,26 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           </div>
           <Link href="/track-record" className="text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.home.seeAll}</Link>
         </div>
-        {record && enough ? <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {cryptoStats && enough ? <div className="mt-5">
+          <p className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">Crypto</p>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
-            [t.home.closedSignals, String(record.closed), false],
+            [t.home.closedSignals, String(cryptoStats.closed), false],
             [t.home.winRate, winRate === null ? "—" : `${winRate}%`, false],
-            [journeyLabel, closedRows === null ? "—" : "$" + Math.round(trip.equity).toLocaleString("en-US"), true],
-            [t.home.running, String(record.active), false],
+            [journeyLabel, money(trip.equity), true],
+            [t.home.running, running === null ? "—" : String(running), false],
           ].map(([k, v, journey]) => <div key={String(k)} className="rounded-xl border border-[var(--ha-line)] p-4">
             <div className="text-[11px] uppercase tracking-wider text-[var(--ha-faint)]">{k}</div>
             <div className={"mt-1 text-[24px] font-bold tabular-nums " + (journey && trip.pnl > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "")}>{v}</div>
           </div>)}
+          </div>
         </div> : <div className="mt-5 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center">
-          <p className="text-[14px] font-semibold">{t.home.engineNew(sinceLabel, record?.closed ?? 0)}</p>
+          <p className="text-[14px] font-semibold">{book === null ? t.track.unavailable : t.home.engineNew(sinceLabel, cryptoStats?.closed ?? 0)}</p>
           <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[var(--ha-muted)]">{t.home.statsLater(MIN_SIGNALS_FOR_STATS)}</p>
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.home.checkClosed}</Link>
         </div>}
-        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.simNote(capital, risk)}</p>
+        {book && book.gold.length > 0 && <p className="mt-3 text-[13px] tabular-nums text-[var(--ha-muted)]">{t.home.goldSummary(money(goldTrip.equity), book.gold.length, goldOpen ?? 0)}</p>}
+        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.referenceNote(capital, risk)}</p>
       </div>
     </section>
 

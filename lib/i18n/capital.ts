@@ -1,7 +1,7 @@
 import { JOURNEY } from "../trading/v2/stake.ts";
 import { localeTag, type Locale } from "./locale.ts";
 
-/** Whole-dollar label for the public simulated account, from JOURNEY.start. */
+/** Whole-dollar label for the public reference account, from JOURNEY.start. */
 export function formatJourneyCapital(locale: Locale, amount: number = JOURNEY.start): string {
   return "$" + Math.round(amount).toLocaleString(localeTag(locale));
 }

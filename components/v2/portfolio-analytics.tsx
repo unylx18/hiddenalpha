@@ -15,7 +15,7 @@ import {
   type ManualPortfolio, type PortfolioSymbol, type TrackedHolding,
 } from "@/lib/trading/v2/portfolio";
 import {
-  JOURNAL_STORAGE_KEY, calculateJournalStatistics, decodeJournalStorage, realTrades,
+  JOURNAL_STORAGE_KEY, calculateJournalStatistics, decodeJournalStorage,
 } from "@/lib/trading/v2/journal";
 import { useI18n } from "@/components/i18n/provider";
 
@@ -103,7 +103,7 @@ export default function V2Portfolio() {
     catch(error){return {portfolio:EMPTY_PORTFOLIO,error:error instanceof Error?error.message:"Invalid saved portfolio"};}
   },[raw]);
   const journal = useMemo(()=>{
-    try{return {stats:calculateJournalStatistics(realTrades(decodeJournalStorage(journalRaw))),error:""};}
+    try{return {stats:calculateJournalStatistics(decodeJournalStorage(journalRaw)),error:""};}
     catch(error){return {stats:null,error:error instanceof Error?error.message:"Invalid saved journal"};}
   },[journalRaw]);
   const analytics = useMemo(()=>calculatePortfolioAnalytics(parsed.portfolio),[parsed.portfolio]);

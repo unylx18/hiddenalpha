@@ -5,7 +5,7 @@
  * Trades that exist only in this browser (from before the move) are uploaded once, never deleted.
  */
 import { createClient } from "@/lib/supabase/client";
-import { JOURNAL_STORAGE_KEY, decodeJournalStorage, validateClosedTrade, type ClosedTrade } from "./journal";
+import { JOURNAL_STORAGE_KEY, decodeJournalStorage, presentJournalNote, validateClosedTrade, type ClosedTrade } from "./journal";
 
 export const JOURNAL_UPDATE_EVENT = "hiddenalpha:v2:journal-updated";
 
@@ -17,7 +17,7 @@ const COLUMNS = "id,symbol,direction,quantity,entry,exit,fees_usd,opened_at,clos
 
 const fromRow = (r: Row): ClosedTrade => validateClosedTrade({
   id: r.id, symbol: r.symbol, direction: r.direction, quantity: Number(r.quantity), entry: Number(r.entry), exit: Number(r.exit),
-  feesUsd: Number(r.fees_usd), openedAt: r.opened_at, closedAt: r.closed_at, riskUsd: r.risk_usd === null ? null : Number(r.risk_usd), notes: r.notes,
+  feesUsd: Number(r.fees_usd), openedAt: r.opened_at, closedAt: r.closed_at, riskUsd: r.risk_usd === null ? null : Number(r.risk_usd), notes: presentJournalNote(r.notes),
 });
 const toRow = (t: ClosedTrade) => ({
   id: t.id, symbol: t.symbol, direction: t.direction, quantity: t.quantity, entry: t.entry, exit: t.exit, fees_usd: t.feesUsd,
@@ -80,10 +80,3 @@ export async function importSignalHistory(): Promise<number> {
   return Number(data ?? 0);
 }
 
-/** Add the 6-month simulation to the account journal, marked "sim-" / SIMULASI. Returns how many were new. */
-export async function importSimulation(): Promise<number> {
-  const { data, error } = await createClient().rpc("ha_journal_import_simulation");
-  if (error) throw error;
-  await syncJournal();
-  return Number(data ?? 0);
-}

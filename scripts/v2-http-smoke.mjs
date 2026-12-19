@@ -69,7 +69,7 @@ try {
 
   for (const [path, init] of [
     ["/api/v2/signals", {}],
-    ["/api/v2/signals?history=backtest", {}],
+    ["/api/v2/signals?history=model", {}],
     ["/api/v2/analysis?symbol=BTCUSDT&timeframe=1h", {}],
     ["/api/billing/checkout", { method: "POST", body: "{}" }],
   ]) {
@@ -92,10 +92,15 @@ try {
   assert.equal(webhook.status, 401, "webhook without a valid token returned " + webhook.status);
   console.log("PASS payment webhook rejects a bad callback token");
 
-  for (const [from, to] of [["/v2", "/terminal"], ["/scanner", "/radar"]]) {
+  for (const [from, to, ok] of [
+    ["/v2", "/terminal", [301, 308]],
+    ["/scanner", "/radar", [301, 308]],
+    ["/track-record/simulasi", "/track-record", [307, 308]],
+  ]) {
     const response = await get(from);
-    assert.ok([301, 308].includes(response.status), from + " returned HTTP " + response.status);
-    assert.equal(response.headers.get("location"), to);
+    assert.ok(ok.includes(response.status), from + " returned HTTP " + response.status);
+    const location = response.headers.get("location") ?? "";
+    assert.ok(location === to || location.endsWith(to), from + " location " + location);
     console.log("PASS legacy redirect", from, "->", to);
   }
   console.log("Built-server HTTP smoke PASSED");

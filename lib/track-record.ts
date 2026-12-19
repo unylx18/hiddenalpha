@@ -3,7 +3,6 @@ import { collectHistory } from "./trading/v2/history-pages";
 
 export { MIN_SIGNALS_FOR_STATS, summarize } from "./track-record-stats";
 
-export type TrackRecord = { closed: number; wins: number; losses: number; net_r: number; since: string | null; active: number };
 export type ClosedSignal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;
   take_profit: number | null; take_profit_2: number | null; leverage: number | null; status: "WIN" | "LOSS" | "TIMEOUT";
@@ -16,15 +15,24 @@ function anonClient() {
   return url && key ? createClient(url, key, { auth: { persistSession: false } }) : null;
 }
 
-export async function getTrackRecord(): Promise<TrackRecord | null> {
+/** Open and pending counts per engine, from the public engine stats RPC. null when unreachable. */
+export async function getEngineOpenCounts(): Promise<Record<string, number> | null> {
   const db = anonClient();
   if (!db) return null;
   try {
-    const { data, error } = await db.rpc("ha_public_track_record");
-    if (error || !data) return null;
-    const row = (Array.isArray(data) ? data[0] : data) as TrackRecord | undefined;
-    return row ? { ...row, closed: Number(row.closed), wins: Number(row.wins), losses: Number(row.losses), net_r: Number(row.net_r), active: Number(row.active) } : null;
+    const { data, error } = await db.rpc("ha_public_engine_stats").abortSignal(AbortSignal.timeout(3000));
+    if (error || !Array.isArray(data)) return null;
+    const out: Record<string, number> = {};
+    for (const row of data as { engine?: string; open_now?: number | string }[]) {
+      if (row.engine) out[row.engine] = Number(row.open_now ?? 0);
+    }
+    return out;
   } catch { return null; }
+}
+
+export function openOnEngines(counts: Record<string, number> | null, engines: readonly string[]): number | null {
+  if (!counts) return null;
+  return engines.reduce((sum, engine) => sum + (counts[engine] ?? 0), 0);
 }
 
 export async function getClosedSignals(): Promise<ClosedSignal[] | null> {
