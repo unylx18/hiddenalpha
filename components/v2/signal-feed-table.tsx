@@ -5,6 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
+import { signalMarket } from "@/lib/account/prefs";
+import SignalGuide from "./signal-guide";
+import { LockedSignalPreview } from "./locked-signal";
 import { TierBadge } from "./tier-badge";
 import PushToggle from "@/components/account/push-toggle";
 import type { TopWin } from "@/lib/trading/v2/signal-feed";
@@ -464,6 +467,7 @@ export default function SignalFeedTable() {
   const [filter, setFilter] = useState<Filter>("all");
   const [shown, setShown] = useState(20);
   const [market, setMarket] = useState<Market>("crypto");
+  const [guide, setGuide] = useState(false);
   const [cat, setCat] = useState<Cat>("all");
   const [side, setSide] = useState<SideF>("all");
   const [sym, setSym] = useState<string | null>(null);
@@ -473,10 +477,14 @@ export default function SignalFeedTable() {
     const t = window.setTimeout(() => {
       const params = new URLSearchParams(window.location.search), q = params.get("symbol");
       if (q && /^[A-Z0-9]{2,24}USDT$/.test(q)) setSym(q);
-      if (params.get("cat") === "gold" || params.get("market") === "gold") setMarket("gold");
+      const requested = params.get("market") ?? params.get("cat");
+      const preferred = requested === "gold" || requested === "crypto" ? requested : signalMarket(account?.onboarding.markets ?? null);
+      if (preferred === "gold" || params.get("cat") === "gold") setMarket("gold");
+      else if (preferred === "crypto") setMarket("crypto");
+      if (params.get("guide") === "1") setGuide(true);
     }, 0);
     return () => window.clearTimeout(t);
-  }, []);
+  }, [account?.onboarding.markets]);
   const live = useMemo(() => [...new Set(feed.history.filter(s => inModel(s) && (s.status === "PENDING" || s.status === "OPEN")).map(s => s.symbol))], [feed.history]);
   const snapshot = useLivePriceSnapshot(live);
   const prices = snapshot.prices;
@@ -493,6 +501,7 @@ export default function SignalFeedTable() {
     : isClosed(s));
   const visibleRows = rows.slice(0, shown);
   const { loading, error } = feed;
+  const locked = feed.teasers.filter(s => (market === "gold") === isGoldEngine(s.engine) && s.symbol);
 
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
@@ -517,7 +526,15 @@ export default function SignalFeedTable() {
     </nav>
 
     <div className="mx-auto max-w-[1400px] space-y-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
+      <SignalGuide open={guide}/>
       <PushToggle compact/>
+      {locked.length > 0 && <section className="space-y-3">
+        <div>
+          <h2 className="text-[14px] font-bold">{t.tiers.lockedFeedTitle}</h2>
+          <p className="text-[12px] text-[var(--ha-muted)]">{t.tiers.lockedFeedBody(locked.length)}</p>
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">{locked.slice(0, 4).map(s => <LockedSignalPreview key={s.id} teaser={s}/>)}</div>
+      </section>}
       {!modelReady ? <section className="ha-panel min-h-[240px] px-4 py-12 text-center" role="status" aria-live="polite">
         {(!modelError && !error) && <Loader2 size={24} className="mx-auto mb-3 animate-spin text-[var(--ha-cyan)]"/>}
         <p className="text-[14px] font-semibold">{modelError || error ? (locale === "id" ? "Histori strategi belum tersedia." : "Strategy history unavailable.") : (locale === "id" ? "Memuat histori strategi…" : "Loading strategy history…")}</p>

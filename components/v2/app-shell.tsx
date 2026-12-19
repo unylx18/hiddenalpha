@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "@/components/account/account-context";
 import { syncJournal } from "@/lib/trading/v2/journal-sync";
-import { BellRing, LayoutDashboard, Menu, MessageCircle, Newspaper, Radar } from "lucide-react";
+import { BellRing, BookOpen, LayoutDashboard, Menu, MessageCircle, Newspaper, Radar } from "lucide-react";
 import { TerminalSidebar, MobileTerminalNav } from "./terminal-navigation";
 import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
@@ -16,12 +16,16 @@ import { useI18n } from "@/components/i18n/provider";
 /** Thumb-reach tab bar for phones; everything else lives behind "Lainnya". */
 function BottomTabs({ onMore }: { onMore: () => void }) {
   const { t } = useI18n();
+  const account = useAccount();
+  const vvip = account?.membership === "vvip" || account?.isAdmin;
   const tabs = [
     { href: "/radar", label: t.nav.radar, icon: Radar },
     { href: "/terminal", label: t.nav.terminal, icon: LayoutDashboard },
     { href: "/signals", label: t.nav.signal, icon: BellRing },
     { href: "/news", label: t.nav.news, icon: Newspaper },
-    { href: "/analyst", label: t.nav.analyst, icon: MessageCircle },
+    vvip
+      ? { href: "/analyst", label: t.nav.analyst, icon: MessageCircle }
+      : { href: "/journal", label: t.nav.journalShort, icon: BookOpen },
   ];
   const route = usePathname();
   const inTabs = tabs.some(tab => route === tab.href || route.startsWith(tab.href + "/"));

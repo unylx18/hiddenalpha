@@ -97,8 +97,18 @@ export async function GET(request: Request) {
     db.rpc("ha_public_top_wins", { p_days: 30, p_limit: 6 }),
     db.rpc("ha_public_tier_stats"),
   ]);
-  const teasers: SignalTeaser[] = ((teaserRes.data ?? []) as { id: string; tier: string; engine: string; timeframe: string; signal_at: string; status: string }[])
-    .map(r => ({ id: r.id, tier: r.tier === "vip" ? "vip" : r.tier === "vvip" ? "vvip" : signalTier(r.engine), engine: r.engine, timeframe: r.timeframe, signalAt: r.signal_at, status: r.status as SignalTeaser["status"] }));
+  const teasers: SignalTeaser[] = ((teaserRes.data ?? []) as { id: string; tier: string; engine: string; timeframe: string; signal_at: string; status: string; symbol?: string; side?: string; rr?: number | string | null }[])
+    .map(r => ({
+      id: r.id,
+      tier: r.tier === "vip" ? "vip" : r.tier === "vvip" ? "vvip" : signalTier(r.engine),
+      engine: r.engine,
+      timeframe: r.timeframe,
+      signalAt: r.signal_at,
+      status: r.status as SignalTeaser["status"],
+      symbol: typeof r.symbol === "string" ? r.symbol : "",
+      side: r.side === "SHORT" ? "SHORT" : "LONG",
+      rr: r.rr == null || r.rr === "" || !Number.isFinite(Number(r.rr)) ? null : Number(r.rr),
+    }));
   const topWins: TopWin[] = ((winsRes.data ?? []) as Record<string, unknown>[]).map(r => ({
     id: String(r.id), symbol: String(r.symbol), timeframe: String(r.timeframe), side: r.side as TopWin["side"], engine: String(r.engine),
     tier: r.tier === "vip" || r.tier === "vvip" ? r.tier : signalTier(String(r.engine)), signalAt: String(r.signal_at), closedAt: String(r.closed_at),

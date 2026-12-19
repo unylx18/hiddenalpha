@@ -6,6 +6,7 @@ import { LocaleBridge } from "@/components/i18n/provider";
 import AppShell from "@/components/v2/app-shell";
 import AccessGate from "@/components/account/access-gate";
 import TrialClaimer from "@/components/account/trial-claimer";
+import ReferralCatchup from "@/components/account/referral-catchup";
 import { getLocale } from "@/lib/i18n/server";
 
 /**
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const locale = account.locale ?? await getLocale();
   return <AccountProvider account={summarize(account)}>
     <LocaleBridge locale={locale}/>
+    <ReferralCatchup/>
     {account.trialClaimable ? <TrialClaimer/> : <ExpiryBanner access={account.access}/>}
     <AppShell><AccessGate>{children}</AccessGate></AppShell>
   </AccountProvider>;

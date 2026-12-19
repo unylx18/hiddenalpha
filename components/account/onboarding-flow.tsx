@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, BellRing, Check, Loader2, ShieldCheck, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
+import { afterOnboardingPath, onboardingFinishKey } from "@/lib/account/prefs";
+import { claimStoredReferral, claimTrial } from "@/lib/billing/claim-client";
 import { DEFAULT_DISCIPLINE_RULES, DISCIPLINE_RULES_STORAGE_KEY } from "@/lib/trading/v2/discipline-rules";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { AuthShell } from "@/components/auth/auth-shell";
+import PushToggle from "@/components/account/push-toggle";
 import { useI18n } from "@/components/i18n/provider";
 
 type Markets = "crypto" | "forex" | "both";
@@ -28,10 +31,11 @@ function Choice<T extends string>({ value, current, onPick, title, hint }: {
   </button>;
 }
 
-export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId: string; name: string | null; trialDaysLeft: number | null }) {
+export default function OnboardingFlow({ userId, name }: { userId: string; name: string | null }) {
   const { t } = useI18n();
   const o = t.onboarding;
   const telegramOn = telegramAlertsEnabled();
+  const bot = (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "").replace(/^@/, "");
   const [step, setStep] = useState(0);
   const [markets, setMarkets] = useState<Markets | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
@@ -46,33 +50,39 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
     setAlerts(await Notification.requestPermission());
   }
 
+  async function connectTelegram() {
+    const { data, error: linkError } = await createClient().rpc("ha_telegram_link_code");
+    if (linkError || typeof data !== "string" || !bot) { setError(o.saveFailed); return; }
+    window.open(`https://t.me/${bot}?start=${data}`, "_blank", "noopener,noreferrer");
+  }
+
   async function finish() {
     setSaving(true); setError("");
+    const dest = afterOnboardingPath(experience, markets);
     try {
       window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: risk }));
     } catch { /* private mode: rules stay at defaults */ }
+    // Trial first, then the referral, so a running trial can be extended.
+    // The database also accepts the referral before the trial exists.
+    await claimTrial();
+    await claimStoredReferral();
     const db = createClient();
-    try {
-      const code = window.localStorage.getItem("hiddenalpha:referral");
-      if (code) {
-        await db.rpc("ha_claim_referral", { p_code: code });
-        window.localStorage.removeItem("hiddenalpha:referral");
-      }
-    } catch { /* referral is optional */ }
     const { error } = await db.from("profiles").update({
       onboarding: { markets, experience, riskPercent: risk, alerts },
       onboarded_at: new Date().toISOString(),
     }).eq("id", userId);
     if (error) { setSaving(false); setError(o.saveFailed); return; }
-    window.location.assign("/radar");
+    window.location.assign(dest);
   }
 
   const steps = o.steps;
   const canNext = step === 0 ? Boolean(markets && experience) : true;
   const first = name?.split(" ")[0];
+  const dest = afterOnboardingPath(experience, markets);
+  const finishLabel = o[onboardingFinishKey(dest)];
 
   return <AuthShell roomy title={first ? o.hello(first) : o.welcome}
-    subtitle={<>{o.subtitle}{trialDaysLeft ? <> {o.trial(trialDaysLeft)}</> : null}</>}>
+    subtitle={<>{o.subtitle} {o.trialNote}</>}>
     <ol className="mb-5 flex items-center justify-center gap-2" aria-label={o.progress}>
       {steps.map((s, i) => <li key={s} className="flex items-center gap-2">
         <span className={"flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold " +
@@ -120,13 +130,17 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
 
       {step === 2 && <div>
         <h2 className="mb-1 flex items-center gap-2 text-[13px] font-bold"><BellRing size={15} className="text-[var(--ha-cyan)]"/> {o.alertTitle}</h2>
-        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertBody}{telegramOn ? <> {o.alertTelegram}</> : null}</p>
+        <p className="mb-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertBody}</p>
+        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-ink)]">{o.alertValue}</p>
         {alerts === "granted"
           ? <p className="flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> {o.alertOn}</p>
           : alerts === "unsupported"
             ? <p className="text-[12px] text-[var(--ha-muted)]">{o.alertUnsupported}</p>
             : <button type="button" onClick={enableAlerts} className="ha-btn-ghost w-full justify-center py-3"><BellRing size={15}/> {o.enable}</button>}
         {alerts === "denied" && <p className="mt-2 text-[11px] text-[var(--ha-warn)]">{o.alertDenied}</p>}
+        <div className="mt-4"><PushToggle/></div>
+        {telegramOn && bot && <button type="button" onClick={() => void connectTelegram()} className="ha-btn-ghost mt-3 w-full justify-center py-3">{o.connectTelegram}</button>}
+        {telegramOn && <p className="mt-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertTelegram}</p>}
         <div className="mt-5 rounded-lg border border-[var(--ha-line)] p-3 text-[11px] leading-5 text-[var(--ha-muted)]">
           {o.legal} <a href="/risk-disclosure" className="text-[var(--ha-cyan)] underline">{o.riskLink}</a>.
         </div>
@@ -138,7 +152,7 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
         {step < 2
           ? <button type="button" disabled={!canNext} onClick={() => setStep(step + 1)} className="ha-btn-primary disabled:opacity-40">{o.next} <ArrowRight size={15}/></button>
           : <button type="button" disabled={saving} onClick={finish} className="ha-btn-primary disabled:opacity-60">
-              {saving ? <Loader2 size={15} className="animate-spin"/> : null} {o.finish} <ArrowRight size={15}/></button>}
+              {saving ? <Loader2 size={15} className="animate-spin"/> : null} {finishLabel} <ArrowRight size={15}/></button>}
       </div>
     </div>
   </AuthShell>;

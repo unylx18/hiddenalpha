@@ -9,6 +9,7 @@ import {
   type CheckStatus, type DisciplineRules, type DisciplineVerdict,
 } from "@/lib/trading/v2/discipline-rules";
 import { useI18n } from "@/components/i18n/provider";
+import { markChecklist } from "@/lib/account/checklist";
 
 const JOURNAL_EVENT = "hiddenalpha:v2:journal-updated";
 const RULES_EVENT = "hiddenalpha:v2:discipline-rules-updated";
@@ -93,6 +94,7 @@ export default function DisciplinePanel({ equityUsd, plannedRiskPercent, planned
         catch { throw new Error(d.invalid(label, d.hints[key], whole)); }
       }
       window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify(next));
+      markChecklist("risk");
       window.dispatchEvent(new Event(RULES_EVENT));
       setDraft(null);
     } catch (cause) {

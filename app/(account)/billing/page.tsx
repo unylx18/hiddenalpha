@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { ArrowRight, CircleAlert, Receipt } from "lucide-react";
 import { getAccount } from "@/lib/auth/account";
 import { createClient } from "@/lib/supabase/server";
-import { PLANS, tierLabel } from "@/lib/billing/plans";
+import { PLANS, formatAccessLeft, tierLabel } from "@/lib/billing/plans";
+import { xenditCheckoutEnabled } from "@/lib/billing/xendit-config";
 import { ORDER_COLUMNS, isOpenOrder, orderAmount, type PaymentMethodRow, type PaymentOrder } from "@/lib/billing/manual";
 import RedeemCode from "@/components/account/redeem-code";
 import PlanPicker from "@/components/account/plan-picker";
@@ -55,7 +56,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{b.current}</div>
         <div className="mt-1 text-[20px] font-bold">{planLabel} {account.membership === "vvip" && <span className="ml-1 rounded-full bg-[var(--ha-warn)]/15 px-2 py-0.5 text-[11px] font-bold text-[var(--ha-warn)]">VVIP</span>}</div>
         <div className="mt-1 text-[13px] text-[var(--ha-muted)]">
-          {a.tier === "lifetime" ? <>{b.lifetime}</> : a.hasAccess ? <>{a.tier === "trial" ? b.ends : b.activeUntil} {fmtDate(a.endsAt)} · {a.tier === "trial" && a.hoursLeft != null ? t.trial.hoursLeft(a.hoursLeft) : b.daysLeft(a.daysLeft ?? 0)}</> : <>{a.endsAt ? b.endedOn(fmtDate(a.endsAt)) : t.nav.none}</>}
+          {a.tier === "lifetime" ? <>{b.lifetime}</> : a.hasAccess ? <>{a.tier === "trial" ? b.ends : b.activeUntil} {fmtDate(a.endsAt)} · <b className="text-[var(--ha-ink)]">{formatAccessLeft(a, locale)}</b></> : <>{a.endsAt ? b.endedOn(fmtDate(a.endsAt)) : t.nav.none}</>}
           {account.membership === "vvip" && account.vvipUntil && <> · VVIP {b.activeUntil.toLowerCase()} {fmtDate(account.vvipUntil)}</>}
         </div>
       </div>
@@ -69,7 +70,11 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       <Receipt size={16}/><span className="flex-1">{p.invoice} <b>{open.invoice_no}</b> · {PLANS[open.plan]?.name} · {orderAmount(open)} · {p.status[open.status]}</span><ArrowRight size={15}/>
     </Link>}
 
-    <PlanPicker methods={enabled} lifetime={a.tier === "lifetime"} initialTier={tier === "vvip" || account.membership === "vip" && a.tier !== "trial" ? "vvip" : "vip"} whatsapp={whatsapp}/>
+    {a.tier === "trial" && a.hasAccess && <p className="mb-4 rounded-xl border border-[var(--ha-cyan)]/40 bg-[var(--ha-cyan-soft)] px-4 py-3 text-[13px] text-[var(--ha-ink)]">
+      {t.banner.welcome} <b>{formatAccessLeft(a, locale)}</b>
+    </p>}
+
+    <PlanPicker methods={enabled} lifetime={a.tier === "lifetime"} initialTier={tier === "vvip" || account.membership === "vip" && a.tier !== "trial" ? "vvip" : "vip"} whatsapp={whatsapp} online={xenditCheckoutEnabled()}/>
 
     <FeatureTable className="mt-5"/>
 
