@@ -6,11 +6,6 @@ import type { Dictionary } from "@/lib/i18n/dictionary";
 import type { Locale } from "@/lib/i18n/locale";
 import { formatWhenLong } from "@/lib/i18n/trade-copy";
 
-/** Marks a backtest row or chart so it can never be read as a live result. */
-export function SimBadge() {
-  return <span className="mr-1.5 inline-block rounded border border-[#f5b544] px-1 py-px align-middle text-[9px] font-bold uppercase tracking-wider text-[#f5b544]">Simulasi</span>;
-}
-
 const px = (v: number | null) => {
   if (v === null || v === undefined) return "—";
   const n = Number(v);
@@ -21,10 +16,10 @@ export type Usd = (r: ClosedSignal) => number;
 const money = (v: number, locale: Locale) => formatJourneyCapital(locale, v);
 export const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
 
-export function EquityCurve({ rows, t, locale, id = "trc", sim = false }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale; id?: string; sim?: boolean }) {
+export function EquityCurve({ rows, t, locale, id = "trc" }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale; id?: string }) {
   const j = journeyOf(rows);
   const all = [JOURNEY.start, ...j.curve.map(c => c.equity)];
-  // Long histories (the simulation has thousands of closes) are drawn from at most ~400 points.
+  // Long histories are drawn from at most ~400 points.
   const step = Math.max(1, Math.ceil(all.length / 400));
   const pts = all.filter((_, i) => i % step === 0 || i === all.length - 1);
   if (pts.length < 3) return null;
@@ -33,9 +28,9 @@ export function EquityCurve({ rows, t, locale, id = "trc", sim = false }: { rows
   const y = (v: number) => h - ((v - min) / span) * h;
   const d = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join("");
   const last = j.pnl;
-  return <figure className={"ha-panel p-5" + (sim ? " border-dashed border-[var(--ha-amber,#f5b544)]" : "")}>
+  return <figure className="ha-panel p-5">
     <figcaption className="mb-3 flex items-center justify-between text-[12px] text-[var(--ha-muted)]">
-      <span>{sim && <SimBadge/>}{t.capital.journeyBalance(money(JOURNEY.start, locale), money(j.equity, locale)).split(money(j.equity, locale))[0]}<b className="text-[var(--ha-ink)]">{money(j.equity, locale)}</b></span>
+      <span>{t.capital.journeyBalance(money(JOURNEY.start, locale), money(j.equity, locale)).split(money(j.equity, locale))[0]}<b className="text-[var(--ha-ink)]">{money(j.equity, locale)}</b></span>
       <span className={"text-[15px] font-bold tabular-nums " + (last > 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-ink)]")}>{formatUsd(last)} ({j.pct >= 0 ? "+" : ""}{j.pct.toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 2 })}%)</span>
     </figcaption>
     <svg viewBox={`0 0 ${w} ${h}`} className="h-40 w-full" preserveAspectRatio="none" role="img" aria-label={t.capital.curveAria(formatUsd(last))}>
@@ -47,9 +42,8 @@ export function EquityCurve({ rows, t, locale, id = "trc", sim = false }: { rows
   </figure>;
 }
 
-export function SignalTable({ rows: all, usd, t, locale, sim = false, limit }: { rows: ClosedSignal[]; usd: Usd; t: Dictionary; locale: Locale; sim?: boolean; limit?: number }) {
+export function SignalTable({ rows, usd, t, locale }: { rows: ClosedSignal[]; usd: Usd; t: Dictionary; locale: Locale }) {
   const when = (iso: string | null) => formatWhenLong(iso, locale);
-  const rows = limit ? all.slice(0, limit) : all;
   return <>
   <ul className="ha-panel mt-5 divide-y divide-[var(--ha-line)] md:hidden">
     {rows.length === 0 && <li className="px-4 py-8 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneYet}</li>}
@@ -57,7 +51,7 @@ export function SignalTable({ rows: all, usd, t, locale, sim = false, limit }: {
       const v = usd(r), win = v > 0;
       return <li key={r.id} className={"flex items-center gap-3 px-4 py-3 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "opacity-75")}>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">{sim && <SimBadge/>}<b>{r.symbol.replace("USDT", "")}</b>
+          <div className="flex items-center gap-2"><b>{r.symbol.replace("USDT", "")}</b>
             <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{r.side}</span></div>
           <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{when(r.signal_at)} → {when(r.closed_at)}</div>
           <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">{t.signal.entry} {px(r.entry)} · {t.signal.exitInline(px(r.exit_price))}</div>
@@ -81,7 +75,7 @@ export function SignalTable({ rows: all, usd, t, locale, sim = false, limit }: {
           const v = usd(r), win = v > 0;
           return <tr key={r.id} className={"border-b border-[var(--ha-line)] last:border-b-0 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "text-[var(--ha-muted)]")}>
             <td className="whitespace-nowrap px-4 py-3 text-[var(--ha-muted)]">{when(r.signal_at)}</td>
-            <td className="px-4 py-3 font-semibold">{sim && <SimBadge/>}{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
+            <td className="px-4 py-3 font-semibold">{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
             <td className={"px-4 py-3 font-bold " + (win ? "" : "opacity-70 ") + (r.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.side}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.entry)}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.stop)}</td>
@@ -98,7 +92,6 @@ export function SignalTable({ rows: all, usd, t, locale, sim = false, limit }: {
       </tbody>
     </table>
   </div>
-  {limit && all.length > limit ? <p className="mt-2 text-[11px] text-[var(--ha-faint)]">{t.sim.shownOf(limit, all.length)}</p> : null}
   </>;
 }
 

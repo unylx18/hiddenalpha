@@ -12,7 +12,7 @@ function fetchSnapshot() {
       const res = await fetch("/api/v2/signals?history=model", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok || !data.success || !Array.isArray(data.closed) || !Array.isArray(data.replay)) {
-        throw new Error("Complete model history unavailable");
+        throw new Error("Strategy history unavailable");
       }
       return { closed: data.closed, replay: data.replay } as Snapshot;
     })().finally(() => { inFlight = null; });

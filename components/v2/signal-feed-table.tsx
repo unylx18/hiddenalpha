@@ -173,7 +173,7 @@ const todayWib = (items: FeedSignal[], now: number) => {
 
 
 /**
- * Journey: one simulated account that follows every signal automatically, risking 1% of its
+ * Journey: one reference account that follows every signal automatically, risking 1% of its
  * equity per trade so results compound. Nobody has to enter a capital amount.
  */
 function Hero({
@@ -214,7 +214,7 @@ function Hero({
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
       <div className="min-w-0">
-        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={locale === "id" ? "Perhitungan model backtest + sinyal live, bukan saldo broker" : "Backtest and live-signal model calculation, not a broker balance"}>Execution Account <span className="font-normal normal-case tracking-normal text-[var(--ha-muted)]">· {locale === "id" ? "Saldo simulasi" : "Simulated balance"}</span></div>
+        <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{t.signal.executionAccount}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
           <span className={"text-[13px] tabular-nums " + (up ? "font-semibold text-[var(--ha-bull)]" : pnlTone(pnl))}>{hasFeed ? `${signedMoney(pnl)} (${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)` : t.signal.loadingShort}</span>
@@ -258,7 +258,7 @@ function WinStrip({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
           <span className={"ml-auto text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</span>
         </div>
         <div className="mt-2 text-[26px] font-bold leading-none tabular-nums text-[var(--ha-bull)] [text-shadow:0_0_18px_rgba(31,196,127,.5)]">{formatUsd(usd(s))}</div>
-        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% ${t.signal.priceWord}` : ""}{held(s) ? ` · ${held(s)}` : ""}{s.source === "replay" ? " · Backtest" : ""}</div>
+        <div className="mt-1.5 text-[11px] text-[var(--ha-muted)]">{s.resultPct !== null ? `+${s.resultPct.toFixed(2)}% ${t.signal.priceWord}` : ""}{held(s) ? ` · ${held(s)}` : ""}</div>
       </div>)}
     </div>
   </section>;
@@ -285,7 +285,7 @@ function ResultsPanel({ items, usd }: { items: FeedSignal[]; usd: Usd }) {
   const rows = [...pairs.entries()].sort((a, b) => b[1].usd - a[1].usd);
   return <div className="grid gap-4 border-b border-[var(--ha-line)] px-4 py-4 lg:grid-cols-[1.4fr_1fr]">
     <div>
-      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{closed.some(s => s.source === "replay") ? `P/L model · ${formatJourneyCapital(locale)} (${closed.length} ${locale === "id" ? "sinyal" : "signals"})` : t.signal.journeyResults(formatJourneyCapital(locale), closed.length)} · {formatUsd(run)}</div>
+      <div className="text-[12px] font-semibold text-[var(--ha-muted)]">{t.signal.journeyResults(formatJourneyCapital(locale), closed.length)} · {formatUsd(run)}</div>
       <svg viewBox={`0 0 ${W} ${Ht}`} preserveAspectRatio="none" className="mt-2 h-[120px] w-full" role="img" aria-label={t.signal.journeyAria}>
         <defs><linearGradient id="eq" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="var(--ha-bull)" stopOpacity=".35"/><stop offset="1" stopColor="var(--ha-bull)" stopOpacity="0"/></linearGradient></defs>
         <line x1="0" x2={W} y1={y(0)} y2={y(0)} stroke="var(--ha-line-strong)" strokeDasharray="4 4"/>
@@ -433,7 +433,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
         {s.source === "replay" ? <div className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></div> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2"><b className="text-[15px]">{base(s.symbol)}</b>
           <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold tracking-wider " + (s.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{s.side}</span></Link>}
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}{s.source === "replay" ? " · Backtest" : ""}</span></div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[10px] text-[var(--ha-faint)]"><span className="shrink-0 whitespace-nowrap"><EngineTag engine={s.engine} tier={s.tier}/></span><span className="whitespace-nowrap tabular-nums">{formatWhen(s.signalAt, locale)}</span></div>
         {s.status === "EXPIRED" && s.closedAt && <div className="text-[11px] text-[var(--ha-faint)]">{t.signal.cancelledAt(formatWhen(s.closedAt, locale))}</div>}
       </div>
       <div className="max-w-[45%] shrink-0 text-right">{(isClosed(s) || s.status === "OPEN") && <Pnl s={s} usd={usd} price={price} equity={equity}/>}<div><MobileStatus s={s} now={now}/></div></div>
@@ -445,7 +445,7 @@ function MobileSignal({ s, usd, now, follow, price, equity, onOpen }: { s: FeedS
         <dd className="font-semibold tabular-nums text-[var(--ha-bull)]">{s.takeProfit !== null ? formatPrice(s.takeProfit) : <span className="text-[var(--ha-cyan)]">{t.signal.trailing}</span>}</dd></div>
       <div className="rounded-lg bg-[var(--ha-bg)] px-2.5 py-1.5"><dt className="text-[10px] uppercase tracking-wider text-[var(--ha-faint)]">{stopPhaseText(locale, s.stopPhase)}</dt><dd className="font-semibold tabular-nums text-[var(--ha-bear)]">{formatPrice(liveStop(s))}</dd></div>
     </dl>
-    {gridStages(s) && <p className="mt-1.5 text-[11px] tabular-nums text-[var(--ha-muted)]">Tahap 2: {gridStages(s)![0]} · Tahap 3 (2× lot): {gridStages(s)![1]}</p>}
+    {gridStages(s) && <p className="mt-1.5 text-[11px] tabular-nums text-[var(--ha-muted)]">{t.signal.gridPlan(gridStages(s)![0], gridStages(s)![1])}</p>}
     {price !== null && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-2.5"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={price}/></div>}
     <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[var(--ha-faint)]">
       <span className="min-w-0">{isClosed(s) ? <Status s={s} now={now}/> : <>{sizeText(locale, s, JOURNEY.riskPct)} · {t.signal.stopPct(stopDistancePct(s).toLocaleString(locale === "id" ? "id-ID" : "en-US", { maximumFractionDigits: 2 }))}</>}</span>
@@ -520,10 +520,10 @@ export default function SignalFeedTable() {
       <PushToggle compact/>
       {!modelReady ? <section className="ha-panel min-h-[240px] px-4 py-12 text-center" role="status" aria-live="polite">
         {(!modelError && !error) && <Loader2 size={24} className="mx-auto mb-3 animate-spin text-[var(--ha-cyan)]"/>}
-        <p className="text-[14px] font-semibold">{modelError || error ? (locale === "id" ? "Histori strategi belum tersedia." : "Strategy history unavailable.") : (locale === "id" ? "Memuat histori strategi…" : "Loading strategy history…")}</p>
+        <p className="text-[14px] font-semibold">{modelError || error ? t.signal.historyUnavailable : t.signal.historyLoading}</p>
         {(modelError || error) && <button type="button" onClick={() => { void feed.reload(); void reloadModel(); }} className="ha-btn-ghost mx-auto mt-3">{t.signal.refresh}</button>}
       </section> : <>
-      {(modelError || error) && <p className="text-[11px] text-[var(--ha-muted)]">{locale === "id" ? "Menampilkan histori terakhir yang berhasil dimuat." : "Showing the last successfully loaded history."}</p>}
+      {(modelError || error) && <p className="text-[11px] text-[var(--ha-muted)]">{t.signal.historyStale}</p>}
       {membership === "none" && <TopWins wins={feed.topWins.filter(inModel)}/>}
       <Hero
         items={items}
@@ -568,11 +568,11 @@ export default function SignalFeedTable() {
                 const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
                 return <tr key={s.id} onClick={s.source === "replay" ? undefined : () => router.push(`/signals/${s.id}`)} className={(s.source === "replay" ? "" : "cursor-pointer ") + "border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
                   (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
-                  <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}{s.source === "replay" && <span className="block text-[10px]">Backtest</span>}</td>
+                  <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
                   <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
                   <td className="px-4 py-3.5">{s.source === "replay" ? <span className="flex items-center gap-2"><CoinIcon symbol={s.symbol} size={22}/><b>{base(s.symbol)}/USDT</b></span> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]"><CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link>}</td>
                   <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
-                  <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">Tahap 2: {gridStages(s)![0]}<br/>Tahap 3 (2× lot): {gridStages(s)![1]}</span>}</td>
+                  <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">{t.signal.gridPlan(gridStages(s)![0], gridStages(s)![1])}</span>}</td>
                   <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
                     ? <span className="text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</span>
                     : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">{t.signal.trailing}</span><span className="text-[11px] text-[var(--ha-faint)]">{t.signal.followsTrend}</span></span>}</td>
@@ -591,9 +591,7 @@ export default function SignalFeedTable() {
           <span aria-hidden="true" className={"transition-transform " + (shown >= rows.length ? "rotate-180" : "")}>⌄</span>
         </button>}
       </section>
-      <p className="text-[11px] leading-5 text-[var(--ha-faint)]">
-        {locale === "id" ? "Bukan saran keuangan. Angka dolar adalah estimasi model, bukan hasil eksekusi broker. Sinyal dari aturan lama yang sudah tidak dipakai diarsipkan dan tidak dihitung." : "Not financial advice. Dollar figures are model estimates, not broker-executed results. Signals from retired rule sets are archived and excluded."}
-      </p>
+      <p className="text-[11px] leading-5 text-[var(--ha-faint)]">{t.signal.disclaimer}</p>
       </>}
     </div>
   </main>;
