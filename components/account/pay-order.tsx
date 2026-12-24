@@ -7,7 +7,7 @@ import { ArrowLeft, Check, CircleCheck, Clock3, Copy, Loader2, MessageCircle, Up
 import { createClient } from "@/lib/supabase/client";
 import { useI18n } from "@/components/i18n/provider";
 import { PLANS } from "@/lib/billing/plans";
-import { isOpenOrder, orderAmount, orderAmountRaw, proofKey, type PaymentMethodRow, type PaymentOrder } from "@/lib/billing/manual";
+import { canSubmitProof, isExpiredOrder, isOpenOrder, orderAmount, orderAmountRaw, proofKey, type PaymentMethodRow, type PaymentOrder } from "@/lib/billing/manual";
 import { localeTag } from "@/lib/i18n/locale";
 
 function CopyButton({ value }: { value: string }) {
@@ -52,7 +52,9 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
   const amount = orderAmount(order);
   const when = (iso: string) => new Date(iso).toLocaleString(localeTag(locale), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }) + " WIB";
   const open = now === 0 ? order.status === "awaiting_payment" : isOpenOrder(order, now);
-  const canSubmit = open || order.status === "rejected";
+  const expired = now === 0 ? order.status === "expired" : isExpiredOrder(order, now);
+  // Show where to pay only while a transfer is still wanted, so nobody pays twice or pays an old bill.
+  const payable = open || order.status === "rejected";
   const waHref = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(p.waText(order.invoice_no, amount, email))}` : null;
 
   async function submit() {
@@ -87,7 +89,7 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{plan?.name}</div>
           <div className={"mt-0.5 text-[13px] font-semibold " + (order.status === "approved" ? "text-[var(--ha-bull)]" : order.status === "rejected" ? "text-[var(--ha-bear)]" : order.status === "submitted" ? "text-[var(--ha-cyan)]" : "text-[var(--ha-warn)]")}>
-            {order.status === "awaiting_payment" && !open ? p.status.expired : p.status[order.status]}
+            {expired ? p.status.expired : p.status[order.status]}
           </div>
         </div>
         {order.status === "approved" && <Link href={`/billing/invoice/${order.id}`} className="ha-btn-ghost">{p.viewInvoice}</Link>}
@@ -108,6 +110,11 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
       </div>}
       {order.status === "rejected" && <p className="mt-3 rounded-lg border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bear)]">{p.rejectedBody(order.reject_reason ?? "-")}</p>}
 
+      {expired && <div className="mt-3 rounded-lg border border-[var(--ha-warn)]/40 px-3 py-2.5 text-[13px] leading-5 text-[var(--ha-ink)]">
+        <p>{p.expiredBody}</p>
+        <Link href="/billing" className="mt-2 inline-block font-bold text-[var(--ha-cyan)] underline underline-offset-2">{p.newOrder}</Link>
+      </div>}
+
       <div className="mt-4 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] p-4 text-center">
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{p.amount}</div>
         <div className="mt-1 flex items-center justify-center gap-2">
@@ -117,7 +124,7 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
         {open && <p className="mt-1 text-[11px] text-[var(--ha-faint)]">{p.expiresIn(when(order.expires_at))}</p>}
       </div>
 
-      {order.status !== "approved" && method && <div className="mt-4">
+      {payable && method && <div className="mt-4">
         {order.method === "qris" && (qrisUrl
           // eslint-disable-next-line @next/next/no-img-element
           ? <img src={qrisUrl} alt={p.qrisAlt} className="mx-auto w-full max-w-[300px] rounded-xl bg-white p-3"/>
@@ -135,7 +142,7 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
       </div>}
     </section>
 
-    {canSubmit && <section className="ha-panel space-y-3 p-5">
+    {canSubmitProof(order) && <section className="ha-panel space-y-3 p-5">
       <h2 className="text-[15px] font-bold">{p.proof}</h2>
       <label className="flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-[var(--ha-line-strong)] px-4 py-6 text-center text-[13px] text-[var(--ha-muted)] hover:border-[var(--ha-cyan)]">
         <Upload size={18}/>{file ? <b className="text-[var(--ha-ink)]">{file.name}</b> : p.proofHint}
