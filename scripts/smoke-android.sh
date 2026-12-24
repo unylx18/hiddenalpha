@@ -32,6 +32,11 @@ for item in "$@"; do
   for s in 16 30; do sleep 10; a exec-out screencap -p > "$out/$name-$s.png" || true; done
   # come back through the icon while it is still open
   a shell input keyevent HOME; sleep 2; a shell am start -n app.hiddenalpha.android/$act -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000; sleep 8; a exec-out screencap -p > "$out/$name-again.png" || true
+  # Cold start again while recording, so the splash film itself can be checked.
+  a shell am force-stop app.hiddenalpha.android; sleep 3
+  a shell screenrecord --time-limit 15 --size 540x1200 /sdcard/splash.mp4 & rec=$!
+  sleep 2; a shell am start -n app.hiddenalpha.android/$act -a android.intent.action.MAIN -c android.intent.category.LAUNCHER || true
+  wait $rec || true; sleep 2; a pull /sdcard/splash.mp4 "$out/$name-splash.mp4" || true
   a shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/$name-activity.txt" || true
   a logcat -d > "$out/l" || true
   grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|QualityEnf" "$out/l" | tail -80 > "$out/$name-log.txt" || true; rm -f "$out/l"
