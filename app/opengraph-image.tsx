@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { trialLength } from "@/lib/billing/plans";
 
 export const alt = "Hidden Alpha — Seluruh pasar crypto futures, satu layar";
 export const size = { width: 1200, height: 630 };
@@ -25,7 +26,7 @@ export default function OpengraphImage() {
         <div style={{ fontSize: 76, fontWeight: 800, lineHeight: 1.05, letterSpacing: -2, color: "#22c8f5" }}>satu layar.</div>
         <div style={{ marginTop: 28, fontSize: 30, color: "#8eb2c5" }}>Radar pasar live · Terminal · Kalkulator risiko · Jurnal</div>
       </div>
-      <div style={{ display: "flex", fontSize: 26, color: "#8fe3fb" }}>Coba gratis 7 hari · tanpa kartu</div>
+      <div style={{ display: "flex", fontSize: 26, color: "#8fe3fb" }}>{`Coba gratis ${trialLength("id")} · tanpa kartu`}</div>
     </div>,
     size,
   );
