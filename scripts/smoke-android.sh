@@ -15,6 +15,9 @@ sleep 15; "$adb" install -r "$out/test.apk"
 start() { "$adb" shell am start -W -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER; }
 log() { timeout 30 "$adb" logcat -d > "$out/logcat-full.txt" || true; grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|ActivityTaskManager" "$out/logcat-full.txt" | tail -120 > "$out/logcat.txt" || true; rm -f "$out/logcat-full.txt"; }
 shot() { timeout 20 "$adb" exec-out screencap -p > "$out/$1.png" || true; }
+# Fresh Chrome: skip its welcome screen, and treat the site link as verified (it is once assetlinks.json is live).
+"$adb" shell am set-debug-app --persistent com.android.chrome
+"$adb" shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --disable-digital-asset-link-verification-for-url=\"https://www.hiddenalpha.app\"' > /data/local/tmp/chrome-command-line"
 "$adb" logcat -c || true
 start & for i in 01 02 03 04 05 06 07 08 09 10 11 12; do shot "launch-$i"; done; sleep 20; shot app
 timeout 20 "$adb" shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/activity.txt" || true
