@@ -73,7 +73,8 @@ public class SplashActivity extends Activity {
         if (opened || isFinishing()) return;
         opened = true;
         handler.removeCallbacks(open);
-        startActivity(new Intent(this, AppActivity.class));
+        // NEW_TASK is required: without it LauncherActivity restarts itself and gets lost with this finishing task.
+        startActivity(new Intent(this, AppActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
         finish();
     }
