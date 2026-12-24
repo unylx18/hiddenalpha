@@ -443,6 +443,9 @@ export const idDict = {
     startTrial: (len: string) => `Mulai trial ${len}`,
   },
   track: {
+    liveNote: (since: string, n: number, wr: string, equity: string) => `Sinyal live sejak ${since}: ${n} selesai, win rate ${wr}, akun $30.000 menjadi ${equity}.`,
+    backtestNote: (n: number) => `${n} hasil lainnya adalah backtest: aturan yang sama dihitung pada data harga lama, tidak pernah dikirim ke member.`,
+    backtest: "Backtest",
     metaTitle: "Track record",
     metaDescription: "Setiap sinyal Hidden Alpha yang sudah selesai: entry, stop loss, target, hasil dalam dolar dan waktunya.",
     title: "Track record",

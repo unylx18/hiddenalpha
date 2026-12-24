@@ -8,6 +8,8 @@ export type ClosedSignal = {
   take_profit: number | null; take_profit_2: number | null; leverage: number | null; status: "WIN" | "LOSS" | "TIMEOUT";
   signal_at: string; filled_at: string | null; closed_at: string | null; exit_price: number | null; result_r: number | null;
   result_pct?: number | null; engine?: string; exit_reason?: string | null;
+  /** Set on reconstructed rows: calculated afterwards on old candles, never sent to a member. */
+  origin?: "backtest";
 };
 
 function anonClient() {

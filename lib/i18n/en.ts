@@ -444,6 +444,9 @@ export const enDict = {
     startTrial: (len: string) => `Start the ${len} trial`,
   },
   track: {
+    liveNote: (since: string, n: number, wr: string, equity: string) => `Live signals since ${since}: ${n} closed, ${wr} win rate, $30,000 account now ${equity}.`,
+    backtestNote: (n: number) => `The other ${n} results are a backtest: the same rules calculated on past prices, never sent to members.`,
+    backtest: "Backtest",
     metaTitle: "Track record",
     metaDescription: "Every finished Hidden Alpha signal: entry, stop loss, target, the dollar result and the time.",
     title: "Track record",

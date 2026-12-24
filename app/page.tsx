@@ -9,6 +9,7 @@ import { MIN_SIGNALS_FOR_STATS, getEngineOpenCounts, openOnEngines, summarize } 
 import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES } from "@/lib/trading/v2/signal-feed";
 import { JOURNEY, journey } from "@/lib/trading/v2/stake";
 import { getPublicStrategyRecord } from "@/lib/trading/v2/strategy-history";
+import { LiveNote } from "@/components/track-record/record-parts";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import { formatJourneyCapital, formatJourneyCompact, formatJourneyRisk } from "@/lib/i18n/capital";
@@ -148,12 +149,14 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
             <div className={"mt-1 text-[24px] font-bold tabular-nums " + (journey && trip.pnl > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "")}>{v}</div>
           </div>)}
           </div>
+          <LiveNote rows={cryptoRows ?? []} t={t} locale={locale}/>
         </div> : <div className="mt-5 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center">
           <p className="text-[14px] font-semibold">{book === null ? t.track.unavailable : t.home.engineNew(sinceLabel, cryptoStats?.closed ?? 0)}</p>
           <p className="mx-auto mt-1 max-w-xl text-[12px] leading-5 text-[var(--ha-muted)]">{t.home.statsLater(MIN_SIGNALS_FOR_STATS)}</p>
           <Link href="/track-record" className="mt-3 inline-block text-[13px] font-semibold text-[var(--ha-cyan)] hover:underline">{t.home.checkClosed}</Link>
         </div>}
         {book && book.gold.length > 0 && <p className="mt-3 text-[13px] tabular-nums text-[var(--ha-muted)]">{t.home.goldSummary(money(goldTrip.equity), book.gold.length, goldOpen ?? 0)}</p>}
+        {book && <LiveNote rows={book.gold} t={t} locale={locale}/>}
         <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.referenceNote(capital, risk)}</p>
       </div>
     </section>

@@ -22,7 +22,7 @@ export function mergeStrategyClosed(live: readonly ClosedSignal[], historical: r
   for (const r of historicalClosed(historical)) {
     if (ids.has(r.id)) continue;
     ids.add(r.id);
-    out.push(r);
+    out.push({ ...r, origin: "backtest" });
   }
   return out.sort((a, b) => (Date.parse(b.closed_at ?? "") || 0) - (Date.parse(a.closed_at ?? "") || 0) || a.id.localeCompare(b.id));
 }

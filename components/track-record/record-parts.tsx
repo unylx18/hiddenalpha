@@ -16,6 +16,19 @@ export type Usd = (r: ClosedSignal) => number;
 const money = (v: number, locale: Locale) => formatJourneyCapital(locale, v);
 export const journeyOf = (rows: ClosedSignal[]) => journey(rows.map(r => ({ id: r.id, resultR: r.result_r === null ? null : Number(r.result_r), filledAt: r.filled_at ?? r.signal_at, closedAt: r.closed_at })));
 
+/** Splits a mixed book: what members really received, and how much was calculated afterwards. */
+export function LiveNote({ rows, t, locale }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale }) {
+  const live = rows.filter(r => r.origin !== "backtest"), back = rows.length - live.length;
+  if (!back) return null;
+  const s = summarize(live), since = live.reduce<string | null>((a, r) => a === null || r.signal_at < a ? r.signal_at : a, null);
+  const day = since ? new Date(since).toLocaleDateString(locale === "id" ? "id-ID" : "en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta" }) : "—";
+  return <p className="mt-4 text-[13px] leading-6 text-[var(--ha-muted)]">
+    <b className="font-semibold text-[var(--ha-ink)]">{t.track.liveNote(day, live.length, s.winRate === null ? "—" : `${Math.round(s.winRate * 100)}%`, money(journeyOf(live).equity, locale))}</b> {t.track.backtestNote(back)}
+  </p>;
+}
+const BacktestTag = ({ r, t }: { r: ClosedSignal; t: Dictionary }) => r.origin === "backtest"
+  ? <span className="ml-1.5 whitespace-nowrap rounded border border-[var(--ha-line-strong)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--ha-muted)]">{t.track.backtest}</span> : null;
+
 export function EquityCurve({ rows, t, locale, id = "trc" }: { rows: ClosedSignal[]; t: Dictionary; locale: Locale; id?: string }) {
   const j = journeyOf(rows);
   const all = [JOURNEY.start, ...j.curve.map(c => c.equity)];
@@ -52,7 +65,7 @@ export function SignalTable({ rows, usd, t, locale }: { rows: ClosedSignal[]; us
       return <li key={r.id} className={"flex items-center gap-3 px-4 py-3 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.14),transparent_75%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "opacity-75")}>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2"><b>{r.symbol.replace("USDT", "")}</b>
-            <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{r.side}</span></div>
+            <span className={"rounded px-1.5 py-0.5 text-[10px] font-bold " + (r.side === "LONG" ? "bg-[var(--ha-bull-soft)] text-[var(--ha-bull)]" : "bg-[var(--ha-bear-soft)] text-[var(--ha-bear)]")}>{r.side}</span><BacktestTag r={r} t={t}/></div>
           <div className="mt-0.5 text-[11px] text-[var(--ha-faint)]">{when(r.signal_at)} → {when(r.closed_at)}</div>
           <div className="text-[11px] tabular-nums text-[var(--ha-faint)]">{t.signal.entry} {px(r.entry)} · {t.signal.exitInline(px(r.exit_price))}</div>
         </div>
@@ -75,7 +88,7 @@ export function SignalTable({ rows, usd, t, locale }: { rows: ClosedSignal[]; us
           const v = usd(r), win = v > 0;
           return <tr key={r.id} className={"border-b border-[var(--ha-line)] last:border-b-0 " + (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : "text-[var(--ha-muted)]")}>
             <td className="whitespace-nowrap px-4 py-3 text-[var(--ha-muted)]">{when(r.signal_at)}</td>
-            <td className="px-4 py-3 font-semibold">{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span></td>
+            <td className="px-4 py-3 font-semibold">{r.symbol.replace("USDT", "")}<span className="font-normal text-[var(--ha-faint)]">/USDT</span><BacktestTag r={r} t={t}/></td>
             <td className={"px-4 py-3 font-bold " + (win ? "" : "opacity-70 ") + (r.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.side}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.entry)}</td>
             <td className="px-4 py-3 tabular-nums">{px(r.stop)}</td>

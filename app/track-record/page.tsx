@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
-import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
+import { EquityCurve, LiveNote, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
 import { JOURNEY } from "@/lib/trading/v2/stake";
 import { getPublicStrategyRecord } from "@/lib/trading/v2/strategy-history";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
@@ -40,6 +40,7 @@ export default async function TrackRecordPage() {
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.track.unavailable}</p> : <>
         <Stats rows={rows} usd={usd} t={t}/>
+        <LiveNote rows={rows} t={t} locale={locale}/>
         <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
         <section className="mt-10">
           <h2 className="text-[18px] font-bold">Crypto <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {t.track.closedCount(rows.length)}</span></h2>
@@ -50,7 +51,7 @@ export default async function TrackRecordPage() {
         <section className="mt-12 border-t border-[var(--ha-line)] pt-10">
           <h2 className="text-[22px] font-bold">Gold XAU <span className="text-[13px] font-normal text-[var(--ha-faint)]">· XAUUSDT · {t.track.closedCount(goldRows.length)}</span></h2>
           <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{t.track.separateJourney(capital, risk)}</p>
-          {goldRows.length ? <><Stats rows={goldRows} usd={usdGold} t={t}/><div className="mt-5"><EquityCurve rows={goldRows} t={t} locale={locale} id="trg"/></div></>
+          {goldRows.length ? <><Stats rows={goldRows} usd={usdGold} t={t}/><LiveNote rows={goldRows} t={t} locale={locale}/><div className="mt-5"><EquityCurve rows={goldRows} t={t} locale={locale} id="trg"/></div></>
             : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
           {goldRows.length > 0 && <SignalTable rows={goldRows} usd={usdGold} t={t} locale={locale}/>}
         </section>
