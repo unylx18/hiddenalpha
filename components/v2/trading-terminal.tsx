@@ -6,7 +6,6 @@ import { Activity, ArrowDownRight, ArrowUpRight, Calculator, Flame, Gauge, Loade
 import { getInstrument, timeframes, type Market, type SymbolKey } from "./instruments";
 import TradingViewChart from "./tradingview-chart";
 import CoinIcon from "./coin-icon";
-import SignalBell from "./signal-bell";
 import type { VerifiedAlpha } from "./alpha-decision-brief";
 import { useUniverse } from "./use-universe";
 import { createBybitTickerSocket } from "@/lib/market-data/bybit-live";
@@ -348,7 +347,6 @@ export default function TradingTerminal() {
           <button type="button" aria-pressed={!fxTab} onClick={() => { if (fxTab) pick("BTCUSDT"); }}>Crypto</button>
           <button type="button" aria-pressed={fxTab} onClick={() => { if (!fxTab) pick("XAUUSDT"); }}>Forex & Emas</button>
         </div>
-        <div className="ml-auto hidden lg:block"><SignalBell/></div>
       </div>
       <div className="ha-no-scrollbar flex gap-1.5 overflow-x-auto border-t border-[var(--ha-line)] px-3 py-2 lg:px-5">
         {(fxTab ? FX_TAB.map(f => f.id) : chips).map(id => {

@@ -94,7 +94,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           </span>
         </div>
         <GlobalSearch/>
-        <div className="shrink-0 lg:hidden"><SignalBell/></div>
+        <div className="shrink-0"><SignalBell/></div>
         <GuideHelp/>
         <UserMenu/>
       </div>

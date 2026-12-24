@@ -31,7 +31,7 @@ let memoryContentSeen = "";
 const readContentSeen = () => { try { return latestSeenSignal(memoryContentSeen, [{ signalAt: window.localStorage.getItem(CONTENT_SEEN_KEY) ?? "" }]); } catch { return memoryContentSeen; } };
 const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
-/** Several bells can be mounted (mobile bar + page header); notify once per signal. */
+/** Notify once per signal, also when the bell remounts. */
 const notified = new Set<string>();
 function levels(t: Dictionary, s: FeedSignal) {
   const target = s.takeProfit !== null ? `TP ${formatPrice(s.takeProfit)}` : t.bell.trailExit;
