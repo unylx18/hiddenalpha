@@ -120,7 +120,7 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
         <div className="mt-1 flex items-center justify-center gap-2">
           <span className="text-[30px] font-bold tabular-nums">{amount}</span><CopyButton value={orderAmountRaw(order)}/>
         </div>
-        <p className="mx-auto mt-1 max-w-sm text-[11px] leading-5 text-[var(--ha-warn)]">{order.method === "usdt" ? p.exactUsdt : p.exactAmount}</p>
+        {payable && <p className="mx-auto mt-1 max-w-sm text-[11px] leading-5 text-[var(--ha-warn)]">{order.method === "usdt" ? p.exactUsdt : p.exactAmount}</p>}
         {open && <p className="mt-1 text-[11px] text-[var(--ha-faint)]">{p.expiresIn(when(order.expires_at))}</p>}
       </div>
 
