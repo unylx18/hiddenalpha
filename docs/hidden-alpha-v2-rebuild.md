@@ -3,8 +3,9 @@
 > **Update 2026-12-02:** V2 is now the whole product. The legacy app and its
 > database pipeline were removed; V2 pages moved from `/v2/*` to `/terminal`,
 > `/scanner`, `/signals`, `/risk`, `/journal` and `/portfolio` (old URLs
-> redirect), behind login and a 7-day trial / paid plan. Paths below that
-> mention `app/v2` or legacy routes describe the original rebuild.
+> redirect), behind login and a 7-day trial (72 hours since
+> 2026-12-24) / paid plan. Paths below that mention
+> `app/v2` or legacy routes describe the original rebuild.
 
 
 ## Architecture decision (2026-11-19)
