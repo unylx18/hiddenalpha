@@ -41,8 +41,13 @@ export function authCallbackUrl(pageOrigin: string, nextPath: string, configured
  * The app moved from hiddenalpha.vercel.app to its own domain. Old page links (emails,
  * push notifications, bookmarks) follow along; API calls and webhooks stay where they are.
  * Preview deployments have other hosts and are not touched.
+ *
+ * The Android app 1.0.3 (app.vercel.hiddenalpha.twa) is a WebView that only allows the old
+ * address and hands every other host to the phone's browser, so WebViews ("; wv" in the user
+ * agent) must keep being served from the old address.
  */
-export function movedToNewDomain(host: string | null, path: string, search: string, method: string): string | null {
+export function movedToNewDomain(host: string | null, path: string, search: string, method: string, userAgent = ""): string | null {
+  if (/;\s*wv\)/.test(userAgent)) return null;
   if (host !== "hiddenalpha.vercel.app" || (method !== "GET" && method !== "HEAD") || path.startsWith("/api/")) return null;
   return PRODUCTION_SITE_URL + path + search;
 }

@@ -13,8 +13,8 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const path = request.nextUrl.pathname;
-  const moved = movedToNewDomain(request.headers.get("host"), path, request.nextUrl.search, request.method);
-  if (moved) return NextResponse.redirect(moved, 308);
+  const moved = movedToNewDomain(request.headers.get("host"), path, request.nextUrl.search, request.method, request.headers.get("user-agent") ?? "");
+  if (moved) return NextResponse.redirect(moved, 307);
   const needsUser = isAppPath(path) || isAccountPath(path) || isProtectedApi(path);
 
   if (!url || !key) {
