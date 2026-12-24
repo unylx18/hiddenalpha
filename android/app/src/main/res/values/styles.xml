@@ -12,6 +12,8 @@
     <!-- Same colour as the film's first frame, and under the camera cut-out. -->
     <style name="Theme.Splash" parent="Theme.Launcher">
         <item name="android:windowBackground">@color/film</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="28">shortEdges</item>
     </style>
 </resources>

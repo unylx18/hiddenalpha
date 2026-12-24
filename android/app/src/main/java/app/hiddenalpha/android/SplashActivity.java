@@ -23,9 +23,6 @@ import android.view.TextureView;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.browser.customtabs.CustomTabsCallback;
-import androidx.core.view.WindowCompat;
-import androidx.core.view.WindowInsetsCompat;
-import androidx.core.view.WindowInsetsControllerCompat;
 
 import com.google.androidbrowserhelper.trusted.LauncherActivity;
 import com.google.androidbrowserhelper.trusted.LauncherActivityMetadata;
@@ -78,9 +75,8 @@ public class SplashActivity extends LauncherActivity implements TextureView.Surf
 
     @SuppressLint("ClickableViewAccessibility")
     private void playFilm() {
-        WindowInsetsControllerCompat bars = WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView());
-        bars.setSystemBarsBehavior(WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-        bars.hide(WindowInsetsCompat.Type.systemBars());
+        // Drawn behind transparent system bars (LauncherActivity is edge to edge). Hiding the bars instead
+        // makes Android cover the first film with its "Viewing full screen" notice.
         view = new TextureView(this);
         view.setSurfaceTextureListener(this);
         view.setOnTouchListener((v, e) -> { openApp(); return true; }); // tap to skip
