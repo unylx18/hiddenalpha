@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import { useI18n } from "@/components/i18n/provider";
+import { claimStoredReferral } from "@/lib/billing/referral-client";
 import { isDeviceId, newDeviceId, type TrialResult } from "@/lib/billing/trial-claim";
 
 const KEY = "hiddenalpha:device";
@@ -33,7 +34,7 @@ export default function TrialClaimer() {
         const res = await fetch("/api/trial/claim", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ device: deviceId() }) });
         const j = await res.json().catch(() => ({})) as { result?: TrialResult };
         setState(j.result ?? "failed");
-        if (j.result === "granted") router.refresh();
+        if (j.result === "granted") { await claimStoredReferral(); router.refresh(); }
       } catch { setState("failed"); }
     })();
   }, [router]);

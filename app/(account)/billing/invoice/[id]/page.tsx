@@ -6,7 +6,7 @@ import { PLANS, formatIdr } from "@/lib/billing/plans";
 import { ORDER_COLUMNS, orderAmount, type PaymentOrder } from "@/lib/billing/manual";
 import { Logo } from "@/components/v2/logo-mark";
 import PrintButton from "@/components/account/print-button";
-import { SUPPORT_EMAIL } from "@/components/legal/legal-page";
+import { SUPPORT_LABEL } from "@/components/legal/legal-page";
 import { dictionary } from "@/lib/i18n/dictionary";
 import { localeTag } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
@@ -51,7 +51,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <tfoot><tr><td className="pt-4 text-[14px] font-bold">{p.total}</td><td className="pt-4 text-right text-[18px] font-bold tabular-nums">{orderAmount(o)}</td></tr></tfoot>
         </table>
         {o.tx_ref && <p className="mt-6 break-all font-mono text-[11px] text-[var(--ha-faint)]">TX: {o.tx_ref}</p>}
-        <p className="mt-10 text-[11px] leading-5 text-[var(--ha-faint)]">Hidden Alpha · {SUPPORT_EMAIL}</p>
+        <p className="mt-10 text-[11px] leading-5 text-[var(--ha-faint)]">Hidden Alpha · {SUPPORT_LABEL}</p>
       </article>
     </div>
   </div>;

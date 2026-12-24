@@ -200,7 +200,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           </div>;
         })}
       </div>
-      <p className="mt-4 text-center text-[12px] text-[var(--ha-faint)]">{locale === "id" ? "Bayar dengan QRIS. Tanpa perpanjangan otomatis." : "Pay with QRIS. No automatic renewal."}</p>
+      <p className="mt-4 text-center text-[12px] text-[var(--ha-faint)]">{locale === "id" ? "Bayar dengan QRIS atau USDT (BEP20). Tanpa perpanjangan otomatis." : "Pay with QRIS or USDT (BEP20). No automatic renewal."}</p>
     </section>
 
     <section id="faq" className="mx-auto max-w-3xl scroll-mt-20 px-5 pb-20">
