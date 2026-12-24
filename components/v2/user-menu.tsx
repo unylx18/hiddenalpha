@@ -41,6 +41,8 @@ export default function UserMenu() {
     </button>
     {open && <div role="menu" className="absolute right-0 top-11 z-50 w-56 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel)] p-1.5 shadow-[0_20px_50px_-24px_rgba(0,0,0,.8)]">
       <p className="truncate px-2.5 py-2 text-[12px] text-[var(--ha-muted)]" title={account.email}>{label}</p>
+      <Link role="menuitem" href="/guide" onClick={() => setOpen(false)}
+        className="block rounded-lg px-2.5 py-2 text-[13px] font-semibold text-[var(--ha-ink)] hover:bg-[var(--ha-raised)]">{t.nav.guide}</Link>
       <Link role="menuitem" href="/account" onClick={() => setOpen(false)}
         className="block rounded-lg px-2.5 py-2 text-[13px] font-semibold text-[var(--ha-ink)] hover:bg-[var(--ha-raised)]">{t.nav.account}</Link>
       <Link role="menuitem" href="/billing" onClick={() => setOpen(false)}
