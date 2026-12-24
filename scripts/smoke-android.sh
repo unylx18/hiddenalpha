@@ -19,6 +19,7 @@ a() { timeout "${T:-30}" "$adb" "$@"; }
 a shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --enable-features=TrustedWebActivityQualityEnforcement,TrustedWebActivityQualityEnforcementForced' > /data/local/tmp/chrome-command-line"
 # Huawei phones have no Chrome and no Google services: test like that too.
 [ "${NO_CHROME:-0}" = 1 ] && for p in com.android.chrome com.google.android.gms; do a shell pm disable-user --user 0 $p || true; done
+a shell settings put secure immersive_mode_confirmations confirmed || true
 fail=0
 for item in "$@"; do
   name=${item%%=*} apk=${item#*=}

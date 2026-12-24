@@ -29,7 +29,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" ANDROID_HOME="$RUNNER_TEMP/tools/sdk"
-          NO_CHROME=1 timeout 900 ./scripts/smoke-android.sh "$RUNNER_TEMP/smoke" signed=public/downloads/hiddenalpha.apk new="$RUNNER_TEMP/tools/hiddenalpha-aligned.apk"
+          NO_CHROME=1 timeout 900 ./scripts/smoke-android.sh "$RUNNER_TEMP/smoke" signed=public/downloads/hiddenalpha.apk orig=public/downloads/control-original.apk
       - name: Store on branch android-unsigned-build
         run: |
           mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
