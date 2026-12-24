@@ -18,6 +18,10 @@ if [ ! -d "$tools/gradle-$gradle" ]; then
 fi
 (yes || true) | "$sdk" --licenses >/dev/null
 "$sdk" "platforms;android-36" "build-tools;36.0.0" >/dev/null
-(cd android && "$tools/gradle-$gradle/bin/gradle" --no-daemon -q :app:assembleRelease)
+# Google's Maven repository sometimes refuses a request, so try a few times.
+for try in 1 2 3; do
+  (cd android && "$tools/gradle-$gradle/bin/gradle" --no-daemon -q :app:assembleRelease) && break
+  [ "$try" = 3 ] && exit 1; sleep 20
+done
 "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -p 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$tools/hiddenalpha-aligned.apk"
 echo "Unsigned APK: $tools/hiddenalpha-aligned.apk (sign it with apksigner, see android/README.md)"
