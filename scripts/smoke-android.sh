@@ -17,6 +17,8 @@ a() { timeout "${T:-30}" "$adb" "$@"; }
 { a shell getprop ro.build.version.release; a shell dumpsys package com.android.chrome | grep versionName; } > "$out/device.txt" || true
 # Fresh Chrome: only skip its welcome screen. Site verification stays on.
 a shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --enable-features=TrustedWebActivityQualityEnforcement,TrustedWebActivityQualityEnforcementForced' > /data/local/tmp/chrome-command-line"
+# Huawei phones have no Chrome and no Google services: test like that too.
+[ "${NO_CHROME:-0}" = 1 ] && for p in com.android.chrome com.google.android.gms; do a shell pm disable-user --user 0 $p || true; done
 fail=0
 for item in "$@"; do
   name=${item%%=*} apk=${item#*=}
@@ -24,11 +26,12 @@ for item in "$@"; do
   a uninstall app.hiddenalpha.android >/dev/null 2>&1 || true
   T=90 a install -i com.android.chrome "$out/$name.apk"
   a logcat -c || true
-  a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
+  act=$(a shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER app.hiddenalpha.android | tail -1 | tr -d '\r' | cut -d/ -f2)
+  a shell am start -n app.hiddenalpha.android/$act -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
   for s in 01 02 03 04 05 06 07 08 09 10; do a exec-out screencap -p > "$out/$name-film$s.png" || true; done
   for s in 16 30; do sleep 10; a exec-out screencap -p > "$out/$name-$s.png" || true; done
   # come back through the icon while it is still open
-  a shell input keyevent HOME; sleep 2; a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000; sleep 8; a exec-out screencap -p > "$out/$name-again.png" || true
+  a shell input keyevent HOME; sleep 2; a shell am start -n app.hiddenalpha.android/$act -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000; sleep 8; a exec-out screencap -p > "$out/$name-again.png" || true
   a shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/$name-activity.txt" || true
   a logcat -d > "$out/l" || true
   grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|QualityEnf" "$out/l" | tail -80 > "$out/$name-log.txt" || true; rm -f "$out/l"
