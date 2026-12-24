@@ -61,6 +61,16 @@ export function orderAmountRaw(o: Pick<PaymentOrder, "method" | "amount_idr" | "
 export const isOpenOrder = (o: Pick<PaymentOrder, "status" | "expires_at">, now = Date.now()) =>
   o.status === "awaiting_payment" && Date.parse(o.expires_at) > now;
 
+/** An unpaid order past its deadline (the database may still say awaiting_payment). */
+export const isExpiredOrder = (o: Pick<PaymentOrder, "status" | "expires_at">, now = Date.now()) =>
+  o.status === "expired" || (o.status === "awaiting_payment" && Date.parse(o.expires_at) <= now);
+/**
+ * Orders that accept a payment proof, same statuses as ha_submit_payment. Expired orders
+ * stay open for proof: someone who paid just before the deadline must not get stuck.
+ */
+export const canSubmitProof = (o: Pick<PaymentOrder, "status">) =>
+  o.status === "awaiting_payment" || o.status === "rejected" || o.status === "expired";
+
 /** Storage object key for a proof upload: "<user>/<order>-<time>.<ext>". */
 export function proofKey(userId: string, orderId: string, fileName: string, now = Date.now()): string {
   const ext = (fileName.split(".").pop() ?? "").toLowerCase();
