@@ -2,6 +2,15 @@ import Link from "next/link";
 import { Logo } from "@/components/v2/logo-mark";
 
 export const SUPPORT_EMAIL = process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@hiddenalpha.app";
+const SUPPORT_WHATSAPP = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
+
+/** WhatsApp is the support channel; the email address is only a fallback when no number is set. */
+export const SUPPORT_LABEL = SUPPORT_WHATSAPP ? `WhatsApp +${SUPPORT_WHATSAPP}` : SUPPORT_EMAIL;
+export function SupportLink({ className }: { className?: string }) {
+  return SUPPORT_WHATSAPP
+    ? <a className={className} href={`https://wa.me/${SUPPORT_WHATSAPP}`} target="_blank" rel="noopener noreferrer">{SUPPORT_LABEL}</a>
+    : <a className={className} href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>;
+}
 
 /** Shared layout for Terms, Privacy and Risk Disclosure. */
 export function LegalPage({ title, updated, children }: { title: string; updated: string; children: React.ReactNode }) {
@@ -24,7 +33,7 @@ export function LegalPage({ title, updated, children }: { title: string; updated
       <article className="mt-8 space-y-6 text-[14px] leading-7 text-[var(--ha-muted)] [&_h2]:mt-10 [&_h2]:text-[17px] [&_h2]:font-semibold [&_h2]:text-[var(--ha-ink)] [&_li]:ml-5 [&_li]:list-disc [&_a]:text-[var(--ha-cyan)] [&_a]:underline">
         {children}
       </article>
-      <p className="mt-12 border-t border-[var(--ha-line)] pt-6 text-[12px] text-[var(--ha-faint)]">Pertanyaan: <a className="text-[var(--ha-cyan)] underline" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></p>
+      <p className="mt-12 border-t border-[var(--ha-line)] pt-6 text-[12px] text-[var(--ha-faint)]">Pertanyaan: <SupportLink className="text-[var(--ha-cyan)] underline"/></p>
     </main>
   </div>;
 }

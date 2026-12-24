@@ -52,13 +52,6 @@ export default function OnboardingFlow({ userId, name, trialDaysLeft }: { userId
       window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: risk }));
     } catch { /* private mode: rules stay at defaults */ }
     const db = createClient();
-    try {
-      const code = window.localStorage.getItem("hiddenalpha:referral");
-      if (code) {
-        await db.rpc("ha_claim_referral", { p_code: code });
-        window.localStorage.removeItem("hiddenalpha:referral");
-      }
-    } catch { /* referral is optional */ }
     const { error } = await db.from("profiles").update({
       onboarding: { markets, experience, riskPercent: risk, alerts },
       onboarded_at: new Date().toISOString(),

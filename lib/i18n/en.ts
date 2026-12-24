@@ -436,7 +436,7 @@ export const enDict = {
       { q: "Are the signals guaranteed to profit?", a: "No. Signals come from fixed technical rules, not a forecast. Every live result, win or loss, is on the Track Record page. Use them as one input, keep size small, and be ready for a losing streak." },
       { q: "Does Hidden Alpha trade for me or hold my funds?", a: "No. Hidden Alpha is not connected to your exchange balance and does not place orders. You decide whether and how to take each trade." },
       { q: (len: string) => `What happens after the ${len} trial?`, a: "Radar and the signal results log stay open. Live signals, terminal, outlook and course lock until you choose a plan. Nothing renews automatically, so you are never charged without paying yourself. The trial is once per person." },
-      { q: "How do I pay?", a: "QRIS. Any other available method is listed on the payment page. After paying, upload the proof on the payment page; the admin verifies it and your plan turns on. Paying early adds time on top of whatever is left." },
+      { q: "How do I pay?", a: "QRIS or USDT (BEP20). After paying, upload the proof on the payment page; the admin verifies it and your plan turns on. Paying early adds time on top of whatever is left." },
       { q: "Which markets are covered?", a: "Radar and Terminal cover hundreds of active USDT crypto futures, including new listings. Automatic signals watch the large crypto pairs, plus Gold XAU. The terminal also shows XAUUSD and the major forex pairs." },
       { q: "Is there a referral program?", a: "Yes. A friend who signs up with your link gets a 24-hour trial (not 6 hours), and you get 30 free VIP days the first time they pay." },
     ],
