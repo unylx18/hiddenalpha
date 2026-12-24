@@ -19,7 +19,6 @@ import { JOURNEY, formatUsd, type JourneyResult } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
-import SignalBell from "./signal-bell";
 import CoinIcon from "./coin-icon";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePriceSnapshot } from "./signal-progress";
@@ -511,7 +510,6 @@ export default function SignalFeedTable() {
       </div>
       <div className="ml-auto flex items-center gap-2">
         <button type="button" onClick={() => { void feed.reload(); void reloadModel(); }} title={t.signal.refresh} className="rounded-lg border border-[var(--ha-line)] p-2 text-[var(--ha-muted)] hover:text-[var(--ha-ink)]"><RefreshCw size={15}/></button>
-        <span className="hidden lg:block"><SignalBell/></span>
       </div>
     </header>
 

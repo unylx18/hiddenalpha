@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { mergeContentAlerts, type ContentAlert } from "@/lib/content-alerts";
 
-/* One shared poller: the mobile bar and the page header each mount a bell. */
+/* One shared poller, kept outside the component so a remount does not refetch. */
 const EMPTY: ContentAlert[] = [];
 const INTERVAL_MS = 120_000;
 const listeners = new Set<() => void>();
