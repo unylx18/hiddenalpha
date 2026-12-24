@@ -1,0 +1,33 @@
+name: Android APK (unsigned)
+
+# Builds the APK without any signing key and stores it on the branch
+# android-unsigned-build. Signing happens offline: see android/README.md.
+on:
+  push:
+    branches: [main, "claude/android-*"]
+    paths: ["android/**", "scripts/build-android.sh", ".github/workflows/android-build.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: android-build
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Build
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" ANDROID_TOOLS_DIR="$RUNNER_TEMP/tools" ANDROID_HOME="$RUNNER_TEMP/tools/sdk"
+          ./scripts/build-android.sh
+      - name: Store on branch android-unsigned-build
+        run: |
+          mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          cp "$RUNNER_TEMP/tools/hiddenalpha-aligned.apk" hiddenalpha-unsigned.apk
+          echo "$GITHUB_SHA" > commit.txt
+          git init -q -b android-unsigned-build && git add -A
+          git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Unsigned APK for $GITHUB_SHA"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" android-unsigned-build
