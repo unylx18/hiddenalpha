@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { Bell, BellRing, Check, Lock } from "lucide-react";
+import { Bell, BellRing, Check, Lock, Newspaper, Telescope } from "lucide-react";
 import { TierBadge } from "./tier-badge";
 import type { SignalTeaser } from "@/lib/trading/v2/signal-feed";
 import { isUnreadSignal, latestSeenSignal } from "@/lib/trading/v2/notification-read";
@@ -13,8 +13,12 @@ import type { Locale } from "@/lib/i18n/locale";
 import { cancelText, feedErrorText, pendingText, sizeText } from "@/lib/i18n/trade-copy";
 import { formatPrice, timeAgo, useSignalFeed } from "./use-signal-feed";
 import { useI18n } from "@/components/i18n/provider";
+import { contentHref, type ContentAlert } from "@/lib/content-alerts";
+import { useContentAlerts } from "./use-content-alerts";
 
 const SEEN_KEY = "hiddenalpha:v2:signals-last-seen";
+/** Posts keep their own watermark: a late signal must not count as read because newer news was opened. */
+const CONTENT_SEEN_KEY = "hiddenalpha:v2:content-last-seen";
 const SEEN_EVENT = "hiddenalpha:v2:signals-seen";
 
 function subscribe(cb: () => void) {
@@ -23,6 +27,8 @@ function subscribe(cb: () => void) {
 }
 let memorySeen = "";
 const readSeen = () => { try { return latestSeenSignal(memorySeen, [{ signalAt: window.localStorage.getItem(SEEN_KEY) ?? "" }]); } catch { return memorySeen; } };
+let memoryContentSeen = "";
+const readContentSeen = () => { try { return latestSeenSignal(memoryContentSeen, [{ signalAt: window.localStorage.getItem(CONTENT_SEEN_KEY) ?? "" }]); } catch { return memoryContentSeen; } };
 const permissionSnapshot = () => (typeof Notification === "undefined" ? "unsupported" : Notification.permission);
 
 /** Several bells can be mounted (mobile bar + page header); notify once per signal. */
@@ -78,22 +84,28 @@ export default function SignalBell() {
   const onNew = useCallback((fresh: FeedSignal[]) => notify(fresh, t, locale), [t, locale]);
   const feed = useSignalFeed(30_000, onNew);
   const seen = useSyncExternalStore(subscribe, readSeen, () => "");
+  const posts = useContentAlerts();
+  const contentSeen = useSyncExternalStore(subscribe, readContentSeen, () => "");
   const permission = useSyncExternalStore(subscribe, permissionSnapshot, () => "unsupported");
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const live = feed.items.filter(s => s.source === "live");
-  const unread = live.filter(s => isUnreadSignal(s, seen)).length + feed.teasers.filter(s => isUnreadSignal(s, seen)).length;
-  type Entry = { kind: "signal"; at: string; s: FeedSignal } | { kind: "teaser"; at: string; s: SignalTeaser };
+  const unread = live.filter(s => isUnreadSignal(s, seen)).length + feed.teasers.filter(s => isUnreadSignal(s, seen)).length
+    + posts.filter(p => isUnreadSignal({ signalAt: p.at }, contentSeen)).length;
+  type Entry = { kind: "signal"; at: string; s: FeedSignal } | { kind: "teaser"; at: string; s: SignalTeaser } | { kind: "post"; at: string; p: ContentAlert };
   const entries: Entry[] = [
     ...live.map(s => ({ kind: "signal" as const, at: s.signalAt, s })),
     ...feed.teasers.map(s => ({ kind: "teaser" as const, at: s.signalAt, s })),
+    ...posts.map(p => ({ kind: "post" as const, at: p.at, p })),
   ].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)).slice(0, 25);
 
   const markRead = useCallback(() => {
     memorySeen = latestSeenSignal(readSeen(), [...feed.items.filter(s => s.source === "live"), ...feed.teasers]);
     try { window.localStorage.setItem(SEEN_KEY, memorySeen); } catch {}
+    memoryContentSeen = latestSeenSignal(readContentSeen(), posts.map(p => ({ signalAt: p.at })));
+    try { window.localStorage.setItem(CONTENT_SEEN_KEY, memoryContentSeen); } catch {}
     window.dispatchEvent(new Event(SEEN_EVENT));
-  }, [feed.items, feed.teasers]);
+  }, [feed.items, feed.teasers, posts]);
 
   useEffect(() => {
     if (!open) return;
@@ -118,19 +130,34 @@ export default function SignalBell() {
     </button>
 
     {open && <div role="dialog" aria-label={t.bell.label}
-      className="absolute right-0 top-full z-50 mt-2 w-[min(92vw,380px)] overflow-hidden rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] shadow-[0_30px_80px_-20px_rgba(0,0,0,.85)]">
-      <div className="flex items-center justify-between border-b border-[var(--ha-line)] px-4 py-3">
+      /* Below lg the panel is pinned to the top bar (its backdrop blur makes it the containing block), so it never runs off the left edge. */
+      className="fixed right-3 top-[60px] z-50 w-[min(calc(100vw-24px),380px)] overflow-hidden rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-panel-2)] lg:absolute lg:right-0 lg:top-full lg:mt-2 shadow-[0_30px_80px_-20px_rgba(0,0,0,.85)]">
+      <div className="flex items-center justify-between gap-2 border-b border-[var(--ha-line)] px-4 py-2">
         <span className="text-[12px] font-bold tracking-[.14em] text-[var(--ha-ink)]">{t.bell.title}</span>
-        <button type="button" onClick={markRead} title={t.bell.markRead} aria-label={t.bell.markRead} className="relative inline-flex items-center gap-1.5 rounded p-1.5 text-[11px] font-semibold text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/>{t.bell.markRead}{unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}</button>
+        <button type="button" onClick={markRead} title={t.bell.markRead} aria-label={t.bell.markRead} className="relative inline-flex items-center gap-1.5 rounded p-1.5 text-[11px]! font-semibold! text-[var(--ha-muted)] hover:text-[var(--ha-cyan)]"><Check size={16}/>{t.bell.markRead}{unread > 0 && <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}</button>
       </div>
       {permission === "default" && <button type="button" onClick={enableAlerts}
-        className="flex w-full items-center gap-2 border-b border-[var(--ha-line)] bg-[var(--ha-cyan-soft)] px-4 py-2.5 text-left text-[12px] font-semibold text-[var(--ha-cyan)]">
+        className="flex w-full items-center gap-2 border-b border-[var(--ha-line)] bg-[var(--ha-cyan-soft)] px-4 py-2.5 text-left text-[12px]! font-semibold! text-[var(--ha-cyan)]">
         <BellRing size={14}/> {t.bell.enable}
       </button>}
-      <div className="max-h-[420px] overflow-y-auto">
+      <div className="max-h-[min(420px,60dvh)] overflow-y-auto">
         {feed.error && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feedErrorText(locale, feed.error)}</p>}
         {!feed.error && !entries.length && <p className="px-4 py-6 text-center text-[12px] text-[var(--ha-muted)]">{feed.loading ? t.bell.loading : t.bell.empty}</p>}
         {entries.map(entry => {
+          if (entry.kind === "post") {
+            const p = entry.p;
+            const isNew = isUnreadSignal({ signalAt: p.at }, contentSeen);
+            const Icon = p.kind === "news" ? Newspaper : Telescope;
+            return <Link key={p.kind + p.id} href={contentHref(p)} onClick={() => { markRead(); setOpen(false); }}
+              className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
+              <div className="flex items-center justify-between gap-2">
+                <span className={"inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider " +
+                  (isNew ? "border-[var(--ha-cyan)] text-[var(--ha-cyan)]" : "border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}><Icon size={11}/>{p.kind === "news" ? t.nav.news : t.nav.outlook}</span>
+                <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">{isNew && <span className="h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}{timeAgo(p.at, locale)}</span>
+              </div>
+              <div className="mt-1.5 line-clamp-2 break-words text-[13px] font-semibold text-[var(--ha-ink)]">{p.title}</div>
+            </Link>;
+          }
           if (entry.kind === "teaser") {
             const s = entry.s;
             const isNew = isUnreadSignal(s, seen);

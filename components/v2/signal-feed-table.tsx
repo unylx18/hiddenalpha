@@ -561,7 +561,7 @@ export default function SignalFeedTable() {
         <div className="flex flex-wrap items-center gap-2 border-b border-[var(--ha-line)] px-4 py-3">
           <div className="ha-seg">{(["all", "pending", "active", "closed", "cancelled"] as Filter[]).map(f => <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setShown(20); }}>{t.signal.filters[f]}</button>)}</div>
           <div className="ha-seg">{(["all", "LONG", "SHORT"] as SideF[]).map(f => <button key={f} type="button" aria-pressed={side === f} onClick={() => { setSide(f); setShown(20); }}>{f === "all" ? t.signal.longShort : f === "LONG" ? t.signal.long : t.signal.short}</button>)}</div>
-          {sym && <button type="button" onClick={() => { setSym(null); setShown(20); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px] font-semibold text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
+          {sym && <button type="button" onClick={() => { setSym(null); setShown(20); }} className="inline-flex items-center gap-1 rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-2 py-1 text-[12px]! font-semibold! text-[var(--ha-cyan)]">{base(sym)}<X size={12}/></button>}
           <span className="ml-auto text-[12px] tabular-nums text-[var(--ha-faint)]">{t.signal.count(visibleRows.length, rows.length)}</span>
         </div>
         {filter === "closed" && <ResultsPanel items={rows} usd={usd}/>}

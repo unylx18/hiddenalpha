@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { Activity, ArrowDownRight, ArrowRight, ArrowUpRight, CalendarDays, ImagePlus, Loader2, MessageCircle, Minus, Pencil, Plus, Telescope, Trash2, X } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
@@ -163,7 +164,12 @@ export default function OutlookBoard() {
   const account = useAccount();
   const admin = Boolean(account?.isAdmin);
   const [items, setItems] = useState<Outlook[] | null>(null);
-  const [open, setOpen] = useState<Outlook | null>(null);
+  const [picked, setOpen] = useState<Outlook | null>(null);
+  // The notification bell links here with ?id=, so that outlook opens straight away.
+  const router = useRouter();
+  const linkedId = useSearchParams().get("id");
+  const open = picked ?? (linkedId ? items?.find(o => o.id === linkedId) ?? null : null);
+  const closeDetail = () => { setOpen(null); if (linkedId) router.replace("/outlook", { scroll: false }); };
   const [editing, setEditing] = useState<Outlook | null | "new">(null);
   const load = useCallback(async () => {
     const { data } = await createClient().from("ha_outlooks").select("id,title,bias,horizon,symbols,summary,body,image_path,published,published_at,tier").order("published_at", { ascending: false }).limit(60);
@@ -175,7 +181,7 @@ export default function OutlookBoard() {
     const db = createClient();
     await db.from("ha_outlooks").delete().eq("id", o.id);
     if (o.image_path) await db.storage.from("ha-content").remove([o.image_path]);
-    setOpen(null); void load();
+    closeDetail(); void load();
   }
   const [featured, ...rest] = items ?? [];
 
@@ -222,7 +228,7 @@ export default function OutlookBoard() {
           </div>}
         </>}
     </div>
-    {open && <Detail o={open} admin={admin} onClose={() => setOpen(null)} onEdit={() => { setEditing(open); setOpen(null); }} onDelete={() => void remove(open)}/>}
+    {open && <Detail o={open} admin={admin} onClose={closeDetail} onEdit={() => { setEditing(open); closeDetail(); }} onDelete={() => void remove(open)}/>}
     {editing && <Editor initial={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); void load(); }}/>}
   </main>;
 }

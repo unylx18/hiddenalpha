@@ -49,7 +49,7 @@ export default function UserMenu() {
         className="block rounded-lg px-2.5 py-2 text-[13px] font-semibold text-[var(--ha-ink)] hover:bg-[var(--ha-raised)]">{t.nav.billing}</Link>
       <form action="/auth/signout" method="post">
         <button type="submit" role="menuitem"
-          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] font-semibold text-[var(--ha-bear)] hover:bg-[var(--ha-raised)]">
+          className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px]! font-semibold! text-[var(--ha-bear)] hover:bg-[var(--ha-raised)]">
           <LogOut size={14}/> {t.nav.logOut}
         </button>
       </form>
