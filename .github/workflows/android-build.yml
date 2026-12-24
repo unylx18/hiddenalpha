@@ -5,7 +5,7 @@ name: Android APK (unsigned)
 on:
   push:
     branches: [main, "claude/android-*"]
-    paths: ["android/**", "scripts/build-android.sh", ".github/workflows/android-build.yml"]
+    paths: ["android/**", "scripts/build-android.sh", "scripts/smoke-android.sh", ".github/workflows/android-build.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,10 +23,18 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" ANDROID_TOOLS_DIR="$RUNNER_TEMP/tools" ANDROID_HOME="$RUNNER_TEMP/tools/sdk"
           ./scripts/build-android.sh
+      - name: Open it on an emulator
+        continue-on-error: true
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH" ANDROID_HOME="$RUNNER_TEMP/tools/sdk"
+          timeout 780 ./scripts/smoke-android.sh "$RUNNER_TEMP/tools/hiddenalpha-aligned.apk" "$RUNNER_TEMP/smoke"
       - name: Store on branch android-unsigned-build
         run: |
           mkdir "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
           cp "$RUNNER_TEMP/tools/hiddenalpha-aligned.apk" hiddenalpha-unsigned.apk
+          cp -r "$RUNNER_TEMP/smoke" smoke || true
           echo "$GITHUB_SHA" > commit.txt
           git init -q -b android-unsigned-build && git add -A
           git -c user.name=github-actions -c user.email=actions@github.com commit -qm "Unsigned APK for $GITHUB_SHA"

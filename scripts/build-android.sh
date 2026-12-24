@@ -6,6 +6,7 @@ cd "$(dirname "$0")/.."
 tools=${ANDROID_TOOLS_DIR:-$HOME/.hidden-alpha-android}; gradle=9.9.4
 case "$(uname)" in Darwin) os=mac;; *) os=linux;; esac
 export ANDROID_HOME=${ANDROID_HOME:-$tools/sdk}
+export ANDROID_SDK_ROOT=$ANDROID_HOME
 sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
 mkdir -p "$tools" "$ANDROID_HOME/cmdline-tools"
 if [ ! -x "$sdk" ]; then
