@@ -123,8 +123,18 @@ export type FeedSignal = {
   tier: SignalTier;
 };
 
-/** A live signal the viewer cannot open: no symbol, side or levels. */
-export type SignalTeaser = { id: string; tier: SignalTier; engine: string; timeframe: string; signalAt: string; status: SignalStatus };
+/** A live signal the viewer cannot open. Pair, side, time and a rounded R multiple are visible. Prices are not. */
+export type SignalTeaser = {
+  id: string;
+  tier: SignalTier;
+  engine: string;
+  timeframe: string;
+  signalAt: string;
+  status: SignalStatus;
+  symbol: string;
+  side: "LONG" | "SHORT";
+  rr: number | null;
+};
 export type TopWin = { id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; engine: string; tier: SignalTier; signalAt: string; closedAt: string; resultR: number; resultPct: number | null };
 export type TierStat = { tier: SignalTier; closed: number; wins: number; netR: number; openNow: number };
 

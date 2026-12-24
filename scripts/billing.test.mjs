@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, TRIAL_HOURS, accessFromSubscription, formatIdr, isPlanId } from "../lib/billing/plans.ts";
+import { PLANS, REFERRAL_TRIAL_HOURS, TRIAL_HOURS, accessFromSubscription, formatAccessLeft, formatIdr, isPlanId, membershipFromSubscription, trialStage } from "../lib/billing/plans.ts";
 import { buildExternalId, buildInvoiceBody, isPaidStatus, isValidCallbackToken, parseInvoice, xenditAuthHeader } from "../lib/billing/xendit.ts";
 
 const NOW = Date.parse("2026-12-02T00:00:00Z");
 const iso = (days) => new Date(NOW + days * 86_400_000).toISOString();
 
 test("plans are whole-rupiah and yearly is cheaper per month", () => {
-  assert.equal(TRIAL_HOURS, 6);
+  assert.equal(TRIAL_HOURS, 72);
+  assert.equal(REFERRAL_TRIAL_HOURS, 168);
   for (const p of Object.values(PLANS)) assert.ok(Number.isInteger(p.priceIdr) && p.priceIdr > 0);
   assert.ok(PLANS.yearly.priceIdr / 12 < PLANS.monthly.priceIdr);
   assert.ok(PLANS.vvip_yearly.priceIdr / 12 < PLANS.vvip_monthly.priceIdr);
@@ -119,4 +120,29 @@ test("membership tiers are independent of billing interval and expire safely", a
   assert.equal(membershipFromSubscription(trial, NOW), "vip");
   assert.equal(membershipFromSubscription({...trial,vvip_until:iso(2)}, NOW), "vvip");
   assert.equal(membershipFromSubscription(null, NOW), "none");
+});
+
+test("remaining time stays in hours under two days and grace is VIP only", () => {
+  const trial = (hours) => accessFromSubscription({
+    plan: "trial", status: "trialing",
+    trial_ends_at: new Date(NOW + hours * 3_600_000 - 1000).toISOString(),
+    current_period_end: null,
+  }, NOW);
+  assert.equal(formatAccessLeft(trial(72), "id"), "sisa 3 hari");
+  assert.equal(formatAccessLeft(trial(5), "id"), "5 jam lagi");
+  assert.equal(formatAccessLeft(trial(0.4), "id"), "kurang dari 1 jam");
+  assert.equal(trialStage(trial(70)), "welcome");
+  assert.equal(trialStage(trial(30)), "mid");
+  assert.equal(trialStage(trial(2)), "urgent");
+  const row = {
+    plan: "trial", status: "expired", trial_ends_at: iso(-1), current_period_end: null,
+    payment_grace_until: new Date(NOW + 2 * 3_600_000).toISOString(), vvip_until: iso(5),
+  };
+  const grace = accessFromSubscription(row, NOW);
+  assert.equal(grace.hasAccess, true);
+  assert.equal(grace.grace, true);
+  assert.equal(grace.hoursLeft, 2);
+  assert.equal(membershipFromSubscription(row, NOW), "vip");
+  assert.equal(trialStage(grace), "grace");
+  assert.equal(trialStage(accessFromSubscription({ plan: "trial", status: "expired", trial_ends_at: iso(-1), current_period_end: null }, NOW)), "winback");
 });

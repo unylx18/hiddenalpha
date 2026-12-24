@@ -16,6 +16,8 @@ import SignalChart from "./signal-chart";
 import { ProgressMeter, useLivePrices } from "./signal-progress";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { useStrategyAccount } from "./use-strategy-account";
+import { LockedSignalPreview } from "./locked-signal";
+import { markChecklist } from "@/lib/account/checklist";
 
 const termTf = (tf: string) => (["15m", "4h", "1d"].includes(tf) ? tf : "1h");
 
@@ -133,15 +135,15 @@ export default function SignalDetail({ id }: { id: string }) {
     return () => { alive = false; };
   }, [id, fromFeed, feed.loading]);
   const s = (modelReady ? history.find(x => x.id === id) : null) ?? fromFeed ?? own;
+  useEffect(() => {
+    if (s && s.source !== "replay") markChecklist("signal");
+  }, [s]);
   const prices = useLivePrices(s && (s.status === "OPEN" || s.status === "PENDING") ? [s.symbol] : []);
 
   const teaser = feed.teasers.find(x => x.id === id);
-  if (!s && teaser) return <main className="grid min-h-[60vh] place-items-center px-4 text-center">
-    <div className="ha-panel max-w-sm p-6">
-      <p className="text-[15px] font-semibold">{teaser.tier === "vvip" ? t.tiers.lockedVvip : t.tiers.lockedVip}</p>
-      <Link href={`/billing?tier=${teaser.tier}`} className="ha-btn-primary mt-4 inline-flex">{teaser.tier === "vvip" ? t.tiers.upgradeVvip : t.tiers.choosePlan}</Link>
-      <div><Link href="/signals" className="mt-3 inline-block text-[13px] text-[var(--ha-cyan)]">← {t.signal.back}</Link></div>
-    </div>
+  if (!s && teaser) return <main className="mx-auto max-w-lg px-4 py-8">
+    <LockedSignalPreview teaser={teaser} large/>
+    <div className="mt-3 text-center"><Link href="/signals" className="text-[13px] text-[var(--ha-cyan)]">← {t.signal.back}</Link></div>
   </main>;
   if (!s) return <main className="grid min-h-[60vh] place-items-center px-4 text-center">
     {missing ? <div><p className="text-[15px] font-semibold">{t.signal.notFound}</p><Link href="/signals" className="mt-2 inline-block text-[13px] text-[var(--ha-cyan)]">← {t.signal.back}</Link></div>

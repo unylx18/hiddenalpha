@@ -192,7 +192,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
   return <div className="ha-panel p-6 shadow-[0_30px_80px_-30px_rgba(0,0,0,.8)]">
     {googleOn && <>
       <button type="button" onClick={google} disabled={locked}
-        className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-2.5 text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-[#f1f3f4] disabled:opacity-60">
+        className="flex w-full items-center justify-center gap-2.5 rounded-lg bg-white px-4 py-2.5 text-[14px] font-semibold text-[#1f1f1f] transition hover:bg-[#f1f3f4] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ha-cyan)] disabled:opacity-60">
         {busy === "google" ? <Loader2 size={16} className="animate-spin"/> : <GoogleIcon/>} {busy === "google" ? a.processing : a.google}
       </button>
       <div className="my-5 flex items-center gap-3 text-[11px] uppercase tracking-[.16em] text-[var(--ha-faint)]">

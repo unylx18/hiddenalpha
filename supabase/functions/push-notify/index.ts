@@ -106,24 +106,32 @@ async function payment(id: string, result: boolean) {
 }
 
 const REMIND: Record<string, { title: string; body: string }> = {
-  trial_1h: { title: "⏳ Trial VIP tinggal 1 jam", body: "Pilih paket supaya sinyal dan terminal tetap terbuka." },
+  trial_welcome: { title: "Trial VIP 72 jam aktif", body: "Kamu punya 3 hari untuk melihat sinyal swing 4 jam. Buka sinyal live dan aktifkan notifikasi." },
+  trial_mid: { title: "Trial sudah separuh jalan", body: "Kamu sudah melihat ritme sinyalnya. VIP bulanan Rp149.000 menjaga akses tidak putus." },
+  trial_1h: { title: "⏳ Trial VIP tinggal 1 jam", body: "Pilih VIP bulanan Rp149.000 supaya sinyal dan terminal tetap terbuka." },
   h3: { title: "Paketmu berakhir 3 hari lagi", body: "Perpanjang sekarang; sisa masa aktif tetap terhitung." },
   h1: { title: "Paketmu berakhir besok", body: "Perpanjang supaya sinyal tidak terkunci." },
-  expired: { title: "Paketmu sudah berakhir", body: "Radar dan hasil sinyal masih terbuka. Pilih paket untuk membuka sinyal live lagi." },
+  expired: { title: "Trial atau paket sudah berakhir", body: "Radar dan hasil sinyal masih terbuka. VIP bulanan mengembalikan sinyal live." },
   vvip_h3: { title: "VVIP berakhir 3 hari lagi", body: "Perpanjang VVIP untuk tetap dapat sinyal VVIP dan Private Analyst." },
 };
 async function reminders() {
   const due = await rpc<(Target & { kind: string; ends_at: string; chat_id: number | null })[]>("ha_push_reminders");
   let sent = 0;
   const pushes = due.filter(d => d.endpoint);
-  sent += await deliver(pushes, d => ({ ...REMIND[(d as unknown as { kind: string }).kind], url: "/billing", tag: `remind-${(d as unknown as { kind: string }).kind}` }));
+  sent += await deliver(pushes.filter(d => REMIND[(d as unknown as { kind: string }).kind]), d => {
+    const kind = (d as unknown as { kind: string }).kind;
+    const dest = kind === "trial_welcome" ? "/signals" : "/billing";
+    return { ...REMIND[kind], url: dest, tag: `remind-${kind}` };
+  });
   if (BOT_TOKEN) {
     const chats = new Map<number, string>();
     for (const d of due) if (d.chat_id) chats.set(d.chat_id, d.kind);
     for (const [chat, kind] of chats) {
       const r = REMIND[kind];
+      if (!r) continue;
+      const dest = kind === "trial_welcome" ? "/signals" : "/billing";
       await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chat, text: `<b>${r.title}</b>\n${r.body}\n${APP_URL}/billing`, parse_mode: "HTML", disable_web_page_preview: true }) }).catch(() => null);
+        body: JSON.stringify({ chat_id: chat, text: `<b>${r.title}</b>\n${r.body}\n${APP_URL}${dest}`, parse_mode: "HTML", disable_web_page_preview: true }) }).catch(() => null);
     }
   }
   const byKind = new Map<string, { users: Set<string>; ref: string }[]>();

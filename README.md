@@ -12,12 +12,12 @@ a risk manager with a Discipline Check, a journal and portfolio analytics.
 | Route | Access | Notes |
 |---|---|---|
 | `/` | Public (signed-in users go to `/terminal`) | Landing page, live track record, pricing, FAQ |
-| `/login`, `/signup` | Guests | Email + password, magic link, Google |
+| `/login`, `/signup` | Guests | Email + password, magic link. Google appears only when `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED` is `true` (and Google is enabled in Supabase Auth) |
 | `/terms`, `/privacy`, `/risk-disclosure` | Public | Legal drafts, **review with a lawyer before launch** |
-| `/onboarding`, `/billing`, `/reset-password` | Signed in | 3-step setup; plan, Xendit checkout, payment history |
-| `/terminal`, `/signals`, `/scanner`, `/risk`, `/journal`, `/portfolio` | Signed in + trial or paid plan | The app |
+| `/onboarding`, `/billing`, `/reset-password` | Signed in | 3-step setup; plan picker (monthly first), manual transfer, optional Xendit checkout |
+| `/terminal`, `/signals`, `/radar`, `/risk`, `/journal`, `/portfolio` | Signed in. Radar and signal results stay open without a plan; the rest needs a trial or paid plan | The app |
 | `/api/v2/*` | Signed in + trial or paid plan | 401 for guests, 402 when access has ended |
-| `/api/billing/checkout` | Signed in | Creates a Xendit invoice |
+| `/api/billing/checkout` | Signed in | Creates a Xendit invoice when `XENDIT_SECRET_KEY` is set. Hidden otherwise |
 | `/api/billing/xendit/webhook` | Xendit callback token | Verifies, re-fetches the invoice, applies it idempotently |
 
 Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live in
@@ -26,14 +26,23 @@ Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live i
 
 ## Accounts and billing
 
-- Every new account gets a 7-day trial (`ha_handle_new_user` trigger).
-- Plans: Pro Monthly Rp149.000, Pro Yearly Rp1.490.000 (`lib/billing/plans.ts`).
-  No auto-renewal: the user pays a Xendit invoice per period; paying early stacks time.
-- Schema: `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
+- A new account claims a **72-hour VIP trial** once (`/api/trial/claim` → `ha_claim_trial`).
+  The length is `TRIAL_HOURS` in `lib/billing/plans.ts` and `ha_private.trial_hours()`.
+- A friend who signs up with a referral link gets **7 days** (`REFERRAL_TRIAL_HOURS` / `ha_private.referral_trial_hours()`).
+  The referrer gets 30 VIP days the first time that friend pays. The referral row is stored
+  even if the trial has not started yet, then applied when the trial is granted.
+- Plans: VIP Monthly Rp149.000, VIP Yearly Rp1.490.000, plus VVIP (`lib/billing/plans.ts`).
+  The plan picker opens on Monthly. No auto-renewal.
+- Checkout is manual (QRIS, bank, USDT). Submitting proof can keep VIP open for 2 hours
+  while an admin verifies it, at most once every 7 days, and only when access would
+  otherwise end inside that window. If `XENDIT_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
+  are set, VIP also gets an instant Xendit checkout button.
+- Schema starts at `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
+  Apply `20261224140000_ha_trial_referral_grace.sql` for the 72-hour trial, referral fix, and grace window.
 
 ## Premium codes (owner)
 
-Codes like `HA-7KQ2-M9XP-4TRW` give Pro for 1 month, 1 year or permanently.
+Codes like `HA-7KQ2-M9XP-4TRW` give VIP for 1 month, 1 year or permanently.
 Users redeem them on `/billing` or `/account`.
 
 - Make yourself admin once (Supabase → SQL Editor):
@@ -61,7 +70,9 @@ npm run dev                  # http://localhost:3000
 ```
 
 Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-For payments: `SUPABASE_SERVICE_ROLE_KEY`, `XENDIT_SECRET_KEY`, `XENDIT_CALLBACK_TOKEN`.
+Google button: set `NEXT_PUBLIC_GOOGLE_AUTH_ENABLED=true` only after Google is enabled in Supabase → Authentication → Providers. Leave it unset to show email and magic link only.
+For Xendit: `SUPABASE_SERVICE_ROLE_KEY`, `XENDIT_SECRET_KEY`, `XENDIT_CALLBACK_TOKEN`. Without the Xendit key, billing stays manual-only.
+WhatsApp on the payment page: `NEXT_PUBLIC_SUPPORT_WHATSAPP`. Telegram connect: `NEXT_PUBLIC_TELEGRAM_BOT_USERNAME`.
 Add `http://localhost:3000/auth/callback` to Supabase → Authentication → URL Configuration → Redirect URLs.
 
 ## Verification

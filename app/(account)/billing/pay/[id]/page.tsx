@@ -25,6 +25,7 @@ export default async function PayPage({ params }: { params: Promise<{ id: string
   const locale = account.locale ?? await getLocale();
   return <AuthShell roomy title={dictionary[locale].pay.invoice + " " + o.invoice_no} subtitle={account.email}>
     <PayOrder order={o} method={(method as PaymentMethodRow | null) ?? null} qrisUrl={qrisUrl} userId={account.userId}
-      email={account.email} whatsapp={(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "")}/>
+      email={account.email} whatsapp={(process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "")}
+      graceUntil={account.access.grace ? account.access.endsAt : null}/>
   </AuthShell>;
 }

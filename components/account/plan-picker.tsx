@@ -10,14 +10,14 @@ import { orderErrorKey, type PayMethod } from "@/lib/billing/manual";
 import { FEATURE_ROWS } from "@/lib/billing/tiers";
 
 /** VIP / VVIP tabs, duration, payment method → creates a manual payment order. */
-export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }: {
-  methods: PayMethod[]; lifetime: boolean; initialTier: MembershipTier; whatsapp: string;
+export default function PlanPicker({ methods, lifetime, initialTier, whatsapp, online = false }: {
+  methods: PayMethod[]; lifetime: boolean; initialTier: MembershipTier; whatsapp: string; online?: boolean;
 }) {
   const { t, locale } = useI18n();
   const p = t.pay, x = t.tiers;
   const router = useRouter();
   const [tier, setTier] = useState<MembershipTier>(lifetime ? "vvip" : initialTier);
-  const [yearly, setYearly] = useState(true);
+  const [yearly, setYearly] = useState(false);
   const [method, setMethod] = useState<PayMethod | null>(methods[0] ?? null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -49,6 +49,19 @@ export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }:
     return () => window.clearTimeout(t0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [planId]);
+
+  async function payOnline() {
+    if (blocked || vvip) return;
+    setBusy(true); setError("");
+    const res = await fetch("/api/billing/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ plan: planId }),
+    }).catch(() => null);
+    const j = await res?.json().catch(() => null) as { success?: boolean; invoiceUrl?: string; error?: string } | null;
+    if (!res?.ok || !j?.invoiceUrl) { setError(j?.error || t.billing.errStart); setBusy(false); return; }
+    window.location.assign(j.invoiceUrl);
+  }
 
   async function go() {
     if (!method || blocked) return;
@@ -115,6 +128,12 @@ export default function PlanPicker({ methods, lifetime, initialTier, whatsapp }:
         {couponMsg && <p role="alert" className="mt-1.5 text-[12px] text-[var(--ha-bear)]">{couponMsg}</p>}
       </div>
 
+      {online && !vvip && <button type="button" onClick={() => void payOnline()} disabled={busy || blocked}
+        className="mb-2 flex w-full flex-col items-center justify-center rounded-lg border border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)] px-4 py-3 text-[14px] font-bold text-[var(--ha-cyan)] disabled:opacity-40">
+        {busy && <Loader2 size={16} className="animate-spin"/>}{p.instant}
+        <span className="mt-0.5 text-[11px] font-medium text-[var(--ha-muted)]">{p.instantHint}</span>
+      </button>}
+      {online && vvip && <p className="mb-2 text-center text-[12px] text-[var(--ha-muted)]">{p.instantVvip}</p>}
       <button type="button" onClick={go} disabled={!method || busy || blocked}
         className={"mt-5 flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition disabled:cursor-not-allowed disabled:opacity-40 " + (vvip ? "bg-[var(--ha-warn)] text-[#1a1203] hover:brightness-110" : "ha-btn-primary")}>
         {busy && <Loader2 size={16} className="animate-spin"/>}{busy ? t.billing.processing : `${p.continue} · ${formatIdr(plan.priceIdr - (coupon?.discount ?? 0))}`}

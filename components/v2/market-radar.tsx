@@ -13,6 +13,7 @@ import { pulseDetail, pulseHeadline } from "@/lib/i18n/pulse-copy";
 import { useUniverse } from "./use-universe";
 import { useSignalFeed } from "./use-signal-feed";
 import MarketHeatmap, { heat } from "./market-heatmap";
+import GettingStarted from "./getting-started";
 import {
   compactUsd, formatPrice, funding8h, EXTREME_FUNDING_8H, type MarketPulse, type RadarRow,
 } from "@/lib/trading/v2/market-pulse";
@@ -212,6 +213,7 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
     </header>
 
     <div className="mx-auto flex max-w-[1600px] flex-col gap-4 px-3 py-4 md:px-4 md:py-5 lg:px-6">
+      <GettingStarted/>
       {u.error && !u.rows.length ? <section role="alert" className="ha-panel flex flex-col items-center gap-3 px-5 py-12 text-center"><RefreshCw size={24} className="text-[var(--ha-muted)]"/><h2 className="font-semibold">{r.errorTitle}</h2><p className="max-w-sm text-[13px] text-[var(--ha-muted)]">{r.errorBody}</p><button type="button" onClick={() => void u.reload()} className="ha-btn-ghost">{r.retry}</button><Link href="/signals" className="text-[13px] font-semibold text-[var(--ha-cyan)]">{r.seeSignals}</Link></section> : <>
       {u.error && <p role="status" className="rounded-xl border border-[var(--ha-line)] px-4 py-3 text-[13px] text-[var(--ha-warn)]">{r.stale}</p>}
       <PulseCard pulse={u.pulse} fetchedAt={u.fetchedAt} stale={u.stale}/>

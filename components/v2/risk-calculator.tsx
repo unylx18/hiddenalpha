@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Calculator, ChevronDown, CircleAlert, ShieldCheck } from "lucide-react";
 import { calculateV2PositionSize, type V2SizingDirection, type V2SizingInput, type V2SizingSymbol } from "@/lib/trading/v2/position-sizing";
 import { useI18n } from "@/components/i18n/provider";
+import { useAccount } from "@/components/account/account-context";
+import { markChecklist } from "@/lib/account/checklist";
 import DisciplinePanel from "./discipline-panel";
 
 /** Linear USDT contracts size the same for every coin, so one "Crypto" choice covers them all. */
@@ -17,12 +19,12 @@ const STORE = "hiddenalpha:risk-inputs";
 const usd = (v: number) => v.toLocaleString("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 });
 const num = (v: number, d = 6) => v.toLocaleString("en-US", { maximumFractionDigits: d });
 
-function Field({ label, value, set, hint, placeholder, prefix, suffix }: { label: string; value: string; set: (v: string) => void; hint?: string; placeholder?: string; prefix?: string; suffix?: string }) {
+function Field({ label, value, set, hint, placeholder, prefix, suffix, commit = false }: { label: string; value: string; set: (v: string) => void; hint?: string; placeholder?: string; prefix?: string; suffix?: string; commit?: boolean }) {
   return <label className="flex min-w-0 flex-col gap-1.5">
     <span className="text-[12px] font-medium text-[var(--ha-muted)]">{label}</span>
     <span className="flex items-center rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3 focus-within:border-[var(--ha-cyan)]">
       {prefix && <span className="text-[var(--ha-faint)]">{prefix}</span>}
-      <input type="text" inputMode="decimal" value={value} onChange={e => set(e.target.value.replace(",", "."))} placeholder={placeholder}
+      <input type="text" inputMode="decimal" value={value} onChange={e => { set(e.target.value.replace(",", ".")); if (commit) markChecklist("risk"); }} placeholder={placeholder}
         className="min-w-0 flex-1 bg-transparent py-2.5 pl-1 text-[15px] font-semibold tabular-nums text-[var(--ha-ink)] outline-none placeholder:font-normal placeholder:text-[var(--ha-faint)]"/>
       {suffix && <span className="text-[13px] text-[var(--ha-faint)]">{suffix}</span>}
     </span>
@@ -32,6 +34,7 @@ function Field({ label, value, set, hint, placeholder, prefix, suffix }: { label
 
 export default function V2RiskCalculator() {
   const { t } = useI18n();
+  const account = useAccount();
   const rcopy = t.risk;
   const markets: { id: V2SizingSymbol; forex: boolean; label: string; hint?: string }[] = [
     { ...MARKET_IDS[0], label: rcopy.crypto },
@@ -53,19 +56,30 @@ export default function V2RiskCalculator() {
   const [lotStep, setLotStep] = useState("0.01");
   const [advanced, setAdvanced] = useState(false);
   const m = markets.find(x => x.id === market)!;
+  const prefsReady = useRef(false);
 
   // Remember capital and risk; prefill entry/stop/target from links like /risk?entry=..&stop=..
   useEffect(() => {
     const t = window.setTimeout(() => {
-      try { const v = JSON.parse(window.localStorage.getItem(STORE) ?? "{}"); if (v.equity) setEquity(String(v.equity)); if (v.risk) setRiskPercent(String(v.risk)); } catch { /* ignore */ }
+      try {
+        const raw = window.localStorage.getItem(STORE);
+        const v = raw ? JSON.parse(raw) as { equity?: string; risk?: string } : {};
+        if (v.equity) setEquity(String(v.equity));
+        if (raw && v.risk) setRiskPercent(String(v.risk));
+        else if (account?.onboarding.riskPercent) setRiskPercent(String(account.onboarding.riskPercent));
+      } catch { /* ignore */ }
+      prefsReady.current = true;
       const q = new URLSearchParams(window.location.search);
       const n = (k: string) => { const v = q.get(k); return v && Number(v) > 0 ? v : null; };
       if (n("entry")) setEntry(n("entry")!); if (n("stop")) setStop(n("stop")!); if (n("target")) setTarget(n("target")!);
       if (q.get("side") === "SHORT") setDirection("SHORT");
     }, 0);
     return () => window.clearTimeout(t);
-  }, []);
-  useEffect(() => { try { window.localStorage.setItem(STORE, JSON.stringify({ equity, risk: riskPercent })); } catch { /* ignore */ } }, [equity, riskPercent]);
+  }, [account?.onboarding.riskPercent]);
+  useEffect(() => {
+    if (!prefsReady.current) return;
+    try { window.localStorage.setItem(STORE, JSON.stringify({ equity, risk: riskPercent })); } catch { /* ignore */ }
+  }, [equity, riskPercent]);
   useEffect(() => { const t = window.setTimeout(() => setContractUnits(market === "XAUUSD" ? "100" : m.forex ? "100000" : ""), 0); return () => window.clearTimeout(t); }, [market, m.forex]);
 
   const calculated = useMemo(() => {
@@ -102,7 +116,7 @@ export default function V2RiskCalculator() {
         </div>
         <div className="grid grid-cols-2 gap-3">
           <Field label={rcopy.equity} value={equity} set={setEquity} prefix="$"/>
-          <Field label={rcopy.risk} value={riskPercent} set={setRiskPercent} suffix="%" hint={rcopy.riskHint}/>
+          <Field label={rcopy.risk} value={riskPercent} set={setRiskPercent} suffix="%" hint={rcopy.riskHint} commit/>
           <Field label={rcopy.entry} value={entry} set={setEntry} placeholder="0.00"/>
           <Field label={rcopy.stop} value={stop} set={setStop} placeholder="0.00"/>
           <div className="col-span-2"><Field label={rcopy.target} value={target} set={setTarget} placeholder={rcopy.targetHint}/></div>

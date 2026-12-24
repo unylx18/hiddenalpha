@@ -134,13 +134,15 @@ export default function SignalBell() {
           if (entry.kind === "teaser") {
             const s = entry.s;
             const isNew = isUnreadSignal(s, seen);
-            return <Link key={"t" + s.id} href={`/billing?tier=${s.tier}`} onClick={() => { markRead(); setOpen(false); }}
+            const pair = s.symbol ? (isGoldEngine(s.engine) ? "XAU" : s.symbol.replace(/USDT$/, "")) : "";
+            return <Link key={"t" + s.id} href={s.symbol ? `/signals/${s.id}` : `/billing?tier=${s.tier}`} onClick={() => { markRead(); setOpen(false); }}
               className="block border-b border-[var(--ha-line)] px-4 py-3 transition last:border-b-0 hover:bg-[var(--ha-raised)]">
               <div className="flex items-center justify-between gap-2">
                 <TierBadge tier={s.tier} label/>
                 <span className="flex items-center gap-1.5 text-[11px] text-[var(--ha-faint)]">{isNew && <span className="h-2 w-2 rounded-full bg-[var(--ha-bear)]" aria-hidden="true"/>}{timeAgo(s.signalAt, locale)}</span>
               </div>
-              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] italic text-[var(--ha-faint)]"><Lock size={12}/>{t.tiers.locked}</div>
+              {pair ? <div className="mt-1.5 text-[13px]"><b className={s.side === "SHORT" ? "text-[var(--ha-bear)]" : "text-[var(--ha-bull)]"}>{s.side}</b> <b>{pair}</b></div> : null}
+              <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-[var(--ha-faint)]"><Lock size={12}/>{s.rr != null ? t.tiers.previewRr(String(s.rr)) : t.tiers.locked}</div>
             </Link>;
           }
           const s = entry.s;

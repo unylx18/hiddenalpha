@@ -27,8 +27,8 @@ function Row({ label, value, copy, mono }: { label: string; value: string; copy?
 }
 
 /** One order: where and how much to pay, upload the proof, then wait for the admin. */
-export default function PayOrder({ order, method, qrisUrl, userId, email, whatsapp }: {
-  order: PaymentOrder; method: PaymentMethodRow | null; qrisUrl: string | null; userId: string; email: string; whatsapp: string;
+export default function PayOrder({ order, method, qrisUrl, userId, email, whatsapp, graceUntil = null }: {
+  order: PaymentOrder; method: PaymentMethodRow | null; qrisUrl: string | null; userId: string; email: string; whatsapp: string; graceUntil?: string | null;
 }) {
   const { t, locale } = useI18n();
   const p = t.pay;
@@ -94,7 +94,18 @@ export default function PayOrder({ order, method, qrisUrl, userId, email, whatsa
       </div>
 
       {order.status === "approved" && order.period_end && <p className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bull)]"><CircleCheck size={16} className="mt-0.5 shrink-0"/>{p.approvedBody(when(order.period_end))}</p>}
-      {order.status === "submitted" && <p className="mt-3 flex items-start gap-2 rounded-lg border border-[var(--ha-cyan)]/30 bg-[var(--ha-cyan-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-cyan)]"><Clock3 size={16} className="mt-0.5 shrink-0"/>{p.submittedBody}</p>}
+      {order.status === "submitted" && <div className="mt-3 space-y-3 rounded-lg border border-[var(--ha-cyan)]/30 bg-[var(--ha-cyan-soft)] px-3 py-3 text-[13px] text-[var(--ha-ink)]">
+        <p className="flex items-start gap-2 font-semibold text-[var(--ha-cyan)]"><Clock3 size={16} className="mt-0.5 shrink-0"/>{p.waitingTitle}</p>
+        <ol className="grid gap-2 sm:grid-cols-3">
+          {[p.stepSent, p.stepReview, p.stepActive].map((label, i) => <li key={label} className="flex items-center gap-2 text-[12px]">
+            <span className={"flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold " + (i === 0 ? "bg-[var(--ha-bull)] text-[#03121c]" : i === 1 ? "bg-[var(--ha-cyan)] text-[#03121c]" : "border border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>{i === 0 ? <Check size={11} strokeWidth={3}/> : i + 1}</span>
+            {label}
+          </li>)}
+        </ol>
+        <p className="text-[12px] leading-5 text-[var(--ha-muted)]">{p.submittedBody}</p>
+        <p className="text-[12px] leading-5">{graceUntil && now > 0 && Date.parse(graceUntil) > now ? p.graceUntil(when(graceUntil)) : p.graceNote}</p>
+        {waHref && <a href={waHref} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 font-bold text-[var(--ha-cyan)]"><MessageCircle size={14}/>{p.contactAdmin}</a>}
+      </div>}
       {order.status === "rejected" && <p className="mt-3 rounded-lg border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bear)]">{p.rejectedBody(order.reject_reason ?? "-")}</p>}
 
       <div className="mt-4 rounded-xl border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] p-4 text-center">

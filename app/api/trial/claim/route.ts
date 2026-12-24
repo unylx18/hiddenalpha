@@ -12,7 +12,7 @@ const json = (status: number, body: Record<string, unknown>) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
 /**
- * Starts the one-time 6-hour VIP trial for the signed-in account.
+ * Starts the one-time 72-hour VIP trial for the signed-in account.
  * The database decides (public.ha_claim_trial): one trial per normalized email,
  * per device (cookie + browser storage id) and at most 3 per IP per week.
  */

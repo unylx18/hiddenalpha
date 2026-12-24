@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { getAccount } from "@/lib/auth/account";
 import { createClient } from "@/lib/supabase/server";
-import { tierLabel } from "@/lib/billing/plans";
+import { formatAccessLeft, tierLabel } from "@/lib/billing/plans";
 import { AuthShell } from "@/components/auth/auth-shell";
 import AccountSettings from "@/components/account/account-settings";
 import RedeemCode from "@/components/account/redeem-code";
@@ -23,7 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function AccountPage() {
   const account = await getAccount();
   if (!account) redirect("/login?next=/account");
-  const t = dictionary[account.locale ?? await getLocale()];
+  const locale = account.locale ?? await getLocale();
+  const t = dictionary[locale];
   const copy = t.account;
   const supabase = await createClient();
   const telegramOn = telegramAlertsEnabled();
@@ -45,7 +46,7 @@ export default async function AccountPage() {
       <div>
         <div className="text-[11px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{copy.plan}</div>
         <div className="mt-1 text-[18px] font-bold">{planLabel} {account.membership === "vvip" && <span className="ml-1 rounded-full bg-[var(--ha-warn)]/15 px-2 py-0.5 text-[11px] font-bold text-[var(--ha-warn)]">VVIP</span>}</div>
-        <div className="mt-1 text-[13px] text-[var(--ha-muted)]">{access.tier === "lifetime" ? copy.lifetime : access.hasAccess ? copy.daysLeft(access.daysLeft ?? 0) : copy.ended}</div>
+        <div className="mt-1 text-[13px] text-[var(--ha-muted)]">{access.tier === "lifetime" ? copy.lifetime : access.hasAccess ? (formatAccessLeft(access, locale) ?? copy.ended) : copy.ended}</div>
       </div>
       <div className="flex flex-wrap gap-2">
         <Link href="/billing" className="ha-btn-ghost">{copy.billing}</Link>

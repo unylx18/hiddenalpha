@@ -16,11 +16,22 @@ export type Plan = {
   note: string;
 };
 
-/** The free trial: VIP access for this many hours, once per person. */
-export const TRIAL_HOURS = 6;
-/** Kept for older imports; the trial is now measured in hours. */
-export const TRIAL_DAYS = 0;
+/**
+ * The free trial: VIP access for this many hours, once per person.
+ * Must match ha_private.trial_hours() in supabase/migrations.
+ */
+export const TRIAL_HOURS = 72;
+/** Referred signups get this many hours. Must match ha_private.referral_trial_hours(). */
+export const REFERRAL_TRIAL_HOURS = 168;
+/** VIP kept open after a payment proof is submitted. Must match ha_private.payment_grace_hours(). */
+export const PAYMENT_GRACE_HOURS = 2;
+/** Kept for older imports. The trial is measured in hours (72 hours = 3 days). */
+export const TRIAL_DAYS = TRIAL_HOURS / 24;
 export const trialLength = (locale: "id" | "en") => locale === "id" ? `${TRIAL_HOURS} jam` : `${TRIAL_HOURS} hours`;
+export const referralTrialLength = (locale: "id" | "en") => {
+  const days = REFERRAL_TRIAL_HOURS / 24;
+  return locale === "id" ? `${days} hari` : `${days} days`;
+};
 
 export const PLANS: Record<PlanId, Plan> = {
   monthly: { id: "monthly", name: "VIP Bulanan", tier: "vip", priceIdr: 149_000, months: 1, note: "Bayar per bulan" },
@@ -49,6 +60,8 @@ export type SubscriptionRow = {
   trial_ends_at: string | null;
   current_period_end: string | null;
   vvip_until?: string | null;
+  /** Set while a submitted payment proof is waiting on admin review. */
+  payment_grace_until?: string | null;
 };
 
 /** "lifetime" comes only from a premium code (never sold through checkout). */
@@ -68,22 +81,64 @@ export type AccessState = {
   /** When access ends (trial end or paid period end), ISO string. */
   endsAt: string | null;
   daysLeft: number | null;
-  /** Whole hours left (rounded up); useful for the short trial. */
+  /** Whole hours left (rounded up). */
   hoursLeft?: number | null;
+  /** True when access is the temporary payment-review window, not a trial or paid period. */
+  grace?: boolean;
 };
+
+export type TrialStage = "grace" | "welcome" | "mid" | "urgent" | "paid" | "winback";
+
+/** Which trial reminder to show. Dismissible stages are welcome and mid. */
+export function trialStage(access: AccessState): TrialStage | null {
+  if (!access.hasAccess) return access.endsAt || access.tier === "none" ? "winback" : null;
+  if (access.grace) return "grace";
+  if (access.tier === "trial" && access.hoursLeft != null) {
+    if (access.hoursLeft <= 6) return "urgent";
+    if (access.hoursLeft <= 48) return "mid";
+    return "welcome";
+  }
+  if (access.daysLeft != null && access.daysLeft <= 3) return "paid";
+  return null;
+}
+
+/**
+ * Hours when less than two days remain, otherwise whole days rounded down.
+ * Avoids rounding 1 hour up to "1 day".
+ */
+export function formatAccessLeft(access: AccessState, locale: "id" | "en"): string | null {
+  if (!access.hasAccess || access.tier === "lifetime") return null;
+  const hours = access.hoursLeft;
+  if (hours == null) {
+    if (access.daysLeft == null) return null;
+    return locale === "id" ? `sisa ${access.daysLeft} hari` : `${access.daysLeft} days left`;
+  }
+  if (hours <= 1) return locale === "id" ? "kurang dari 1 jam" : "less than 1 hour";
+  if (hours < 48) return locale === "id" ? `${hours} jam lagi` : `${hours} hours left`;
+  const days = Math.floor(hours / 24);
+  return locale === "id" ? `sisa ${days} hari` : `${days} days left`;
+}
 
 /** Mirrors public.ha_has_access() so the UI and the database agree. */
 export function accessFromSubscription(sub: SubscriptionRow | null, now = Date.now()): AccessState {
   if (!sub) return { hasAccess: false, tier: "none", endsAt: null, daysLeft: null };
   const trialEnd = sub.trial_ends_at ? Date.parse(sub.trial_ends_at) : NaN;
   const paidEnd = sub.current_period_end ? Date.parse(sub.current_period_end) : NaN;
+  const graceEnd = sub.payment_grace_until ? Date.parse(sub.payment_grace_until) : NaN;
+  const graceLive = Number.isFinite(graceEnd) && graceEnd > now;
   const days = (end: number) => Math.max(0, Math.ceil((end - now) / 86_400_000));
+  const hours = (end: number) => Math.max(0, Math.ceil((end - now) / 3_600_000));
   if (sub.status === "active" && paidEnd > now && sub.plan !== "trial") {
     if (sub.plan === "lifetime") return { hasAccess: true, tier: "lifetime", endsAt: null, daysLeft: null };
-    return { hasAccess: true, tier: sub.plan, endsAt: sub.current_period_end, daysLeft: days(paidEnd) };
+    return { hasAccess: true, tier: sub.plan, endsAt: sub.current_period_end, daysLeft: days(paidEnd), hoursLeft: hours(paidEnd) };
   }
   if (sub.status === "trialing" && trialEnd > now) {
-    return { hasAccess: true, tier: "trial", endsAt: sub.trial_ends_at, daysLeft: days(trialEnd), hoursLeft: Math.max(0, Math.ceil((trialEnd - now) / 3_600_000)) };
+    const end = graceLive && graceEnd > trialEnd ? graceEnd : trialEnd;
+    const iso = new Date(end).toISOString();
+    return { hasAccess: true, tier: "trial", endsAt: iso, daysLeft: days(end), hoursLeft: hours(end), grace: graceLive && graceEnd > trialEnd };
+  }
+  if (graceLive) {
+    return { hasAccess: true, tier: "trial", endsAt: sub.payment_grace_until ?? null, daysLeft: days(graceEnd), hoursLeft: hours(graceEnd), grace: true };
   }
   return { hasAccess: false, tier: "none", endsAt: sub.current_period_end ?? sub.trial_ends_at, daysLeft: 0 };
 }
@@ -93,6 +148,8 @@ export type Membership = "vip" | "vvip" | "none";
 export function membershipFromSubscription(sub: SubscriptionRow | null, now = Date.now()): Membership {
   const access = accessFromSubscription(sub, now);
   if (!access.hasAccess) return "none";
+  // The payment-review window is VIP only. It does not unlock VVIP.
+  if (access.grace) return "vip";
   if (sub?.vvip_until && Date.parse(sub.vvip_until) > now) return "vvip";
   return "vip";
 }
