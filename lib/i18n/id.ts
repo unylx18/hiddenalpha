@@ -1072,6 +1072,8 @@ export const idDict = {
     copy: "Salin",
     copied: "Tersalin",
     expiresIn: (when: string) => `Selesaikan sebelum ${when}`,
+    expiredBody: "Tagihan ini sudah lewat batas waktu, jadi jangan transfer lagi ke sini. Sudah telanjur bayar? Kirim buktinya di bawah dan admin tetap akan mengecek.",
+    newOrder: "Belum bayar? Buat tagihan baru",
     bankTo: "Transfer ke",
     usdtTo: "Alamat USDT",
     network: "Jaringan",

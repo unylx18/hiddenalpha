@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { isOpenOrder, orderAmount, orderAmountRaw, orderErrorKey, proofKey } from "../lib/billing/manual.ts";
+import { canSubmitProof, isExpiredOrder, isOpenOrder, orderAmount, orderAmountRaw, orderErrorKey, proofKey } from "../lib/billing/manual.ts";
 import { PLANS } from "../lib/billing/plans.ts";
 import { needForPath, allows, signalTier } from "../lib/billing/tiers.ts";
 
@@ -16,6 +16,19 @@ test("open orders expire", () => {
   assert.equal(isOpenOrder({ status: "awaiting_payment", expires_at: "2026-12-09T01:00:00Z" }, now), true);
   assert.equal(isOpenOrder({ status: "awaiting_payment", expires_at: "2026-12-08T23:00:00Z" }, now), false);
   assert.equal(isOpenOrder({ status: "submitted", expires_at: "2026-12-09T01:00:00Z" }, now), false);
+});
+
+test("an expired order still accepts a proof, a closed one does not", () => {
+  const now = Date.parse("2026-12-09T00:00:00Z");
+  const late = { status: "awaiting_payment", expires_at: "2026-12-08T23:00:00Z" };
+  assert.equal(isExpiredOrder(late, now), true);
+  assert.equal(isExpiredOrder({ ...late, expires_at: "2026-12-09T01:00:00Z" }, now), false);
+  assert.equal(isExpiredOrder({ ...late, status: "submitted" }, now), false);
+  assert.equal(canSubmitProof(late), true);
+  for (const status of ["expired", "rejected"]) assert.equal(canSubmitProof({ status }), true, status);
+  for (const status of ["submitted", "approved", "cancelled"]) assert.equal(canSubmitProof({ status }), false, status);
+  const sql = readFileSync(new URL("../supabase/migrations/20261224140000_ha_trial_referral_grace.sql", import.meta.url), "utf8");
+  assert.match(sql, /o\.status not in \('awaiting_payment', 'rejected', 'expired'\)/);
 });
 
 test("proof keys stay inside the user's folder with a safe extension", () => {

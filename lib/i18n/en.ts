@@ -1073,6 +1073,8 @@ export const enDict = {
     copy: "Copy",
     copied: "Copied",
     expiresIn: (when: string) => `Complete before ${when}`,
+    expiredBody: "This bill has passed its deadline, so please do not pay it now. Already paid? Send your proof below and the admin will still check it.",
+    newOrder: "Not paid yet? Create a new bill",
     bankTo: "Transfer to",
     usdtTo: "USDT address",
     network: "Network",
