@@ -23,6 +23,7 @@ export async function SiteFooter() {
         <span>{t.footer.copyright(new Date().getFullYear())}</span>
         <nav className="flex flex-wrap gap-4">
           <Link href="/track-record" className="hover:text-[var(--ha-ink)]">{t.footer.track}</Link>
+          <Link href="/android" className="hover:text-[var(--ha-ink)]">{t.footer.android}</Link>
           <Link href="/terms" className="hover:text-[var(--ha-ink)]">{t.footer.terms}</Link>
           <Link href="/privacy" className="hover:text-[var(--ha-ink)]">{t.footer.privacy}</Link>
           <Link href="/risk-disclosure" className="hover:text-[var(--ha-ink)]">{t.footer.risk}</Link>

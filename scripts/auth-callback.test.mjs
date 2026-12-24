@@ -7,8 +7,8 @@ import { authCallbackUrl } from "../lib/auth/site-url.ts";
 
 test("callback URL is the public origin plus /auth/callback", () => {
   assert.equal(
-    authCallbackUrl("https://hiddenalpha.vercel.app", "/onboarding", "http://localhost:3000"),
-    "https://hiddenalpha.vercel.app/auth/callback?next=%2Fonboarding",
+    authCallbackUrl("https://www.hiddenalpha.app", "/onboarding", "http://localhost:3000"),
+    "https://www.hiddenalpha.app/auth/callback?next=%2Fonboarding",
   );
   assert.equal(
     authCallbackUrl("http://localhost:3000", "/reset-password"),

@@ -196,3 +196,11 @@ html { -webkit-tap-highlight-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
 }
+
+/* Opening film (components/splash). The attribute is set before first paint, so repeat visits never flash it. */
+.ha-splash { display: none; }
+html[data-splash="on"] .ha-splash { display: block; position: fixed; inset: 0; z-index: 200; touch-action: none; animation: ha-splash-failsafe 0s 9s forwards; }
+html[data-splash="on"] body { overflow: hidden; }
+.ha-splash canvas { display: block; width: 100%; height: 100%; }
+.ha-splash:not([data-playing]) { background: #03090f; }
+@keyframes ha-splash-failsafe { to { visibility: hidden; pointer-events: none; } }

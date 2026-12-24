@@ -7,7 +7,7 @@
  * This helper never sends a localhost redirect when the page itself is public.
  * Local `npm run dev` still uses localhost so signup can be finished there.
  */
-export const PRODUCTION_SITE_URL = "https://hiddenalpha.vercel.app";
+export const PRODUCTION_SITE_URL = "https://www.hiddenalpha.app";
 
 export function isLocalOrigin(url: string): boolean {
   try {
@@ -35,4 +35,14 @@ export function authRedirectOrigin(pageOrigin: string, configured = process.env.
 export function authCallbackUrl(pageOrigin: string, nextPath: string, configured?: string): string {
   const origin = authRedirectOrigin(pageOrigin, configured);
   return `${origin}/auth/callback?next=${encodeURIComponent(nextPath)}`;
+}
+
+/**
+ * The app moved from hiddenalpha.vercel.app to its own domain. Old page links (emails,
+ * push notifications, bookmarks) follow along; API calls and webhooks stay where they are.
+ * Preview deployments have other hosts and are not touched.
+ */
+export function movedToNewDomain(host: string | null, path: string, search: string, method: string): string | null {
+  if (host !== "hiddenalpha.vercel.app" || (method !== "GET" && method !== "HEAD") || path.startsWith("/api/")) return null;
+  return PRODUCTION_SITE_URL + path + search;
 }

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 12+ always shows its own splash first; keep it plain so it blends into the film's first frame. -->
+    <style name="Theme.Splash" parent="Theme.Launcher">
+        <item name="android:windowSplashScreenBackground">@color/bg</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/empty</item>
+    </style>
+</resources>

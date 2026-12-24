@@ -11,7 +11,7 @@ import webpush from "npm:web-push@3.6.7";
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-const APP_URL = "https://hiddenalpha.vercel.app";
+const APP_URL = "https://www.hiddenalpha.app";
 
 type Target = { user_id: string; endpoint: string; p256dh: string; auth: string; mode?: "full" | "teaser" };
 type Signal = { id: string; symbol: string; side: "LONG" | "SHORT"; entry: number; stop: number; take_profit: number | null; engine: string; tier: "vip" | "vvip"; status: string };

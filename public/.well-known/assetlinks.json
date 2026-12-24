@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.hiddenalpha.android",
+      "sha256_cert_fingerprints": [
+        "8A:22:95:22:55:7F:96:D6:CE:DB:E2:20:EB:E2:2B:2D:CF:80:64:14:7C:B0:2B:B8:83:5D:3E:4F:E7:9B:40:F7"
+      ]
+    }
+  }
+]

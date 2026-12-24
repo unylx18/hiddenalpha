@@ -130,7 +130,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", gap: 32 }}>
         <div style={{ display: "flex", fontSize: 36, ...bold(ink, 1.1), letterSpacing: 0.4 }}>Trade With Precision</div>
-        <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.vercel.app</div>
+        <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.app</div>
       </div>
     </div>,
     { width: 1080, height: 1080, headers: { "Cache-Control": "no-store, max-age=0" } },

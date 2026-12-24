@@ -4,7 +4,7 @@ Supabase tidak membaca repo ini di production. Tempel manual.
 Jangan memakai `{{ .ConfirmationURL }}` selama Site URL masih `http://localhost:3000`:
 link itu membuka supabase.co, lalu jatuh ke localhost.
 
-Template di folder ini mengarah ke `https://hiddenalpha.vercel.app/auth/confirm`
+Template di folder ini mengarah ke `https://www.hiddenalpha.app/auth/confirm`
 dengan `token_hash`. Halaman itu meminta satu ketukan (supaya pemindai email
 tidak menghabiskan token), lalu `verifyOtp`.
 
@@ -16,9 +16,9 @@ tidak menghabiskan token), lalu `verifyOtp`.
 
 ## URL Configuration
 
-1. **Site URL:** `https://hiddenalpha.vercel.app`
+1. **Site URL:** `https://www.hiddenalpha.app`
 2. **Redirect URLs:**
-   - `https://hiddenalpha.vercel.app/auth/callback`
+   - `https://www.hiddenalpha.app/auth/callback`
    - `http://localhost:3000/auth/callback`
 3. Simpan.
 

@@ -34,7 +34,7 @@ async function recipientsFor(vvip: boolean) {
 // One product per market (11 Dec 2026): members see the market, not the strategy behind a signal.
 const CATEGORY: Record<string, string> = { "trend-d1": "Crypto", "swing-4h": "Crypto", "intraday-15m": "Crypto", "gold-scalp-5m": "Gold XAU", "gold-scalp-15m": "Gold XAU", "gold-grid": "Gold XAU", "gold-ny-5m": "Gold XAU", "gold-swing-4h": "Gold XAU", "gold-trend-d1": "Gold XAU" };
 const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
-const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
+const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://www.hiddenalpha.app";
 
 type Signal = {
   id: string; symbol: string; timeframe: string; side: "LONG" | "SHORT"; entry: number; stop: number;

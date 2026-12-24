@@ -1,0 +1,27 @@
+plugins { id "com.android.application" }
+
+def abhVersion = project.findProperty("abhVersion")
+
+android {
+    namespace "app.hiddenalpha.android"
+    compileSdk 36
+    defaultConfig {
+        applicationId "app.hiddenalpha.android"
+        minSdk 24
+        targetSdk 36
+        versionCode 1
+        versionName "1.0.0"
+        resValue "string", "app_name", "Hidden Alpha"
+        resValue "string", "launch_url", "https://www.hiddenalpha.app/radar?app=android"
+        resValue "string", "asset_statements", '[{\\"relation\\":[\\"delegate_permission/common.handle_all_urls\\"],\\"target\\":{\\"namespace\\":\\"web\\",\\"site\\":\\"https://www.hiddenalpha.app\\"}}]'
+    }
+    buildFeatures { resValues true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    buildTypes {
+        // Unsigned on purpose: the release key is never stored in this public repo (see README.md).
+        release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro" }
+    }
+    lint { checkReleaseBuilds false }
+}
+
+dependencies { implementation "com.google.androidbrowserhelper:androidbrowserhelper:${abhVersion}" }
