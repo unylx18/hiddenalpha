@@ -19,6 +19,7 @@ const PAGE_NEEDS: [string, Need][] = [
   ["/signals", "free"],
   ["/calendar", "free"],
   ["/news", "free"],
+  ["/guide", "free"],
   ["/gold", "vip"],
   ["/analyst", "vvip"],
   ["/terminal", "vip"],

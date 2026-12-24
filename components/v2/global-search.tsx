@@ -35,6 +35,7 @@ export default function GlobalSearch() {
       [t.nav.calendar, "/calendar", "kalender ekonomi berita news fomc cpi nfp"],
       [t.nav.gold, "/signals?cat=gold", "gold emas xau xauusd scalping grid sinyal"],
       [t.nav.analyst, "/analyst", "analyst analis chat"],
+      [t.nav.guide, "/guide", "guide panduan tutorial onboarding belajar istilah kamus glossary bantuan help cara"],
       [t.nav.course, "/course", "course kursus belajar"],
       [t.nav.journal, "/journal", "journal jurnal"],
       [t.nav.portfolio, "/portfolio", "portfolio portofolio"],

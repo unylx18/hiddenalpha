@@ -5,23 +5,23 @@ import { afterOnboardingPath, onboardingFinishKey, parseOnboarding, signalMarket
 import { readChecklist } from "../lib/account/checklist.ts";
 import { xenditCheckoutEnabled } from "../lib/billing/xendit-config.ts";
 
-test("onboarding routes beginners to a signal guide and experienced traders to radar", () => {
-  assert.equal(afterOnboardingPath("new", "crypto"), "/signals?market=crypto&guide=1");
-  assert.equal(afterOnboardingPath("new", "forex"), "/signals?market=gold&guide=1");
-  assert.equal(afterOnboardingPath("new", "both"), "/signals?guide=1");
+test("onboarding routes beginners to the guide and experienced traders to radar", () => {
+  assert.equal(afterOnboardingPath("new", "crypto"), "/guide");
+  assert.equal(afterOnboardingPath("new", "forex"), "/guide");
+  assert.equal(afterOnboardingPath("new", "both"), "/guide");
   assert.equal(afterOnboardingPath("experienced", "crypto"), "/radar");
   assert.equal(afterOnboardingPath("experienced", "both"), "/radar");
   assert.equal(afterOnboardingPath("experienced", "forex"), "/signals?market=gold");
   assert.equal(afterOnboardingPath("intermediate", "crypto"), "/signals?market=crypto");
-  assert.equal(onboardingFinishKey("/signals?market=crypto&guide=1"), "finishGuide");
+  assert.equal(onboardingFinishKey("/guide"), "finishGuide");
   assert.equal(onboardingFinishKey("/radar"), "finishRadar");
   assert.equal(onboardingFinishKey("/signals?market=gold"), "finishSignals");
   assert.equal(signalMarket("forex"), "gold");
   assert.equal(signalMarket("both"), null);
   assert.deepEqual(parseOnboarding({ markets: "crypto", experience: "new", riskPercent: 0.5, alerts: "granted" }), {
-    markets: "crypto", experience: "new", riskPercent: 0.5,
+    markets: "crypto", experience: "new", riskPercent: 0.5, guide: [],
   });
-  assert.deepEqual(parseOnboarding({ riskPercent: 9 }), { markets: null, experience: null, riskPercent: null });
+  assert.deepEqual(parseOnboarding({ riskPercent: 9 }), { markets: null, experience: null, riskPercent: null, guide: [] });
 });
 
 test("checklist flags ignore junk and remember dismiss", () => {

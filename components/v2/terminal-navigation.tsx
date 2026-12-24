@@ -4,7 +4,7 @@ import Link from "next/link";
 import {usePathname} from "next/navigation";
 import {useEffect,useRef} from "react";
 import {
-  BellRing,BookOpen,CalendarClock,CreditCard,GraduationCap,LayoutDashboard,LogOut,MessageCircle,Newspaper,Radar,ShieldCheck,Telescope,Wallet,X,
+  BellRing,BookOpen,CalendarClock,Compass,CreditCard,GraduationCap,LayoutDashboard,LogOut,MessageCircle,Newspaper,Radar,ShieldCheck,Telescope,Wallet,X,
 } from "lucide-react";
 import {Logo as BrandLogo} from "./logo-mark";
 import {useAccount} from "@/components/account/account-context";
@@ -22,6 +22,7 @@ function MenuLinks({onNavigate}:{onNavigate?:()=>void}){
     {name:t.nav.calendar,href:"/calendar",icon:CalendarClock},
   ];
   const learnLinks=[
+    {name:t.nav.guide,href:"/guide",icon:Compass},
     {name:t.nav.analyst,href:"/analyst",icon:MessageCircle},
     {name:t.nav.course,href:"/course",icon:GraduationCap},
   ];

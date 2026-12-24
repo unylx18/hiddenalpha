@@ -2,21 +2,24 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, BookOpen, Check, ChevronDown, ShieldCheck, X } from "lucide-react";
+import { BellRing, BookOpen, Check, ChevronDown, Compass, ShieldCheck, X } from "lucide-react";
 import { useI18n } from "@/components/i18n/provider";
 import { CHECKLIST_EVENT, CHECKLIST_KEY, readChecklist, writeChecklist, type ChecklistFlags } from "@/lib/account/checklist";
 import { JOURNAL_STORAGE_KEY, decodeJournalStorage } from "@/lib/trading/v2/journal";
 import { JOURNAL_UPDATE_EVENT } from "@/lib/trading/v2/journal-sync";
+import { useGuideProgress } from "@/components/guide/use-guide-progress";
+import { GUIDE_CHECKLIST_CHAPTERS } from "@/lib/guide/chapters";
 import { pushState } from "@/lib/push/client";
 
 function journalCount(): number {
   try { return decodeJournalStorage(window.localStorage.getItem(JOURNAL_STORAGE_KEY) ?? "[]").length; } catch { return 0; }
 }
 
-/** Four activation steps on Radar. Dismiss and collapse stay on this device. */
+/** Five activation steps on Radar. Dismiss and collapse stay on this device. */
 export default function GettingStarted() {
   const { t } = useI18n();
   const s = t.start;
+  const { done: chapters } = useGuideProgress();
   const [flags, setFlags] = useState<ChecklistFlags | null>(null);
   const [notify, setNotify] = useState(false);
   const [trades, setTrades] = useState(0);
@@ -36,6 +39,7 @@ export default function GettingStarted() {
 
   if (!flags || flags.dismissed) return null;
   const steps = [
+    { done: chapters.length >= GUIDE_CHECKLIST_CHAPTERS, label: s.guide(Math.min(chapters.length, GUIDE_CHECKLIST_CHAPTERS), GUIDE_CHECKLIST_CHAPTERS), href: "/guide", icon: Compass },
     { done: notify, label: s.notify, href: "/signals", icon: BellRing },
     { done: flags.signal, label: s.signal, href: "/signals", icon: Check },
     { done: flags.risk, label: s.risk, href: "/risk", icon: ShieldCheck },

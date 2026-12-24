@@ -11,6 +11,7 @@ import { LogoMark } from "./logo-mark";
 import SignalBell from "./signal-bell";
 import GlobalSearch from "./global-search";
 import UserMenu from "./user-menu";
+import { GuideHelp, GuideHint } from "@/components/guide/guide-hint";
 import { useI18n } from "@/components/i18n/provider";
 
 /** Thumb-reach tab bar for phones; everything else lives behind "Lainnya". */
@@ -41,7 +42,7 @@ function BottomTabs({ onMore }: { onMore: () => void }) {
       })}
       <button type="button" onClick={onMore} aria-label={t.nav.moreMenu}
         className={"flex flex-col items-center justify-center gap-1 text-[11px] font-medium " + (inTabs ? "text-[var(--ha-faint)]" : "text-[var(--ha-cyan)]")}>
-        <Menu size={21} strokeWidth={1.8}/>{t.nav.more}
+        <Menu size={21} strokeWidth={1.8}/><span className="text-[11px]">{t.nav.more}</span>
       </button>
     </div>
   </nav>;
@@ -66,6 +67,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     "/outlook": t.nav.outlook,
     "/calendar": t.nav.calendar,
     "/course": t.nav.course,
+    "/guide": t.nav.guide,
     "/journal": t.nav.journal,
     "/portfolio": t.nav.portfolio,
     "/risk": t.nav.risk,
@@ -93,8 +95,10 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         </div>
         <GlobalSearch/>
         <div className="shrink-0 lg:hidden"><SignalBell/></div>
+        <GuideHelp/>
         <UserMenu/>
       </div>
+      <GuideHint/>
       {children}
     </div>
     <BottomTabs onMore={() => setOpen(true)}/>
