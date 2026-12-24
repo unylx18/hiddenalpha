@@ -3,6 +3,7 @@
 # Usage: smoke-android.sh <unsigned.apk> <output dir>. Needs KVM and the SDK from build-android.sh.
 set -euo pipefail
 apk=$1 out=$2; mkdir -p "$out"
+export ANDROID_AVD_HOME="$out/avd"; mkdir -p "$ANDROID_AVD_HOME"; trap 'rm -rf "$out/avd" "$out/t.jks" "$out"/*.idsig' EXIT
 sdk=$ANDROID_HOME; export ANDROID_SDK_ROOT=$sdk; adb=$sdk/platform-tools/adb; img='system-images;android-34;google_apis;x86_64'
 (yes 2>/dev/null || true) | "$sdk/cmdline-tools/latest/bin/sdkmanager" emulator "$img" >/dev/null
 keytool -genkeypair -keystore "$out/t.jks" -alias t -keyalg RSA -validity 9 -storepass testtest -dname CN=test 2>/dev/null
@@ -22,5 +23,5 @@ sleep 15; "$adb" install -r "$out/test.apk"
 "$adb" shell dumpsys package app.hiddenalpha.android | grep -A6 "Domain verification" >> "$out/activity.txt" || true
 "$adb" logcat -d | grep -E "AndroidRuntime|FATAL|hiddenalpha|TWA" | tail -60 > "$out/logcat.txt" || true
 "$adb" emu kill || true
-rm -f "$out/t.jks" "$out/test.apk"
+
 if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then echo "App crashed"; cat "$out/logcat.txt"; exit 1; fi
