@@ -1,0 +1,2 @@
+    topResumedActivity=ActivityRecord{123399835 u0 app.hiddenalpha.android/app.vercel.hiddenalpha.twa.MainActivity t8}
+  ResumedActivity: ActivityRecord{123399835 u0 app.hiddenalpha.android/app.vercel.hiddenalpha.twa.MainActivity t8}
