@@ -38,7 +38,7 @@ test("xendit checkout needs both server secrets", () => {
 });
 
 test("trial migration records referrals before the trial and caps grace", () => {
-  const sql = readFileSync(new URL("../supabase/migrations/20261219120000_ha_trial_referral_grace.sql", import.meta.url), "utf8");
+  const sql = readFileSync(new URL("../supabase/migrations/20261224140000_ha_trial_referral_grace.sql", import.meta.url), "utf8");
   assert.match(sql, /select 72/);
   assert.match(sql, /select 168/);
   assert.match(sql, /select 2/);

@@ -38,7 +38,7 @@ Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live i
   otherwise end inside that window. If `XENDIT_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
   are set, VIP also gets an instant Xendit checkout button.
 - Schema starts at `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
-  Apply `20261219120000_ha_trial_referral_grace.sql` for the 72-hour trial, referral fix, and grace window.
+  Apply `20261224140000_ha_trial_referral_grace.sql` for the 72-hour trial, referral fix, and grace window.
 
 ## Premium codes (owner)
 
