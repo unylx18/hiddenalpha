@@ -15,8 +15,7 @@ sleep 20
 a() { timeout "${T:-30}" "$adb" "$@"; }
 { a shell getprop ro.build.version.release; a shell dumpsys package com.android.chrome | grep versionName; } > "$out/device.txt" || true
 # Fresh Chrome: only skip its welcome screen. Site verification stays on.
-a shell am set-debug-app --persistent com.android.chrome
-a shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run' > /data/local/tmp/chrome-command-line"
+a shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --enable-features=TrustedWebActivityQualityEnforcement,TrustedWebActivityQualityEnforcementForced' > /data/local/tmp/chrome-command-line"
 fail=0
 for item in "$@"; do
   name=${item%%=*} apk=${item#*=}
@@ -26,6 +25,8 @@ for item in "$@"; do
   a logcat -c || true
   a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
   for s in 08 16 30; do sleep 8; a exec-out screencap -p > "$out/$name-$s.png" || true; done
+  # come back through the icon while it is still open
+  a shell input keyevent HOME; sleep 2; a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000; sleep 8; a exec-out screencap -p > "$out/$name-again.png" || true
   a shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/$name-activity.txt" || true
   a logcat -d > "$out/l" || true
   grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|QualityEnf" "$out/l" | tail -80 > "$out/$name-log.txt" || true; rm -f "$out/l"

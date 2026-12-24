@@ -5,7 +5,8 @@ sama dengan website, jadi perubahan website tidak butuh APK baru. APK baru hanya
 splash atau pengaturan di folder ini berubah.
 
 - `SplashActivity` memutar film pembuka (`assets/splash.html`) sambil menyiapkan browser.
-- `AppActivity` membuka website. Notifikasi push muncul sebagai notifikasi aplikasi ini.
+  Setelah film selesai, activity yang sama membuka website.
+- `HiddenAlphaApp` menyimpan laporan kalau aplikasi crash; laporan ditawarkan untuk dikirim saat dibuka lagi.
 - Film pembuka ada di `lib/splash/film.ts`, dipakai juga oleh website. Setelah mengubahnya, jalankan
   `scripts/build-android-splash.sh`.
 
