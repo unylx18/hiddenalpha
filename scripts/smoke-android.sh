@@ -12,16 +12,16 @@ echo no | "$sdk/cmdline-tools/latest/bin/avdmanager" create avd -f -n smoke -k "
 "$sdk/emulator/emulator" -avd smoke -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot >"$out/emulator.log" 2>&1 &
 timeout 300 bash -c "until [ \"\$($adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')\" = 1 ]; do sleep 3; done"
 sleep 15; "$adb" install -r "$out/test.apk"
-"$adb" shell monkey -p app.hiddenalpha.android -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 14   # first run: warms WebView
-"$adb" exec-out screencap -p > "$out/first-run.png"
-"$adb" shell am force-stop app.hiddenalpha.android; "$adb" shell input keyevent HOME; sleep 2; "$adb" logcat -c
-"$adb" shell screenrecord --time-limit 14 /sdcard/run.mp4 & sleep 1
-"$adb" shell monkey -p app.hiddenalpha.android -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 15; wait %2 || true
-"$adb" pull /sdcard/run.mp4 "$out/run.mp4" >/dev/null
-"$adb" exec-out screencap -p > "$out/app.png"
+start() { "$adb" shell am start -W -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER; }
+log() { "$adb" logcat -d > "$out/logcat-full.txt" || true; grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|ActivityTaskManager" "$out/logcat-full.txt" | tail -120 > "$out/logcat.txt" || true; rm -f "$out/logcat-full.txt"; }
+shot() { "$adb" exec-out screencap -p > "$out/$1.png" || true; }
+"$adb" logcat -c || true; start; sleep 14; shot first-run
 "$adb" shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/activity.txt" || true
-"$adb" shell dumpsys package app.hiddenalpha.android | grep -A6 "Domain verification" >> "$out/activity.txt" || true
-"$adb" logcat -d | grep -E "AndroidRuntime|FATAL|hiddenalpha|TWA" | tail -60 > "$out/logcat.txt" || true
+log
+"$adb" shell am force-stop app.hiddenalpha.android; "$adb" shell input keyevent HOME; sleep 2
+start & for i in 1 2 3 4 5 6 7 8; do shot "launch-$i"; done; sleep 8; shot app
+"$adb" shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" >> "$out/activity.txt" || true
+log
 "$adb" emu kill || true
 
 if grep -q "FATAL EXCEPTION" "$out/logcat.txt"; then echo "App crashed"; cat "$out/logcat.txt"; exit 1; fi
