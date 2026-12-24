@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Installs APKs on an emulator the way a phone gets them (with an installer name, so Chrome enforces
 # site verification), opens each one and saves screenshots and logs.
-# Usage: smoke-android.sh <output dir> <name=apk> [<name=apk> ...]. Unsigned APKs get a throwaway key.
+# Usage: smoke-android.sh <output dir> <name=apk> [<name=apk> ...]. APKs get a throwaway key, except one named "signed", which
+# is installed as it is, so the real site verification is tested.
 set -euo pipefail
 out=$1; shift; mkdir -p "$out"
 export ANDROID_AVD_HOME="$out/avd"; mkdir -p "$ANDROID_AVD_HOME"; trap 'rm -rf "$out/avd" "$out/t.jks" "$out"/*.idsig "$out"/*.apk' EXIT
@@ -19,7 +20,7 @@ a shell "echo 'chrome --disable-fre --no-default-browser-check --no-first-run --
 fail=0
 for item in "$@"; do
   name=${item%%=*} apk=${item#*=}
-  "$sdk/build-tools/36.0.0/apksigner" sign --ks "$out/t.jks" --ks-pass pass:testtest --out "$out/$name.apk" "$apk"
+  if [ "$name" = signed ]; then cp "$apk" "$out/$name.apk"; else "$sdk/build-tools/36.0.0/apksigner" sign --ks "$out/t.jks" --ks-pass pass:testtest --out "$out/$name.apk" "$apk"; fi
   a uninstall app.hiddenalpha.android >/dev/null 2>&1 || true
   T=90 a install -i com.android.chrome "$out/$name.apk"
   a logcat -c || true
@@ -31,7 +32,7 @@ for item in "$@"; do
   a shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/$name-activity.txt" || true
   a logcat -d > "$out/l" || true
   grep -E "AndroidRuntime|FATAL|hiddenalpha|TWALauncher|QualityEnf" "$out/l" | tail -80 > "$out/$name-log.txt" || true; rm -f "$out/l"
-  grep -q "FATAL EXCEPTION" "$out/$name-log.txt" && { echo "$name CRASHED"; [ "$name" = new ] && fail=1; } || echo "$name ok"
+  grep -q "FATAL EXCEPTION" "$out/$name-log.txt" && { echo "$name CRASHED"; fail=1; } || echo "$name ok"
 done
 T=10 a emu kill || true
 exit $fail
