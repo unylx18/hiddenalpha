@@ -45,5 +45,13 @@
             </intent-filter>
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity"/>
+
+        <!-- Helpers that LauncherActivity switches on itself; the app crashes on start if they are not declared. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity" android:exported="false">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/launch_url"/>
+        </activity>
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" android:exported="false"/>
+        <activity android:name="com.google.androidbrowserhelper.trusted.WebViewFallbackActivity" android:exported="false"
+            android:configChanges="orientation|screenSize"/>
     </application>
 </manifest>
