@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowLeft, ArrowRight, BellRing, Check, Loader2, ShieldCheck, Target } from "lucide-react";
+import { ArrowLeft, ArrowRight, BellRing, Check, Loader2, Target } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { afterOnboardingPath, onboardingFinishKey } from "@/lib/account/prefs";
 import { claimStoredReferral, claimTrial } from "@/lib/billing/claim-client";
@@ -14,12 +14,15 @@ import { useI18n } from "@/components/i18n/provider";
 type Markets = "crypto" | "forex" | "both";
 type Experience = "new" | "intermediate" | "experienced";
 
+/** Everyone starts at 1% per trade. It can be changed in the Risk Calculator. */
+const DEFAULT_RISK = 1;
+
 function Choice<T extends string>({ value, current, onPick, title, hint }: {
   value: T; current: T | null; onPick: (v: T) => void; title: string; hint: string;
 }) {
   const on = current === value;
   return <button type="button" aria-pressed={on} onClick={() => onPick(value)}
-    className={"flex w-full min-w-0 items-start gap-3 rounded-xl border p-4 text-left transition " +
+    className={"flex w-full min-w-0 items-start gap-3 rounded-xl border px-4 py-2.5 text-left transition " +
       (on ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" : "border-[var(--ha-line)] bg-[var(--ha-surface)] hover:border-[var(--ha-line-strong)]")}>
     <span className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border " + (on ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan)] text-[#03121c]" : "border-[var(--ha-line-strong)]")}>
       {on && <Check size={12} strokeWidth={3}/>}
@@ -39,7 +42,6 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
   const [step, setStep] = useState(0);
   const [markets, setMarkets] = useState<Markets | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
-  const [risk, setRisk] = useState<number>(1);
   const [alerts, setAlerts] = useState<NotificationPermission | "unsupported">(
     typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   const [saving, setSaving] = useState(false);
@@ -60,7 +62,7 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
     setSaving(true); setError("");
     const dest = afterOnboardingPath(experience, markets);
     try {
-      window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: risk }));
+      window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: DEFAULT_RISK }));
     } catch { /* private mode: rules stay at defaults */ }
     // Trial first, then the referral, so a running trial can be extended.
     // The database also accepts the referral before the trial exists.
@@ -68,7 +70,7 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
     await claimStoredReferral();
     const db = createClient();
     const { error } = await db.from("profiles").update({
-      onboarding: { markets, experience, riskPercent: risk, alerts },
+      onboarding: { markets, experience, riskPercent: DEFAULT_RISK, alerts },
       onboarded_at: new Date().toISOString(),
     }).eq("id", userId);
     if (error) { setSaving(false); setError(o.saveFailed); return; }
@@ -82,7 +84,7 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
   const finishLabel = o[onboardingFinishKey(dest)];
 
   return <AuthShell roomy title={first ? o.hello(first) : o.welcome}
-    subtitle={<>{o.subtitle} {o.trialNote}</>}>
+    subtitle={o.subtitle}>
     <ol className="mb-5 flex items-center justify-center gap-2" aria-label={o.progress}>
       {steps.map((s, i) => <li key={s} className="flex items-center gap-2">
         <span className={"flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold " +
@@ -116,22 +118,8 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
       </div>}
 
       {step === 1 && <div>
-        <h2 className="mb-1 flex items-center gap-2 text-[13px] font-bold"><ShieldCheck size={15} className="text-[var(--ha-cyan)]"/> {o.riskTitle}</h2>
-        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">{o.riskBody}</p>
-        <div className="grid grid-cols-3 gap-2">
-          {[0.5, 1, 2].map(v => <button key={v} type="button" aria-pressed={risk === v} onClick={() => setRisk(v)}
-            className={"min-w-0 rounded-xl border p-4 text-center transition " + (risk === v ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" : "border-[var(--ha-line)] hover:border-[var(--ha-line-strong)]")}>
-            <div className="text-[22px] font-bold tabular-nums">{v}%</div>
-            <div className="mt-1 break-words text-[11px] text-[var(--ha-muted)]">{v === 0.5 ? o.conservative : v === 1 ? o.standard : o.aggressive}</div>
-          </button>)}
-        </div>
-        <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{o.riskLater}</p>
-      </div>}
-
-      {step === 2 && <div>
         <h2 className="mb-1 flex items-center gap-2 text-[13px] font-bold"><BellRing size={15} className="text-[var(--ha-cyan)]"/> {o.alertTitle}</h2>
-        <p className="mb-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertBody}</p>
-        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-ink)]">{o.alertValue}</p>
+        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertBody}</p>
         {alerts === "granted"
           ? <p className="flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> {o.alertOn}</p>
           : alerts === "unsupported"
@@ -149,7 +137,7 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
       {error && <p role="alert" className="mt-4 text-[12px] text-[var(--ha-bear)]">{error}</p>}
       <div className="mt-6 flex items-center justify-between gap-3">
         {step > 0 ? <button type="button" onClick={() => setStep(step - 1)} className="ha-btn-ghost"><ArrowLeft size={15}/> {o.back}</button> : <span/>}
-        {step < 2
+        {step < 1
           ? <button type="button" disabled={!canNext} onClick={() => setStep(step + 1)} className="ha-btn-primary disabled:opacity-40">{o.next} <ArrowRight size={15}/></button>
           : <button type="button" disabled={saving} onClick={finish} className="ha-btn-primary disabled:opacity-60">
               {saving ? <Loader2 size={15} className="animate-spin"/> : null} {finishLabel} <ArrowRight size={15}/></button>}

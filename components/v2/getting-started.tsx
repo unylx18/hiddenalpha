@@ -2,48 +2,37 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { BellRing, BookOpen, Check, ChevronDown, Compass, ShieldCheck, X } from "lucide-react";
+import { BellRing, Check, ChevronDown, Compass, X } from "lucide-react";
 import { useI18n } from "@/components/i18n/provider";
 import { CHECKLIST_EVENT, CHECKLIST_KEY, readChecklist, writeChecklist, type ChecklistFlags } from "@/lib/account/checklist";
-import { JOURNAL_STORAGE_KEY, decodeJournalStorage } from "@/lib/trading/v2/journal";
-import { JOURNAL_UPDATE_EVENT } from "@/lib/trading/v2/journal-sync";
 import { useGuideProgress } from "@/components/guide/use-guide-progress";
-import { GUIDE_CHECKLIST_CHAPTERS } from "@/lib/guide/chapters";
+import { QUICK_START } from "@/lib/guide/chapters";
 import { pushState } from "@/lib/push/client";
 
-function journalCount(): number {
-  try { return decodeJournalStorage(window.localStorage.getItem(JOURNAL_STORAGE_KEY) ?? "[]").length; } catch { return 0; }
-}
-
-/** Five activation steps on Radar. Dismiss and collapse stay on this device. */
+/** Three activation steps on Radar. Dismiss and collapse stay on this device. */
 export default function GettingStarted() {
   const { t } = useI18n();
   const s = t.start;
-  const { done: chapters } = useGuideProgress();
+  const { done: guide } = useGuideProgress();
   const [flags, setFlags] = useState<ChecklistFlags | null>(null);
   const [notify, setNotify] = useState(false);
-  const [trades, setTrades] = useState(0);
 
   useEffect(() => {
     const load = () => setFlags(readChecklist(window.localStorage.getItem(CHECKLIST_KEY)));
-    const count = () => setTrades(journalCount());
     const notes = () => {
       const desktop = typeof Notification !== "undefined" && Notification.permission === "granted";
       void pushState().then(st => setNotify(desktop || st === "on")).catch(() => setNotify(desktop));
     };
-    const t0 = window.setTimeout(() => { load(); count(); notes(); }, 0);
+    const t0 = window.setTimeout(() => { load(); notes(); }, 0);
     window.addEventListener(CHECKLIST_EVENT, load);
-    window.addEventListener(JOURNAL_UPDATE_EVENT, count);
-    return () => { window.clearTimeout(t0); window.removeEventListener(CHECKLIST_EVENT, load); window.removeEventListener(JOURNAL_UPDATE_EVENT, count); };
+    return () => { window.clearTimeout(t0); window.removeEventListener(CHECKLIST_EVENT, load); };
   }, []);
 
   if (!flags || flags.dismissed) return null;
   const steps = [
-    { done: chapters.length >= GUIDE_CHECKLIST_CHAPTERS, label: s.guide(Math.min(chapters.length, GUIDE_CHECKLIST_CHAPTERS), GUIDE_CHECKLIST_CHAPTERS), href: "/guide", icon: Compass },
+    { done: guide.includes(QUICK_START), label: s.guide, href: "/guide", icon: Compass },
     { done: notify, label: s.notify, href: "/signals", icon: BellRing },
     { done: flags.signal, label: s.signal, href: "/signals", icon: Check },
-    { done: flags.risk, label: s.risk, href: "/risk", icon: ShieldCheck },
-    { done: trades > 0, label: s.journal, href: "/journal", icon: BookOpen },
   ];
   const done = steps.filter(x => x.done).length;
   function patch(partial: Partial<ChecklistFlags>) {
@@ -66,7 +55,7 @@ export default function GettingStarted() {
       </div>
     </div>
     <p className="mt-2 text-[11px] font-semibold tabular-nums text-[var(--ha-cyan)]">{s.progress(done, steps.length)}</p>
-    {!flags.collapsed && <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+    {!flags.collapsed && <ul className="mt-3 grid gap-2 sm:grid-cols-3">
       {steps.map(step => {
         const Icon = step.icon;
         return <li key={step.label}>
