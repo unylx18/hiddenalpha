@@ -21,9 +21,11 @@ export default function TrialClaimer() {
     started.current = true;
     void (async () => {
       const result = await claimTrial();
-      await claimStoredReferral();
+      // Main claims the referral only after the trial starts. Claiming it here as well
+      // covers a trial that was already granted, and the database accepts either order.
+      const referral = await claimStoredReferral();
       setState(result);
-      if (result === "granted") router.refresh();
+      if (result === "granted" || referral === "claimed") router.refresh();
     })();
   }, [router]);
 

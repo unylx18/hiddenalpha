@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LegalPage, SUPPORT_EMAIL } from "@/components/legal/legal-page";
+import { LegalPage, SupportLink } from "@/components/legal/legal-page";
 import { PLANS, REFERRAL_TRIAL_HOURS, TRIAL_HOURS, formatIdr } from "@/lib/billing/plans";
 
 export const metadata: Metadata = { title: "Syarat Layanan" };
@@ -41,7 +41,7 @@ export default function TermsPage() {
     <p>Layanan disediakan &ldquo;sebagaimana adanya&rdquo;. Kami tidak menjamin sinyal akurat, layanan selalu tersedia, atau kamu akan mendapat keuntungan. Sejauh diizinkan hukum, kami tidak bertanggung jawab atas kerugian trading atau kerugian tidak langsung, dan total tanggung jawab kami terbatas pada jumlah yang kamu bayar dalam 3 bulan sebelum klaim.</p>
 
     <h2>8. Penghentian</h2>
-    <p>Kamu bisa berhenti kapan saja dan menghapus akunmu sendiri dari halaman Akun. Kami dapat menangguhkan akun yang melanggar syarat ini. Bantuan: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+    <p>Kamu bisa berhenti kapan saja dan menghapus akunmu sendiri dari halaman Akun. Kami dapat menangguhkan akun yang melanggar syarat ini. Bantuan: <SupportLink/>.</p>
 
     <h2>9. Perubahan dan hukum yang berlaku</h2>
     <p>Kami dapat memperbarui syarat ini dan akan memberi tahu perubahan penting. Syarat ini tunduk pada hukum Republik Indonesia.</p>

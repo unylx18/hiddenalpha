@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { isAccountPath, isAppPath, isGuestOnlyPath, isPaidApi, isProtectedApi } from "@/lib/auth/routes";
+import { movedToNewDomain } from "@/lib/auth/site-url";
 
 /**
  * Refreshes the Supabase session cookie on every page/API request and keeps
@@ -12,6 +13,8 @@ export async function proxy(request: NextRequest) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
   const path = request.nextUrl.pathname;
+  const moved = movedToNewDomain(request.headers.get("host"), path, request.nextUrl.search, request.method);
+  if (moved) return NextResponse.redirect(moved, 308);
   const needsUser = isAppPath(path) || isAccountPath(path) || isProtectedApi(path);
 
   if (!url || !key) {

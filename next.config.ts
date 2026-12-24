@@ -11,7 +11,13 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/downloads/:file*.apk", headers: [
+        { key: "Content-Type", value: "application/vnd.android.package-archive" },
+        { key: "Content-Disposition", value: 'attachment; filename="HiddenAlpha.apk"' },
+      ] },
+    ];
   },
   // V2 is now the whole app: keep old bookmarks working.
   async redirects() {

@@ -27,7 +27,7 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://hiddenalpha.vercel.app"),
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://www.hiddenalpha.app"),
   title: {
     default: "Hidden Alpha — Terminal trading kripto dengan sinyal berbasis aturan",
     template: "%s | Hidden Alpha",
@@ -55,6 +55,7 @@ export default async function RootLayout({
   return (
     <html
       lang={locale}
+      suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
       <body><I18nProvider initialLocale={locale}>{children}</I18nProvider></body>

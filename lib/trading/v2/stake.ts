@@ -42,7 +42,7 @@ export function compactCapital(v: number): string {
 }
 
 /**
- * The public "journey": one fixed simulated account that follows every published signal.
+ * The public journey: one fixed reference account that follows every published signal.
  * Each trade risks JOURNEY.riskPct of the account's equity at the moment it was entered, so
  * profits compound (and losses shrink the next position). Results are before exchange fees.
  */

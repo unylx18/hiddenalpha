@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LegalPage, SUPPORT_EMAIL } from "@/components/legal/legal-page";
+import { LegalPage, SupportLink } from "@/components/legal/legal-page";
 
 export const metadata: Metadata = { title: "Kebijakan Privasi" };
 
@@ -35,7 +35,7 @@ export default function PrivacyPage() {
     <p>Data akun disimpan selama akunmu aktif. Saat kamu menghapus akun dari halaman Akun, profil, langganan, link Telegram dan data referral langsung dihapus. Catatan pembayaran disimpan tanpa identitasmu selama diwajibkan aturan pajak dan akuntansi.</p>
 
     <h2>Hak-hakmu</h2>
-    <p>Dari halaman Akun kamu bisa mengunduh semua datamu (ekspor JSON) dan menghapus akunmu kapan saja. Untuk permintaan lain seperti koreksi data atau penarikan persetujuan, email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. Kami merespons dalam 3 x 24 jam.</p>
+    <p>Dari halaman Akun kamu bisa mengunduh semua datamu (ekspor JSON) dan menghapus akunmu kapan saja. Untuk permintaan lain seperti koreksi data atau penarikan persetujuan, email <SupportLink/>. Kami merespons dalam 3 x 24 jam.</p>
 
     <h2>Cookie</h2>
     <p>Kami hanya memakai cookie yang diperlukan agar kamu tetap login. Kami tidak memakai cookie iklan.</p>

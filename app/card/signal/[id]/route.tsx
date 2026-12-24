@@ -7,6 +7,8 @@ import { isGoldEngine, isLiveEngine } from "@/lib/trading/v2/signal-feed";
 import { formatUsd, journey } from "@/lib/trading/v2/stake";
 import { strategyAccount } from "@/lib/trading/v2/strategy-account";
 import { getStrategyClosedHistory } from "@/lib/trading/v2/strategy-history";
+import { dictionary } from "@/lib/i18n/dictionary";
+import { getLocale } from "@/lib/i18n/server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,6 +22,7 @@ const px = (v: number) => v.toLocaleString("en-US", { maximumFractionDigits: v >
  */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  const t = dictionary[await getLocale()].signal;
   // Telegram's existing v=1 links intentionally use its separate live-only journey.
   const legacyLive = new URL(req.url).searchParams.get("v") === "1";
   const snapshot = legacyLive ? null : await getStrategyClosedHistory();
@@ -47,7 +50,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const recordedMove = "resultPct" in hit ? hit.resultPct : hit.result_pct;
   const move = recordedMove == null ? (legacyLive ? (dir * (exit - entry) / entry) * 100 : null) : Number(recordedMove);
   const hours = (Date.parse(s.closed_at) - Date.parse(s.filled_at ?? s.signal_at)) / 36e5;
-  const held = hours < 24 ? `${Math.max(1, Math.round(hours))} jam` : `${Math.round(hours / 24)} hari`;
+  const held = hours < 24 ? t.hours(Math.max(1, Math.round(hours))) : t.days(Math.max(1, Math.round(hours / 24)));
   const base = s.symbol.replace(/USDT$/, "");
   const cat = gold ? "Gold XAU" : "Crypto";
 
@@ -109,10 +112,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       </div>
 
       <div style={{ display: "flex", flexDirection: "column", marginTop: 18 }}>
-        <div style={{ fontSize: 30, ...bold(win ? "#8ff0c4" : muted, 0.85), display: "flex" }}>{legacyLive ? "LIVE-ONLY MODEL P&L" : "STRATEGY MODEL P&L"}</div>
+        <div style={{ fontSize: 30, ...bold(win ? "#8ff0c4" : muted, 0.85), display: "flex" }}>{t.accountPnl}</div>
         <div style={{ fontSize: 150, ...bold(result, 4.2), lineHeight: 1, letterSpacing: -4, display: "flex" }}>{formatUsd(usd)}</div>
         <div style={{ fontSize: 30, ...bold(muted, 0.7), marginTop: 14, display: "flex" }}>
-          {`${move === null ? "" : `${move >= 0 ? "+" : ""}${move.toFixed(2)}% harga · `}entry ${px(entry)} → exit ${px(exit)} · ${held}`}
+          {`${move === null ? "" : `${move >= 0 ? "+" : ""}${move.toFixed(2)}% ${t.priceWord} · `}${t.entry} ${px(entry)} → ${t.markerExit} ${px(exit)} · ${held}`}
         </div>
       </div>
 
@@ -127,7 +130,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto", gap: 32 }}>
         <div style={{ display: "flex", fontSize: 36, ...bold(ink, 1.1), letterSpacing: 0.4 }}>Trade With Precision</div>
-        <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.vercel.app</div>
+        <div style={{ fontSize: 26, ...bold(cyan, 0.65), display: "flex" }}>hiddenalpha.app</div>
       </div>
     </div>,
     { width: 1080, height: 1080, headers: { "Cache-Control": "no-store, max-age=0" } },

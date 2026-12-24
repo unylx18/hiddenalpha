@@ -3,7 +3,7 @@ import { ENGINES, LIVE_ENGINES, feedStats, toFeedSignal, type SignalRow, type Si
 import { signalTier } from "@/lib/billing/tiers";
 
 import { collectHistory } from "@/lib/trading/v2/history-pages";
-import { getStrategyClosedHistory, getStrategyReplay } from "@/lib/trading/v2/strategy-history";
+import { getStrategyClosedHistory } from "@/lib/trading/v2/strategy-history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -19,17 +19,12 @@ export async function GET(request: Request) {
     return Response.json({ success: false, error: "Signal database is not configured." }, { status: 503 });
   }
   const params = new URL(request.url).searchParams;
-  // The Signals screen loads this separately from the live poller. Replays must not
+  // The Signals screen loads closed history separately from the live poller. History must not
   // enter live alerts, follower counts, tier stats, or execution workflows.
   if (params.get("history") === "model") {
     const snapshot = await getStrategyClosedHistory();
-    if (snapshot === null) return Response.json({ success: false, error: "Complete model history unavailable." }, { status: 503 });
+    if (snapshot === null) return Response.json({ success: false, error: "Strategy history unavailable." }, { status: 503 });
     return Response.json({ success: true, ...snapshot }, { headers: { "Cache-Control": "private, no-store" } });
-  }
-  if (params.get("history") === "backtest") {
-    const history = await getStrategyReplay();
-    if (history === null) return Response.json({ success: false, error: "Backtest history unavailable." }, { status: 503 });
-    return Response.json({ success: true, history }, { headers: { "Cache-Control": "private, no-store" } });
   }
   const limit = Math.min(Math.max(Number(params.get("limit") ?? 150) || 150, 1), 300);
   // Default: every live category together. ?engine=<id> narrows to one (also the retired archive).

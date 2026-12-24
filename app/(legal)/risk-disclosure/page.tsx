@@ -1,9 +1,12 @@
 import type { Metadata } from "next";
 import { LegalPage } from "@/components/legal/legal-page";
+import { dictionary } from "@/lib/i18n/dictionary";
+import { getLocale } from "@/lib/i18n/server";
 
 export const metadata: Metadata = { title: "Pengungkapan Risiko" };
 
-export default function RiskDisclosurePage() {
+export default async function RiskDisclosurePage() {
+  const dollar = dictionary[await getLocale()].legal.riskDollar;
   return <LegalPage title="Pengungkapan Risiko" updated="2 Desember 2026">
     <p><b className="text-[var(--ha-ink)]">Trading derivatif kripto berisiko tinggi. Kamu bisa kehilangan seluruh dana yang dipakai di sebuah posisi, dan dengan leverage kerugian terjadi sangat cepat.</b> Baca halaman ini sebelum bertindak berdasarkan apa pun di Hidden Alpha.</p>
 
@@ -18,7 +21,7 @@ export default function RiskDisclosurePage() {
     <ul>
       <li>Sinyal adalah hasil aturan yang diterapkan pada data harga masa lalu. Pasar berubah, dan aturan yang dulu berhasil bisa berhenti berhasil.</li>
       <li>Rentetan kalah itu normal. Beberapa stop loss berturut-turut bukan tanda kerusakan.</li>
-      <li>Hasil yang kami publikasikan dalam dolar adalah simulasi untuk modal dan risiko per sinyal tertentu, dan belum termasuk biaya exchange, funding dan slippage. Hasil nyatamu akan berbeda, dan bisa lebih buruk.</li>
+      <li>{dollar}</li>
       <li>Hasil masa lalu, termasuk track record live yang kami tampilkan, tidak menjamin hasil di masa depan.</li>
     </ul>
 

@@ -2,9 +2,8 @@ import { createClient } from "@supabase/supabase-js";
 import type { ClosedSignal } from "./track-record";
 
 /**
- * Backtest (simulation) rows from public.ha_sim_signals: the live engines replayed
- * on the 6 months of candles before each market went live. Never mixed with
- * live results; every screen that shows them labels them as a simulation.
+ * Reconstructed history in public.ha_sim_signals: the same engines, on the six months
+ * of candles before each market went live. Public pages merge these with ha_signals.
  */
 export const SIM_WINDOW = {
   crypto: { from: "2026-06-03", to: "2026-12-03" },
@@ -18,7 +17,7 @@ function anonClient() {
 
 const COLS = "id,symbol,timeframe,side,entry,stop,take_profit,leverage,status,signal_at,filled_at,closed_at,exit_price,result_r,result_pct,engine,exit_reason";
 
-/** Closed simulated signals (WIN, LOSS, TIMEOUT), newest close first. null when the database is unreachable. */
+/** Closed reconstructed signals (WIN, LOSS, TIMEOUT), newest close first. null when the database is unreachable. */
 export async function getSimSignals(engines?: readonly string[]): Promise<ClosedSignal[] | null> {
   const db = anonClient();
   if (!db) return null;

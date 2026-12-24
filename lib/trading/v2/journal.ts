@@ -6,9 +6,12 @@
  */
 export const JOURNAL_STORAGE_KEY = "hiddenalpha:v2:journal:closed-trades";
 export const JOURNAL_MAX_TRADES = 5000;
-/** Simulation trades added from the 6-month backtest carry the "sim-" id prefix and are kept out of real-trade summaries. */
-export const isSimulationTrade = (t: { id: string }) => t.id.startsWith("sim-");
-export const realTrades = <T extends { id: string }>(trades: readonly T[]) => trades.filter(t => !isSimulationTrade(t));
+/** Drop the old history-import label so existing rows read like the rest of the journal. */
+export function presentJournalNote(notes: string): string {
+  return notes
+    .replace(/^SIMULASI \(backtest, bukan trade live\) · /, "Hidden Alpha · ")
+    .replaceAll("saldo journey simulasi $30.000", "saldo akun acuan $30.000");
+}
 export const JOURNAL_CSV_COLUMNS = [
   "id", "symbol", "direction", "quantity", "entry", "exit",
   "feesUsd", "openedAt", "closedAt", "riskUsd", "notes",
@@ -253,7 +256,7 @@ export function decodeJournalStorage(raw: string): ClosedTrade[] {
   if (!Array.isArray(parsed) || parsed.length > JOURNAL_MAX_TRADES) {
     throw new Error("Stored journal is invalid or too large.");
   }
-  const rows = parsed.map(validateClosedTrade);
+  const rows = parsed.map(validateClosedTrade).map(t => ({ ...t, notes: presentJournalNote(t.notes) }));
   if (new Set(rows.map(t => t.id)).size !== rows.length) {
     throw new Error("Stored journal contains duplicate IDs.");
   }

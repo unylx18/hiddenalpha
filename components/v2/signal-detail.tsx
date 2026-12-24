@@ -189,9 +189,9 @@ export default function SignalDetail({ id }: { id: string }) {
             <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]">{t.signal.floating}</div>
             <div className={"text-[22px] font-bold tabular-nums " + ((markR(s, price) ?? 0) >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{formatR(markR(s, price))}</div>
           </div>}
-          {closed && !modelReady && <div className="ml-auto text-[11px] text-[var(--ha-faint)]">{modelError ? (locale === "id" ? "P&L belum tersedia" : "P&L unavailable") : t.signal.loadingShort}</div>}
+          {closed && !modelReady && <div className="ml-auto text-[11px] text-[var(--ha-faint)]">{modelError ? t.signal.pnlUnavailable : t.signal.loadingShort}</div>}
           {closed && usd !== null && <div className="ml-auto text-right">
-            <div className="text-[10px] text-[var(--ha-faint)]">Model P&L</div>
+            <div className="text-[10px] text-[var(--ha-faint)]">{t.signal.accountPnl}</div>
             <div className={"text-[26px] font-bold tabular-nums " + (usd > 0 ? "text-[var(--ha-bull)] [text-shadow:0_0_20px_rgba(31,196,127,.45)]" : "text-[var(--ha-bear)] opacity-80")}>{formatUsd(usd)}</div>
           </div>}
         </div>

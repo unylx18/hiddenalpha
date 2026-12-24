@@ -52,32 +52,30 @@ test("id and en dictionaries have the same keys and no empty strings", () => {
   walk(dictionary.en);
 });
 
-test("simulated starting capital is JOURNEY.start in both languages", () => {
+test("reference account capital is JOURNEY.start in both languages", () => {
   assert.equal(JOURNEY.start, 30_000);
   assert.equal(formatJourneyCapital("id"), "$30.000");
   assert.equal(formatJourneyCapital("en"), "$30,000");
   assert.equal(formatJourneyCompact("id"), "$30rb");
   assert.equal(formatJourneyCompact("en"), "$30k");
   const risk = formatJourneyRisk("id");
-  const idNote = dictionary.id.capital.simNote(formatJourneyCapital("id"), risk);
-  const enNote = dictionary.en.capital.simNote(formatJourneyCapital("en"), formatJourneyRisk("en"));
-  const idJourney = dictionary.id.capital.journeyNote(formatJourneyCapital("id"), risk);
-  const enJourney = dictionary.en.capital.journeyNote(formatJourneyCapital("en"), formatJourneyRisk("en"));
+  const idNote = dictionary.id.capital.referenceNote(formatJourneyCapital("id"), risk);
+  const enNote = dictionary.en.capital.referenceNote(formatJourneyCapital("en"), formatJourneyRisk("en"));
   assert.match(idNote, /\$30\.000/);
+  assert.match(idNote, /akun acuan/i);
   assert.match(enNote, /\$30,000/);
-  assert.match(idJourney, /\$30\.000/);
-  assert.match(enJourney, /\$30,000/);
-  for (const text of [idNote, enNote, idJourney, enJourney]) {
-    assert.doesNotMatch(text, /\$10\.000|\$10,000|10\.000/);
+  assert.match(enNote, /reference account/i);
+  for (const text of [idNote, enNote, dictionary.id.legal.riskDollar, dictionary.en.legal.riskDollar]) {
+    assert.doesNotMatch(text, /\$10\.000|\$10,000|10\.000|simulasi|simulat|backtest/i);
   }
   const blob = JSON.stringify(dictionary, (_key, value) => typeof value === "function" ? value.toString() : value);
   assert.doesNotMatch(blob, /\$10\.000|\$10,000|simulasi modal \$10/);
-  assert.match(dictionary.id.signal.simulated, /Simulasi/);
-  assert.equal(dictionary.en.signal.simulated, "Simulated");
   assert.match(dictionary.id.signal.floatingIncluded, /floating P\/L/);
   assert.match(dictionary.en.signal.floatingIncluded, /floating P\/L/);
   assert.match(dictionary.id.signal.executionTitle("$30.000", "1"), /floating P\/L/);
   assert.match(dictionary.en.signal.executionTitle("$30,000", "1"), /floating P\/L/);
+  assert.equal(dictionary.en.signal.accountPnl, "Account P/L");
+  assert.match(dictionary.id.signal.accountPnl, /P\/L/);
 });
 
 test("radar, signal headers, and cancel reasons exist in both languages", () => {

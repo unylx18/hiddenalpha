@@ -12,18 +12,18 @@ test("local signup stays on localhost", () => {
 
 test("a public page ignores a localhost site URL", () => {
   assert.equal(
-    authRedirectOrigin("https://hiddenalpha.vercel.app", "http://localhost:3000"),
-    "https://hiddenalpha.vercel.app",
+    authRedirectOrigin("https://www.hiddenalpha.app", "http://localhost:3000"),
+    "https://www.hiddenalpha.app",
   );
 });
 
 test("a configured https origin wins on the public site", () => {
   assert.equal(
-    authRedirectOrigin("https://hiddenalpha.vercel.app", "https://hiddenalpha.vercel.app/"),
-    "https://hiddenalpha.vercel.app",
+    authRedirectOrigin("https://www.hiddenalpha.app", "https://www.hiddenalpha.app/"),
+    "https://www.hiddenalpha.app",
   );
 });
 
 test("an empty origin falls back to production", () => {
-  assert.equal(authRedirectOrigin("", "http://localhost:3000"), "https://hiddenalpha.vercel.app");
+  assert.equal(authRedirectOrigin("", "http://localhost:3000"), "https://www.hiddenalpha.app");
 });

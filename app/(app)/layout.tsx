@@ -3,6 +3,7 @@ import { getAccount, summarize } from "@/lib/auth/account";
 import { AccountProvider } from "@/components/account/account-context";
 import { ExpiryBanner } from "@/components/account/trial-banner";
 import { LocaleBridge } from "@/components/i18n/provider";
+import Splash from "@/components/splash/splash";
 import AppShell from "@/components/v2/app-shell";
 import AccessGate from "@/components/account/access-gate";
 import TrialClaimer from "@/components/account/trial-claimer";
@@ -20,6 +21,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (!account.onboarded) redirect("/onboarding");
   const locale = account.locale ?? await getLocale();
   return <AccountProvider account={summarize(account)}>
+    <Splash/>
     <LocaleBridge locale={locale}/>
     <ReferralCatchup/>
     {account.trialClaimable ? <TrialClaimer/> : <ExpiryBanner access={account.access}/>}

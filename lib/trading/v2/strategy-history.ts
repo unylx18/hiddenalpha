@@ -2,6 +2,9 @@ import { getClosedSignals, type ClosedSignal } from "@/lib/track-record";
 import { getSimSignals } from "@/lib/sim-record";
 import { toFeedSignal, type SignalRow } from "./signal-feed";
 import { ACTIVE_MODEL_ENGINES, inModel } from "./strategy-account";
+import { historicalClosed, toPublicStrategyRecord, type PublicStrategyRecord } from "./strategy-book";
+
+export { historicalClosed, mergeStrategyClosed, toPublicStrategyRecord, type PublicStrategyRecord } from "./strategy-book";
 
 function mapClosed(r: ClosedSignal, source: "live" | "replay") {
   return toFeedSignal({
@@ -10,20 +13,23 @@ function mapClosed(r: ClosedSignal, source: "live" | "replay") {
   } as SignalRow);
 }
 
-export async function getStrategyReplay() {
-  const rows = await getSimSignals(ACTIVE_MODEL_ENGINES);
-  if (rows === null) return null;
-  return rows.filter(r => r.filled_at && r.closed_at && r.result_r !== null &&
-    inModel({ engine: r.engine ?? "" }))
-    .map(r => mapClosed(r, "replay"));
+// Same complete closed snapshot for the public track record, Signals, and PNG cards.
+// Do not silently construct a live-only or history-only balance on fetch failure.
+async function loadStrategySources(): Promise<{ live: ClosedSignal[]; historical: ClosedSignal[] } | null> {
+  const [live, historical] = await Promise.all([getClosedSignals(), getSimSignals(ACTIVE_MODEL_ENGINES)]);
+  if (live === null || historical === null) return null;
+  return { live, historical };
 }
 
-// Same complete, public closed snapshot for Signals and its PNG cards.
-// Do not silently construct a live-only or replay-only balance on fetch failure.
+export async function getPublicStrategyRecord(): Promise<PublicStrategyRecord | null> {
+  const sources = await loadStrategySources();
+  return sources ? toPublicStrategyRecord(sources.live, sources.historical) : null;
+}
+
 export async function getStrategyClosedHistory() {
-  const [rows, replay] = await Promise.all([getClosedSignals(), getStrategyReplay()]);
-  if (rows === null || replay === null) return null;
-  const closed = rows.filter(r => inModel({ engine: r.engine ?? "" }))
-    .map(r => mapClosed(r, "live"));
+  const sources = await loadStrategySources();
+  if (sources === null) return null;
+  const closed = sources.live.filter(r => r.closed_at && inModel({ engine: r.engine ?? "" })).map(r => mapClosed(r, "live"));
+  const replay = historicalClosed(sources.historical).map(r => mapClosed(r, "replay"));
   return { closed, replay };
 }

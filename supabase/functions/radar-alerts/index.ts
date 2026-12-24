@@ -11,7 +11,7 @@ declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
 const BOT_TOKEN = Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "";
-const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://hiddenalpha.vercel.app";
+const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://www.hiddenalpha.app";
 const BYBIT = "https://api.bybit.id";
 const EXTREME_FUNDING_8H = 0.0005;
 const MARKET_MOVE = 5;
