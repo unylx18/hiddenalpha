@@ -5,7 +5,7 @@ name: Android APK (unsigned)
 on:
   push:
     branches: [main, "claude/android-*"]
-    paths: ["android/**", "scripts/build-android.sh", "scripts/smoke-android.sh", ".github/workflows/android-build.yml"]
+    paths: ["android/**", "public/downloads/**", "scripts/build-android.sh", "scripts/smoke-android.sh", ".github/workflows/android-build.yml"]
   workflow_dispatch:
 
 permissions:

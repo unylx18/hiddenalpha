@@ -1,12 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="bg">#FF03090F</color>
-    <color name="icon_bg">#FF020C13</color>
+    <color name="icon_bg">#FF060B14</color>
+    <color name="film">#FF000B16</color>
     <style name="Theme.Launcher" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:colorBackground">@color/bg</item>
         <item name="android:statusBarColor">@color/bg</item>
         <item name="android:navigationBarColor">@color/bg</item>
     </style>
-    <style name="Theme.Splash" parent="Theme.Launcher"/>
+    <!-- Same colour as the film's first frame, and under the camera cut-out. -->
+    <style name="Theme.Splash" parent="Theme.Launcher">
+        <item name="android:windowBackground">@color/film</item>
+        <item name="android:windowLayoutInDisplayCutoutMode" xmlns:tools="http://schemas.android.com/tools" tools:targetApi="28">shortEdges</item>
+    </style>
 </resources>

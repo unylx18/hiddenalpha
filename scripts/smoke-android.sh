@@ -24,7 +24,8 @@ for item in "$@"; do
   T=90 a install -i com.android.chrome "$out/$name.apk"
   a logcat -c || true
   a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER
-  for s in 08 16 30; do sleep 8; a exec-out screencap -p > "$out/$name-$s.png" || true; done
+  for s in 01 02 03 04 05 06 07 08 09 10; do a exec-out screencap -p > "$out/$name-film$s.png" || true; done
+  for s in 16 30; do sleep 10; a exec-out screencap -p > "$out/$name-$s.png" || true; done
   # come back through the icon while it is still open
   a shell input keyevent HOME; sleep 2; a shell am start -n app.hiddenalpha.android/.SplashActivity -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -f 0x10200000; sleep 8; a exec-out screencap -p > "$out/$name-again.png" || true
   a shell dumpsys activity activities | grep -E "ResumedActivity|topResumed" > "$out/$name-activity.txt" || true

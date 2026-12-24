@@ -4,11 +4,12 @@ Aplikasi ini membuka https://www.hiddenalpha.app layar penuh (Trusted Web Activi
 sama dengan website, jadi perubahan website tidak butuh APK baru. APK baru hanya perlu kalau ikon, nama,
 splash atau pengaturan di folder ini berubah.
 
-- `SplashActivity` memutar film pembuka (`assets/splash.html`) sambil menyiapkan browser.
-  Setelah film selesai, activity yang sama membuka website.
-- `HiddenAlphaApp` menyimpan laporan kalau aplikasi crash; laporan ditawarkan untuk dikirim saat dibuka lagi.
-- Film pembuka ada di `lib/splash/film.ts`, dipakai juga oleh website. Setelah mengubahnya, jalankan
-  `scripts/build-android-splash.sh`.
+- `SplashActivity` memutar video pembuka (`res/raw/splash_video.mp4`, dari aplikasi 1.0.3), lalu membuka
+  website. Notifikasi push muncul sebagai notifikasi aplikasi ini.
+- `HiddenAlphaApp` menyimpan laporan kalau aplikasi crash. Setelah crash, aplikasi memakai web view bawaan
+  (mode cadangan, tanpa notifikasi push) dan menawarkan mengirim laporan.
+- Ikon di `res/mipmap-*` berasal dari aplikasi 1.0.3.
+- Splash website terpisah: `lib/splash/film.ts`.
 
 ## Rilis versi baru
 1. Naikkan `versionCode` dan `versionName` di `app/build.gradle`, dan versi di `lib/android-app.ts`.
