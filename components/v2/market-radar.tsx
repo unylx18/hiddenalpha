@@ -12,6 +12,7 @@ import { localeTag } from "@/lib/i18n/locale";
 import { pulseDetail, pulseHeadline } from "@/lib/i18n/pulse-copy";
 import { useUniverse } from "./use-universe";
 import { useSignalFeed } from "./use-signal-feed";
+import { isGoldEngine } from "@/lib/trading/v2/signal-feed";
 import MarketHeatmap, { heat } from "./market-heatmap";
 import GettingStarted from "./getting-started";
 import {
@@ -180,7 +181,12 @@ export default function MarketRadar({ telegramEnabled = false }: { telegramEnabl
     const top = u.rows.slice(0, 40), have = new Set(top.map(r => r.symbol));
     return [...top, ...u.rows.filter(r => marks.has(r.symbol) && !have.has(r.symbol))];
   }, [u.rows, marks]);
-  const openTile = (s: string) => router.push(marks.has(s) ? `/signals?symbol=${s}` : terminalHref(s));
+  // Name the tab too: a gold signal is not listed under Crypto, and the other way round.
+  const openTile = (s: string) => {
+    if (!marks.has(s)) return router.push(terminalHref(s));
+    const gold = feed.history.some(x => x.symbol === s && (x.status === "PENDING" || x.status === "OPEN") && isGoldEngine(x.engine));
+    router.push(`/signals?market=${gold ? "gold" : "crypto"}&symbol=${s}`);
+  };
 
   const rows = useMemo(() => {
     const query = q.trim().toUpperCase();

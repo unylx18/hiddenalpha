@@ -84,7 +84,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   return <div className="flex min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <TerminalSidebar/>
     <div className="ha-backdrop min-w-0 flex-1 pb-[calc(64px+env(safe-area-inset-bottom))] lg:pb-0">
-      <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:static lg:justify-end lg:px-5">
+      <div className="sticky top-0 z-40 flex h-14 items-center gap-2 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-3 backdrop-blur-xl lg:relative lg:justify-end lg:px-5">
         <div className="mr-auto flex min-w-0 items-center gap-1.5 lg:hidden">
           <Link href="/radar" aria-label={t.nav.home} className="shrink-0">
             <LogoMark compact framed={false} className="h-9 w-9"/>

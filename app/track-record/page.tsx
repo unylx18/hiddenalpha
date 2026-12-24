@@ -16,16 +16,25 @@ export async function generateMetadata(): Promise<Metadata> {
 /** Always read the database. A cached page was able to keep saying "0 sinyal selesai" after closes had already landed. */
 export const dynamic = "force-dynamic";
 
-export default async function TrackRecordPage() {
+const PAGE = 50;
+type Tab = "crypto" | "gold";
+const tabHref = (tab: Tab, show = PAGE) => {
+  const q = new URLSearchParams();
+  if (tab === "gold") q.set("tab", tab);
+  if (show > PAGE) q.set("show", String(show));
+  return "/track-record" + (q.size ? `?${q}` : "");
+};
+
+export default async function TrackRecordPage({ searchParams }: { searchParams: Promise<{ tab?: string | string[]; show?: string | string[] }> }) {
+  const params = await searchParams;
+  const tab: Tab = params.tab === "gold" ? "gold" : "crypto";
+  const show = Math.max(PAGE, Math.min(100_000, Math.floor(Number(params.show)) || PAGE));
   const locale = await getLocale();
   const t = dictionary[locale];
   const book = await getPublicStrategyRecord();
-  const rows = book?.crypto ?? null;
-  const goldRows = book?.gold ?? [];
   const archive = book?.archive ?? [];
   // Gold runs its own $30,000 journey so it never changes the crypto numbers.
-  const jg = journeyOf(goldRows);
-  const usdGold: Usd = r => jg.byId.get(r.id) ?? 0;
+  const rows = book ? (tab === "gold" ? book.gold : book.crypto) : null;
   const j = journeyOf(rows ?? []), ja = journeyOf(archive);
   const usd: Usd = r => j.byId.get(r.id) ?? 0;
   const usdArchive: Usd = r => ja.byId.get(r.id) ?? 0;
@@ -39,24 +48,26 @@ export default async function TrackRecordPage() {
       <p className="mt-2 max-w-3xl text-[14px] leading-6 text-[var(--ha-muted)]">{t.track.lede}</p>
 
       {rows === null ? <p className="mt-8 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-6 text-center text-[13px] text-[var(--ha-muted)]">{t.track.unavailable}</p> : <>
-        <Stats rows={rows} usd={usd} t={t}/>
-        <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
-        <section className="mt-10">
-          <h2 className="text-[18px] font-bold">Crypto <span className="text-[13px] font-normal text-[var(--ha-faint)]">· {t.track.closedCount(rows.length)}</span></h2>
-          {rows.length ? <SignalTable rows={rows} usd={usd} t={t} locale={locale}/>
-            : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
-        </section>
-
-        <section className="mt-12 border-t border-[var(--ha-line)] pt-10">
-          <h2 className="text-[22px] font-bold">Gold XAU <span className="text-[13px] font-normal text-[var(--ha-faint)]">· XAUUSDT · {t.track.closedCount(goldRows.length)}</span></h2>
-          <p className="mt-1 text-[13px] text-[var(--ha-muted)]">{t.track.separateJourney(capital, risk)}</p>
-          {goldRows.length ? <><Stats rows={goldRows} usd={usdGold} t={t}/><div className="mt-5"><EquityCurve rows={goldRows} t={t} locale={locale} id="trg"/></div></>
-            : <p className="mt-3 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
-          {goldRows.length > 0 && <SignalTable rows={goldRows} usd={usdGold} t={t} locale={locale}/>}
-        </section>
+        <nav aria-label={t.signal.categories} className="mt-6 flex gap-1 border-b border-[var(--ha-line)]">
+          {([["crypto", "Crypto", book!.crypto.length], ["gold", "Gold XAU", book!.gold.length]] as const).map(([id, name, count]) =>
+            <Link key={id} href={tabHref(id)} scroll={false} aria-current={tab === id ? "page" : undefined}
+              className={"border-b-2 px-4 py-3 text-[15px] font-semibold transition " + (tab === id ? "border-[var(--ha-cyan)] text-[var(--ha-ink)]" : "border-transparent text-[var(--ha-faint)] hover:text-[var(--ha-muted)]")}>
+              {name} <span className="ml-1 text-[12px] font-normal tabular-nums text-[var(--ha-faint)]">{count}</span>
+            </Link>)}
+        </nav>
+        {tab === "gold" && <p className="mt-4 text-[13px] text-[var(--ha-muted)]">{t.track.separateJourney(capital, risk)}</p>}
+        {rows.length ? <>
+          <Stats rows={rows} usd={usd} t={t}/>
+          <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
+          <SignalTable rows={rows.slice(0, show)} usd={usd} t={t} locale={locale}/>
+          <div className="mt-4 flex flex-col items-center gap-3">
+            <p className="text-[12px] tabular-nums text-[var(--ha-faint)]">{t.track.shown(Math.min(show, rows.length), rows.length)}</p>
+            {rows.length > show && <Link href={tabHref(tab, show + PAGE)} scroll={false} className="ha-btn-ghost">{t.track.showMore(Math.min(PAGE, rows.length - show))}</Link>}
+          </div>
+        </> : <p className="mt-6 rounded-xl border border-dashed border-[var(--ha-line-strong)] p-5 text-center text-[13px] text-[var(--ha-muted)]">{t.track.noneInCategory}</p>}
         <p className="mt-4 text-[11px] leading-5 text-[var(--ha-faint)]">{t.capital.referenceNote(capital, risk)}</p>
 
-        {archive.length > 0 && <details className="mt-10 rounded-xl border border-[var(--ha-line)] p-5">
+        {tab === "crypto" && archive.length > 0 && <details className="mt-10 rounded-xl border border-[var(--ha-line)] p-5">
           <summary className="cursor-pointer text-[15px] font-semibold">{t.track.archiveSummary(archive.length)}</summary>
           <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">{t.track.archiveBody}</p>
           <Stats rows={archive} usd={usdArchive} t={t}/>

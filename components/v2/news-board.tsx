@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, CalendarClock, ImagePlus, Loader2, Newspaper, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
@@ -158,7 +159,12 @@ export default function NewsBoard() {
   const [query,setQuery]=useState("");
   const [limit,setLimit]=useState(50);
   const [editing,setEditing]=useState<News|"new"|null>(null);
-  const [open,setOpen]=useState<News|null>(null);
+  const [picked,setOpen]=useState<News|null>(null);
+  // The notification bell links here with ?id=, so that article opens straight away.
+  const router=useRouter();
+  const linkedId=useSearchParams().get("id");
+  const open=picked??(linkedId?items?.find(n=>n.id===linkedId)??null:null);
+  const closeDetail=()=>{setOpen(null);if(linkedId)router.replace("/news",{scroll:false});};
   const load=useCallback(async()=>{
     const result=await createClient().from("ha_news").select(FIELDS).order("published_at",{ascending:false,nullsFirst:admin}).order("created_at",{ascending:false}).limit(limit);
     if(result.error){setError(result.error.message);return;}
@@ -170,9 +176,9 @@ export default function NewsBoard() {
     if(!window.confirm(id?"Hapus berita ini secara permanen?":"Permanently delete this article?"))return;
     const db=createClient();
     const result=await db.from("ha_news").delete().eq("id",n.id).select("id").single();
-    if(result.error){setError(result.error.message);setOpen(null);return;}
+    if(result.error){setError(result.error.message);closeDetail();return;}
     if(n.image_path)await db.storage.from(BUCKET).remove([n.image_path]);
-    setOpen(null);void load();
+    closeDetail();void load();
   }
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex flex-wrap items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
@@ -197,7 +203,7 @@ export default function NewsBoard() {
       </div>}
       {items&&items.length===limit&&<button onClick={()=>setLimit(n=>n+50)} className="ha-btn-ghost w-full">{id?"Muat lebih banyak":"Load more"}</button>}
     </div>
-    {open&&<Detail n={open} admin={admin} close={()=>setOpen(null)} edit={()=>{setEditing(open);setOpen(null);}} remove={()=>void remove(open)}/>}
+    {open&&<Detail n={open} admin={admin} close={closeDetail} edit={()=>{setEditing(open);closeDetail();}} remove={()=>void remove(open)}/>}
     {editing&&admin&&<Editor initial={editing==="new"?null:editing} close={()=>setEditing(null)} saved={()=>{setEditing(null);void load();}}/>}
   </main>;
 }
