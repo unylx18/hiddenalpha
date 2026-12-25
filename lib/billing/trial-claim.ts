@@ -1,6 +1,19 @@
 /** Shared helpers for the one-time trial claim (pure, unit tested). */
-export const TRIAL_RESULTS = ["granted", "already", "identity_used", "device_used", "ip_limit", "disposable", "unverified", "no_user", "failed"] as const;
+export const TRIAL_RESULTS = ["granted", "no_invite", "already", "identity_used", "device_used", "ip_limit", "disposable", "unverified", "no_user", "failed"] as const;
 export type TrialResult = (typeof TRIAL_RESULTS)[number];
+
+/** VIP codes travel in links as /signup?kode=ALPHA3. Same shape as the coupon table accepts. */
+export const VIP_CODE_KEY = "hiddenalpha:kode";
+export function cleanVipCode(raw: unknown): string | null {
+  const code = typeof raw === "string" ? raw.trim().toUpperCase() : "";
+  return /^[A-Z0-9-]{3,24}$/.test(code) ? code : null;
+}
+
+/** Days of VIP or VVIP a redeem result added, or null. */
+export function redeemedDays(result: string): { tier: "VIP" | "VVIP"; days: number } | null {
+  const m = /^redeemed_days_(vip|vvip)_(\d+)$/.exec(result);
+  return m ? { tier: m[1].toUpperCase() as "VIP" | "VVIP", days: Number(m[2]) } : null;
+}
 
 /** Same shape the database accepts: 16–80 url-safe characters. */
 export const isDeviceId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{16,80}$/.test(v);

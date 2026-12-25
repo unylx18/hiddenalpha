@@ -1,57 +1,71 @@
 "use client";
 
-import { useState } from "react";
-import { Check, KeyRound, Loader2 } from "lucide-react";
-import { createClient } from "@/lib/supabase/client";
+import { useState, useSyncExternalStore } from "react";
+import { Check, KeyRound, Loader2, MessageCircle } from "lucide-react";
 import { useI18n } from "@/components/i18n/provider";
+import { redeemCode, storedVipCode } from "@/lib/billing/claim-client";
+import { redeemedDays } from "@/lib/billing/trial-claim";
 
-/** "Punya kode premium?" box: monthly, yearly or lifetime codes made by the owner. */
-export default function RedeemCode() {
+const WHATSAPP = (process.env.NEXT_PUBLIC_SUPPORT_WHATSAPP ?? "").replace(/\D/g, "");
+const noStore = () => () => undefined;
+
+/**
+ * "Punya kode VIP?" box for promo codes and premium codes. A code from a shared
+ * link is filled in already. `onDone` replaces the default page reload.
+ */
+export default function RedeemCode({ onDone, ask = false }: { onDone?: (message: string) => void; ask?: boolean }) {
   const { t } = useI18n();
+  const r = t.redeem;
   const messages: Record<string, string> = {
-    redeemed_monthly: t.redeem.monthly,
-    redeemed_yearly: t.redeem.yearly,
-    redeemed_lifetime: t.redeem.lifetime,
-    invalid: t.redeem.invalid,
-    expired: t.redeem.expired,
-    used_up: t.redeem.usedUp,
-    already_redeemed: t.redeem.already,
-    not_signed_in: t.redeem.signedOut,
-    coupon_checkout: t.redeem.checkoutOnly,
+    redeemed_monthly: r.monthly,
+    redeemed_yearly: r.yearly,
+    redeemed_lifetime: r.lifetime,
+    invalid: r.invalid,
+    expired: r.expired,
+    used_up: r.usedUp,
+    already_redeemed: r.already,
+    trial_used: r.trialUsed,
+    device_used: r.deviceUsed,
+    has_plan: r.hasPlan,
+    unverified: t.trial.unverified,
+    disposable: t.trial.disposable,
+    not_signed_in: r.signedOut,
+    coupon_checkout: r.checkoutOnly,
   };
-  const daysMessage = (r: string) => {
-    const m = /^redeemed_days_(vip|vvip)_(\d+)$/.exec(r);
-    return m ? t.redeem.days(m[1].toUpperCase(), Number(m[2])) : null;
-  };
-  const [code, setCode] = useState("");
+  const saved = useSyncExternalStore(noStore, storedVipCode, () => "");
+  const [typed, setTyped] = useState<string | null>(null);
+  const code = typed ?? saved;
   const [state, setState] = useState<"" | "busy" | "ok" | "error">("");
   const [message, setMessage] = useState("");
 
   async function redeem(e: React.FormEvent) {
     e.preventDefault();
-    if (!code.trim()) return;
-    setState("busy"); setMessage("");
-    const { data, error } = await createClient().rpc("ha_redeem_code", { p_code: code });
-    const result = typeof data === "string" ? data : "";
-    if (error || !result.startsWith("redeemed_")) {
-      setState("error"); setMessage(messages[result] ?? t.redeem.failed);
+    if (!code.trim() || state === "busy") return;
+    setTyped(code); setState("busy"); setMessage("");
+    const result = await redeemCode(code);
+    if (!result.startsWith("redeemed_")) {
+      setState("error"); setMessage(messages[result] ?? r.failed);
       return;
     }
-    setState("ok"); setMessage(daysMessage(result) ?? messages[result] ?? t.redeem.monthly);
-    window.setTimeout(() => window.location.reload(), 1400);
+    const days = redeemedDays(result);
+    const text = days ? r.days(days.tier, days.days) : messages[result] ?? r.monthly;
+    setState("ok"); setMessage(text);
+    if (onDone) onDone(text); else window.setTimeout(() => window.location.reload(), 1400);
   }
 
-  return <form onSubmit={redeem} className="ha-panel p-5">
-    <h2 className="mb-1 flex items-center gap-2 text-[14px] font-bold"><KeyRound size={16} className="text-[var(--ha-cyan)]"/> {t.redeem.title}</h2>
-    <p className="mb-3 text-[12px] text-[var(--ha-muted)]">{t.redeem.hint}</p>
+  return <form onSubmit={redeem} className="ha-panel p-5 text-left">
+    <h2 className="mb-1 flex items-center gap-2 text-[14px] font-bold"><KeyRound size={16} className="text-[var(--ha-cyan)]"/> {r.title}</h2>
+    <p className="mb-3 text-[12px] leading-5 text-[var(--ha-muted)]">{r.hint}</p>
     <div className="flex flex-wrap gap-2">
-      <input value={code} onChange={e => { setCode(e.target.value.toUpperCase()); setState(""); }}
-        placeholder="HA-XXXX-XXXX-XXXX / PROMO" maxLength={24} autoComplete="off" spellCheck={false} aria-label={t.redeem.label}
-        className="min-w-[220px] flex-1 rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 font-mono text-[14px] tracking-wider outline-none focus:border-[var(--ha-cyan)]"/>
-      <button disabled={state === "busy" || state === "ok"} className="ha-btn-primary disabled:opacity-60">
-        {state === "busy" ? <Loader2 size={15} className="animate-spin"/> : state === "ok" ? <Check size={15}/> : null} {t.redeem.submit}
+      <input value={code} onChange={e => { setTyped(e.target.value.toUpperCase()); setState(""); setMessage(""); }}
+        placeholder={r.placeholder} maxLength={24} autoComplete="off" autoCapitalize="characters" spellCheck={false} aria-label={r.label}
+        className="min-w-[180px] flex-1 rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 font-mono text-[14px] tracking-wider outline-none focus:border-[var(--ha-cyan)]"/>
+      <button disabled={state === "busy" || state === "ok" || !code.trim()} className="ha-btn-primary disabled:opacity-60">
+        {state === "busy" ? <Loader2 size={15} className="animate-spin"/> : state === "ok" ? <Check size={15}/> : null} {r.submit}
       </button>
     </div>
     {message && <p role={state === "error" ? "alert" : "status"} className={"mt-2 text-[12px] " + (state === "error" ? "text-[var(--ha-bear)]" : "text-[var(--ha-bull)]")}>{message}</p>}
+    {ask && WHATSAPP && state !== "ok" && <a href={`https://wa.me/${WHATSAPP}?text=${encodeURIComponent(r.askText)}`} target="_blank" rel="noopener noreferrer"
+      className="mt-3 inline-flex min-h-9 items-center gap-1.5 text-[13px] font-semibold text-[var(--ha-cyan)]"><MessageCircle size={15}/>{r.ask}</a>}
   </form>;
 }

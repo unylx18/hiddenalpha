@@ -45,8 +45,9 @@ try {
   for (const [path, marker] of [
     ["/", "Trade dengan rencana"],
     ["/login", "Selamat datang kembali"],
-    ["/signup", "gratis 72 jam"],
-    ["/signup?ref=ABCD234", "7 hari"],
+    ["/signup", "Daftar Hidden Alpha, gratis"],
+    ["/signup?kode=ALPHA3", "ALPHA3"],
+    ["/signup?ref=ABCD234", "3 hari"],
     ["/track-record", "Track record"],
     ["/terms", "Syarat Layanan"],
     ["/privacy", "Kebijakan Privasi"],

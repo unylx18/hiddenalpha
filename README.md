@@ -26,9 +26,10 @@ Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live i
 
 ## Accounts and billing
 
-- A new account claims a **72-hour VIP trial** once (`/api/trial/claim` → `ha_claim_trial`).
-  The length is `TRIAL_HOURS` in `lib/billing/plans.ts` and `ha_private.trial_hours()`.
-- A friend who signs up with a referral link gets **7 days** (`REFERRAL_TRIAL_HOURS` / `ha_private.referral_trial_hours()`).
+- A new account is **free**: Radar and the signal results log. It gets no automatic VIP.
+- **VIP codes** are admin coupons (`free_days`). Up to 7 days of VIP counts as a try-out and is redeemed through
+  `/api/redeem` → `ha_redeem_trial_code`: once per email and per device in 30 days. Share `/signup?kode=CODE`.
+- A friend who signs up with a referral link gets **3 days** (`REFERRAL_TRIAL_HOURS` / `ha_private.referral_trial_hours()`, via `ha_claim_trial`).
   The referrer gets 30 VIP days the first time that friend pays. The referral row is stored
   even if the trial has not started yet, then applied when the trial is granted.
 - Plans: VIP Monthly Rp149.000, VIP Yearly Rp1.490.000, plus VVIP (`lib/billing/plans.ts`).
@@ -38,7 +39,7 @@ Old `/v2/*` and legacy URLs redirect (see `next.config.ts`). Access rules live i
   otherwise end inside that window. If `XENDIT_SECRET_KEY` and `SUPABASE_SERVICE_ROLE_KEY`
   are set, VIP also gets an instant Xendit checkout button.
 - Schema starts at `supabase/migrations/20261202072404_ha_accounts_subscriptions.sql`.
-  Apply `20261224140000_ha_trial_referral_grace.sql` for the 72-hour trial, referral fix, and grace window.
+  `20261224140000_ha_trial_referral_grace.sql` adds the grace window; `20261225120000_ha_vip_codes.sql` replaces the automatic trial with VIP codes.
 
 ## Premium codes (owner)
 

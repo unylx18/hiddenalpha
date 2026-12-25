@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LegalPage, SupportLink } from "@/components/legal/legal-page";
-import { PLANS, REFERRAL_TRIAL_HOURS, TRIAL_HOURS, formatIdr } from "@/lib/billing/plans";
+import { PLANS, REFERRAL_TRIAL_HOURS, formatIdr } from "@/lib/billing/plans";
 
 export const metadata: Metadata = { title: "Syarat Layanan" };
 
@@ -16,20 +16,20 @@ export default function TermsPage() {
     <ul>
       <li>Kamu harus berusia minimal 18 tahun dan cakap hukum untuk membuat perjanjian ini.</li>
       <li>Jaga keamanan login-mu. Kamu bertanggung jawab atas aktivitas di akunmu.</li>
-      <li>Satu orang satu akun. Jangan berbagi akun atau membuat banyak akun untuk memperpanjang trial. Trial hanya diberikan sekali per alamat email, dan tidak diberikan untuk email sekali pakai.</li>
+      <li>Satu orang satu akun. Jangan berbagi akun atau membuat banyak akun untuk memperpanjang trial. Trial tidak diberikan untuk email sekali pakai.</li>
     </ul>
 
     <h2>3. Trial, paket dan pembayaran</h2>
     <ul>
-      <li>Akun baru dapat mencoba fitur VIP gratis selama {TRIAL_HOURS} jam (3 hari), sekali per orang, tanpa data pembayaran. Pendaftaran lewat link referral mendapat {REFERRAL_TRIAL_HOURS / 24} hari. Hidden Alpha dapat menolak trial untuk email sementara atau perangkat dan jaringan yang sudah memakai trial.</li>
-      <li>Setelah trial, akses memerlukan paket berbayar: VIP ({formatIdr(PLANS.monthly.priceIdr)} per bulan atau {formatIdr(PLANS.yearly.priceIdr)} per tahun) atau VVIP ({formatIdr(PLANS.vvip_monthly.priceIdr)} per bulan atau {formatIdr(PLANS.vvip_yearly.priceIdr)} per tahun). Harga sudah termasuk pajak yang berlaku kecuali disebutkan lain.</li>
+      <li>Mendaftar gratis dan membuka Radar serta log hasil sinyal, tanpa data pembayaran. Fitur VIP terbuka dengan paket berbayar, kode VIP, atau link referral ({REFERRAL_TRIAL_HOURS / 24} hari). Lama akses kode VIP tertera saat kode dipakai. Kode memiliki kuota dan tanggal kedaluwarsa, dan kode uji coba hanya bisa dipakai sekali dalam 30 hari per orang dan per perangkat. Hidden Alpha dapat menolak akses gratis untuk email sementara atau perangkat yang sudah memakainya.</li>
+      <li>Setelah masa akses gratis (trial) habis, akses memerlukan paket berbayar: VIP ({formatIdr(PLANS.monthly.priceIdr)} per bulan atau {formatIdr(PLANS.yearly.priceIdr)} per tahun) atau VVIP ({formatIdr(PLANS.vvip_monthly.priceIdr)} per bulan atau {formatIdr(PLANS.vvip_yearly.priceIdr)} per tahun). Harga sudah termasuk pajak yang berlaku kecuali disebutkan lain.</li>
       <li>Pembayaran dilakukan lewat QRIS, transfer bank atau USDT (BEP20) ke rekening/alamat yang tertera di halaman pembayaran, lalu diverifikasi manual oleh admin. Paket aktif setelah pembayaran terverifikasi. Paket tidak diperpanjang otomatis. Membayar sebelum periode berakhir menambah periode baru di atas sisa masa aktif. Pembayaran USDT ke jaringan atau alamat yang salah tidak dapat kami pulihkan.</li>
       <li>Karena kamu bisa mencoba layanan penuh secara gratis sebelum membayar, pembayaran tidak dapat dikembalikan, kecuali diwajibkan hukum atau kami gagal menyediakan layanan yang sudah kamu bayar.</li>
       <li>Kami dapat mengubah harga untuk periode berikutnya. Perubahan tidak berlaku untuk periode yang sudah dibayar.</li>
     </ul>
 
     <h2>4. Program referral</h2>
-    <p>Pengguna yang mendaftar lewat link referral mendapat trial VIP {REFERRAL_TRIAL_HOURS / 24} hari, bukan {TRIAL_HOURS} jam. Pemilik link mendapat 30 hari akses VIP gratis saat pengguna tersebut pertama kali membayar. Referral ke diri sendiri atau penyalahgunaan lain membatalkan hadiah.</p>
+    <p>Pengguna yang mendaftar lewat link referral mendapat trial VIP {REFERRAL_TRIAL_HOURS / 24} hari. Pemilik link mendapat 30 hari akses VIP gratis saat pengguna tersebut pertama kali membayar. Referral ke diri sendiri atau penyalahgunaan lain membatalkan hadiah.</p>
 
     <h2>5. Penggunaan yang dilarang</h2>
     <p>Jangan menjual ulang, mempublikasikan ulang atau menyebarkan sinyal atau konten lain dari layanan (termasuk meneruskan alert Telegram ke grup), melakukan scraping, mengganggu layanan, atau memakainya untuk melanggar hukum.</p>

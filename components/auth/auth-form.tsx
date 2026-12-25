@@ -6,7 +6,7 @@ import { Loader2, Mail } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { authCallbackUrl } from "@/lib/auth/site-url";
 import { googleAuthEnabled } from "@/lib/auth/providers";
-import { trialLength } from "@/lib/billing/plans";
+import { VIP_CODE_KEY } from "@/lib/billing/trial-claim";
 import { useI18n } from "@/components/i18n/provider";
 import type { Dictionary } from "@/lib/i18n/dictionary";
 
@@ -35,8 +35,8 @@ function translateAuthError(message: string, t: Dictionary["auth"]): string {
 
 const input = "w-full rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ha-ink)] outline-none transition placeholder:text-[var(--ha-faint)] focus:border-[var(--ha-cyan)] disabled:opacity-60";
 
-export default function AuthForm({ mode, next, referral }: { mode: Mode; next: string; referral?: string | null }) {
-  const { t, locale } = useI18n();
+export default function AuthForm({ mode, next, referral, code }: { mode: Mode; next: string; referral?: string | null; code?: string | null }) {
+  const { t } = useI18n();
   const a = t.auth;
   const googleOn = googleAuthEnabled();
   const [email, setEmail] = useState("");
@@ -54,6 +54,12 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
     try { window.localStorage.setItem("hiddenalpha:referral", referral); } catch { /* ignore */ }
   }, [referral]);
 
+  // Onboarding fills this in again after the email is confirmed.
+  useEffect(() => {
+    if (!code) return;
+    try { window.localStorage.setItem(VIP_CODE_KEY, code); } catch { /* ignore */ }
+  }, [code]);
+
   useEffect(() => {
     if (!phase || cooldown <= 0) return;
     const id = window.setTimeout(() => setCooldown(c => Math.max(0, c - 1)), 1000);
@@ -62,7 +68,6 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
 
   const callback = (target: string) => authCallbackUrl(window.location.origin, target);
   const afterSignup = "/onboarding";
-  const trialDays = referral ? a.signupInvitedDays : trialLength(locale);
   const locked = busy !== "";
 
   function hold() {
@@ -171,7 +176,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
       <div className="text-center">
         <h2 className="text-[18px] font-bold">{a.checkTitle}</h2>
         <p className="mt-2 text-[13px] leading-6 text-[var(--ha-muted)]">
-          {phase === "confirm" ? a.checkSignup(email, trialDays) : a.checkMagic(email)}
+          {phase === "confirm" ? a.checkSignup(email) : a.checkMagic(email)}
         </p>
         <p className="mt-2 break-all text-[13px] font-semibold text-[var(--ha-ink)]">{email}</p>
         <p className="mt-2 text-[12px] leading-5 text-[var(--ha-faint)]">{a.checkSpam}</p>
@@ -223,7 +228,7 @@ export default function AuthForm({ mode, next, referral }: { mode: Mode; next: s
 
       <button type="submit" disabled={locked} className="ha-btn-primary w-full justify-center py-3 text-[14px] disabled:opacity-60" aria-busy={busy === "password"}>
         {busy === "password" && <Loader2 size={16} className="animate-spin"/>}
-        {busy === "password" ? a.processing : mode === "login" ? a.loginSubmit : a.signupSubmit(trialDays)}
+        {busy === "password" ? a.processing : mode === "login" ? a.loginSubmit : a.signupSubmit}
       </button>
     </form>
 

@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PLANS, REFERRAL_TRIAL_HOURS, TRIAL_HOURS, accessFromSubscription, formatAccessLeft, formatIdr, isPlanId, membershipFromSubscription, trialStage } from "../lib/billing/plans.ts";
+import { PLANS, REFERRAL_TRIAL_HOURS, VIP_CODE_DAYS, accessFromSubscription, formatAccessLeft, formatIdr, isPlanId, membershipFromSubscription, trialStage } from "../lib/billing/plans.ts";
 import { buildExternalId, buildInvoiceBody, isPaidStatus, isValidCallbackToken, parseInvoice, xenditAuthHeader } from "../lib/billing/xendit.ts";
 
 const NOW = Date.parse("2026-12-02T00:00:00Z");
 const iso = (days) => new Date(NOW + days * 86_400_000).toISOString();
 
 test("plans are whole-rupiah and yearly is cheaper per month", () => {
-  assert.equal(TRIAL_HOURS, 72);
-  assert.equal(REFERRAL_TRIAL_HOURS, 168);
+  assert.equal(VIP_CODE_DAYS, 3);
+  assert.equal(REFERRAL_TRIAL_HOURS, 72);
   for (const p of Object.values(PLANS)) assert.ok(Number.isInteger(p.priceIdr) && p.priceIdr > 0);
   assert.ok(PLANS.yearly.priceIdr / 12 < PLANS.monthly.priceIdr);
   assert.ok(PLANS.vvip_yearly.priceIdr / 12 < PLANS.vvip_monthly.priceIdr);
@@ -134,6 +134,7 @@ test("remaining time stays in hours under two days and grace is VIP only", () =>
   assert.equal(trialStage(trial(70)), "welcome");
   assert.equal(trialStage(trial(30)), "mid");
   assert.equal(trialStage(trial(2)), "urgent");
+  assert.equal(trialStage(accessFromSubscription({ plan: "trial", status: "expired", trial_ends_at: null, current_period_end: null }, NOW)), "free");
   const row = {
     plan: "trial", status: "expired", trial_ends_at: iso(-1), current_period_end: null,
     payment_grace_until: new Date(NOW + 2 * 3_600_000).toISOString(), vvip_until: iso(5),

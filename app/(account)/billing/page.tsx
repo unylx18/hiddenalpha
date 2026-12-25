@@ -74,6 +74,8 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       {t.banner.welcome} <b>{formatAccessLeft(a, locale)}</b>
     </p>}
 
+    {!a.hasAccess && <div className="mb-5"><RedeemCode ask/></div>}
+
     <PlanPicker methods={enabled} lifetime={a.tier === "lifetime"} initialTier={tier === "vvip" || account.membership === "vip" && a.tier !== "trial" ? "vvip" : "vip"} whatsapp={whatsapp} online={xenditCheckoutEnabled()}/>
 
     <FeatureTable className="mt-5"/>
@@ -96,7 +98,7 @@ export default async function BillingPage({ searchParams }: { searchParams: Prom
       </table>
     </section>}
 
-    <div className="mt-5"><RedeemCode/></div>
+    {a.hasAccess && <div className="mt-5"><RedeemCode/></div>}
 
     <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-[12px] text-[var(--ha-faint)]">
       <span>{b.support} {whatsapp ? <a href={`https://wa.me/${whatsapp}`} className="text-[var(--ha-cyan)] underline" target="_blank" rel="noopener noreferrer">WhatsApp</a> : <a href={`mailto:${SUPPORT_EMAIL}`} className="text-[var(--ha-cyan)] underline">{SUPPORT_EMAIL}</a>}</span>

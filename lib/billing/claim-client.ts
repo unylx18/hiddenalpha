@@ -1,5 +1,5 @@
 import { createClient } from "@/lib/supabase/client";
-import { isDeviceId, newDeviceId, TRIAL_RESULTS, type TrialResult } from "@/lib/billing/trial-claim";
+import { cleanVipCode, isDeviceId, newDeviceId, TRIAL_RESULTS, VIP_CODE_KEY, type TrialResult } from "@/lib/billing/trial-claim";
 
 const DEVICE_KEY = "hiddenalpha:device";
 export const REFERRAL_KEY = "hiddenalpha:referral";
@@ -41,4 +41,33 @@ export async function claimStoredReferral(): Promise<string | null> {
     try { window.localStorage.removeItem(REFERRAL_KEY); } catch { /* ignore */ }
   }
   return result;
+}
+
+/**
+ * Friend invite, start to finish: record the link, then claim its VIP days.
+ * Returns null when there is no invite to claim, so a normal signup makes no trial call.
+ */
+export async function claimInvite(): Promise<TrialResult | null> {
+  const referral = await claimStoredReferral();
+  return referral === "claimed" || referral === "already_claimed" ? claimTrial() : null;
+}
+
+/** Redeems any code on the server, which also checks this device for short VIP codes. */
+export async function redeemCode(code: string): Promise<string> {
+  try {
+    const res = await fetch("/api/redeem", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, device: browserDeviceId() }),
+    });
+    const j = await res.json().catch(() => ({})) as { result?: string };
+    const result = typeof j.result === "string" ? j.result : "failed";
+    if (result.startsWith("redeemed_")) { try { window.localStorage.removeItem(VIP_CODE_KEY); } catch { /* ignore */ } }
+    return result;
+  } catch { return "failed"; }
+}
+
+/** The code from a /signup?kode= link, kept until it is used. */
+export function storedVipCode(): string {
+  try { return cleanVipCode(window.localStorage.getItem(VIP_CODE_KEY)) ?? ""; } catch { return ""; }
 }

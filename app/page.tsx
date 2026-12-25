@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, BookOpen, Check, LineChart, Radar, Send } from "lucide-react";
 import { getUniverse } from "@/lib/market-data/bybit-universe";
 import { compactUsd, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
-import { PLANS, trialLength, formatIdr } from "@/lib/billing/plans";
+import { PLANS, VIP_CODE_DAYS, formatIdr } from "@/lib/billing/plans";
 import { FEATURE_ROWS } from "@/lib/billing/tiers";
 import { MIN_SIGNALS_FOR_STATS, getEngineOpenCounts, openOnEngines, summarize } from "@/lib/track-record";
 import { ACTIVE_CRYPTO_ENGINES, ACTIVE_GOLD_ENGINES } from "@/lib/trading/v2/signal-feed";
@@ -119,7 +119,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-8 text-[var(--ha-muted)]">{t.home.lede}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">{t.home.trialCta(trialLength(locale))} <ArrowRight size={16}/></Link>
+            <Link href="/signup" className="ha-btn-primary px-6 py-3 text-[15px]">{t.home.trialCta} <ArrowRight size={16}/></Link>
             <Link href="/track-record" className="ha-btn-ghost px-5 py-3 text-[15px]">{t.home.seeTrack}</Link>
           </div>
           <p className="mt-3 text-[13px] text-[var(--ha-faint)]">{t.home.noCard}</p>
@@ -190,7 +190,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
 
     <section id="harga" className="mx-auto max-w-4xl scroll-mt-20 px-5 pb-20">
       <h2 className="mb-2 text-center text-[26px] font-bold tracking-tight">{t.home.priceTitle}</h2>
-      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">{t.home.priceLede(trialLength(locale))}</p>
+      <p className="mb-10 text-center text-[14px] text-[var(--ha-muted)]">{t.home.priceLede(VIP_CODE_DAYS)}</p>
       <div className="grid gap-4 md:grid-cols-2">
         {(["vip", "vvip"] as const).map(tier => {
           const m = PLANS[tier === "vip" ? "monthly" : "vvip_monthly"], y = PLANS[tier === "vip" ? "yearly" : "vvip_yearly"];
@@ -219,9 +219,8 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       <h2 className="mb-8 text-center text-[26px] font-bold tracking-tight">{t.home.faqTitle}</h2>
       <div className="space-y-3">
         {t.home.faqs.map(f => {
-          const q = typeof f.q === "function" ? f.q(trialLength(locale)) : f.q;
-          return <details key={q} className="ha-panel group p-5">
-            <summary className="cursor-pointer list-none text-[14px] font-semibold marker:hidden">{q}</summary>
+          return <details key={f.q} className="ha-panel group p-5">
+            <summary className="cursor-pointer list-none text-[14px] font-semibold marker:hidden">{f.q}</summary>
             <p className="mt-3 text-[13px] leading-6 text-[var(--ha-muted)]">{f.a}</p>
           </details>;
         })}
@@ -232,7 +231,7 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       <div className="ha-panel p-10" data-reveal>
         <Doors className="mx-auto mb-5 h-20 w-20"/>
         <h2 className="text-[24px] font-bold tracking-tight">{t.home.closing}</h2>
-        <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">{t.home.startTrial(trialLength(locale))} <ArrowRight size={16}/></Link>
+        <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">{t.home.startTrial} <ArrowRight size={16}/></Link>
       </div>
     </section>
 
