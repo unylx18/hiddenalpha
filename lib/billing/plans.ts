@@ -17,17 +17,14 @@ export type Plan = {
 };
 
 /**
- * The free trial: VIP access for this many hours, once per person.
- * Must match ha_private.trial_hours() in supabase/migrations.
+ * Signing up is free but does not open VIP. VIP can be tried with a code (an admin coupon,
+ * normally this many days) or through a friend's invite link.
  */
-export const TRIAL_HOURS = 72;
-/** Referred signups get this many hours. Must match ha_private.referral_trial_hours(). */
-export const REFERRAL_TRIAL_HOURS = 168;
+export const VIP_CODE_DAYS = 3;
+/** Invited signups get this many hours of VIP. Must match ha_private.referral_trial_hours(). */
+export const REFERRAL_TRIAL_HOURS = 72;
 /** VIP kept open after a payment proof is submitted. Must match ha_private.payment_grace_hours(). */
 export const PAYMENT_GRACE_HOURS = 2;
-/** Kept for older imports. The trial is measured in hours (72 hours = 3 days). */
-export const TRIAL_DAYS = TRIAL_HOURS / 24;
-export const trialLength = (locale: "id" | "en") => locale === "id" ? `${TRIAL_HOURS} jam` : `${TRIAL_HOURS} hours`;
 export const referralTrialLength = (locale: "id" | "en") => {
   const days = REFERRAL_TRIAL_HOURS / 24;
   return locale === "id" ? `${days} hari` : `${days} days`;
@@ -87,11 +84,12 @@ export type AccessState = {
   grace?: boolean;
 };
 
-export type TrialStage = "grace" | "welcome" | "mid" | "urgent" | "paid" | "winback";
+export type TrialStage = "free" | "grace" | "welcome" | "mid" | "urgent" | "paid" | "winback";
 
 /** Which trial reminder to show. Dismissible stages are welcome and mid. */
 export function trialStage(access: AccessState): TrialStage | null {
-  if (!access.hasAccess) return access.endsAt || access.tier === "none" ? "winback" : null;
+  // Never had VIP: a free account, not a lapsed one.
+  if (!access.hasAccess) return access.endsAt ? "winback" : "free";
   if (access.grace) return "grace";
   if (access.tier === "trial" && access.hoursLeft != null) {
     if (access.hoursLeft <= 6) return "urgent";
@@ -154,7 +152,7 @@ export function membershipFromSubscription(sub: SubscriptionRow | null, now = Da
   return "vip";
 }
 
-/** A signed-in account that has never had a trial or a plan: it may claim the trial once. */
+/** A signed-in account that has never had VIP. An invited friend in this state may still claim the invite days. */
 export function trialClaimable(sub: SubscriptionRow | null): boolean {
   if (!sub) return true;
   return sub.plan === "trial" && !sub.trial_ends_at && !sub.current_period_end && sub.status !== "active" && sub.status !== "trialing";

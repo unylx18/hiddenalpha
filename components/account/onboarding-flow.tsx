@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, BellRing, Check, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { afterOnboardingPath, onboardingFinishKey, type Experience, type Markets } from "@/lib/account/prefs";
-import { claimStoredReferral, claimTrial } from "@/lib/billing/claim-client";
-import { referralTrialLength, trialLength } from "@/lib/billing/plans";
+import { claimInvite } from "@/lib/billing/claim-client";
+import { referralTrialLength } from "@/lib/billing/plans";
 import { DEFAULT_DISCIPLINE_RULES, DISCIPLINE_RULES_STORAGE_KEY } from "@/lib/trading/v2/discipline-rules";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
 import PushToggle from "@/components/account/push-toggle";
+import RedeemCode from "@/components/account/redeem-code";
 import { useI18n } from "@/components/i18n/provider";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { Logo, LogoMark } from "@/components/v2/logo-mark";
@@ -72,12 +73,8 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
       window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: risk }));
     } catch { /* private mode: rules stay at defaults */ }
     try {
-      // Trial first, then the referral, so a running trial can be extended.
-      // The database also accepts the referral before the trial exists.
-      const result = await claimTrial();
-      const referral = await claimStoredReferral();
-      // Only promise a running trial when the server says it started now. A retry keeps the first answer.
-      if (result === "granted") setTrial(referral === "claimed" ? referralTrialLength(locale) : trialLength(locale));
+      // Only an invited friend gets VIP here. A retry keeps the first answer.
+      if (await claimInvite() === "granted") setTrial(b.trialOn(referralTrialLength(locale)));
       const { error: saveError } = await createClient().from("profiles").update({
         onboarding: { markets, experience, riskPercent: risk, alerts },
         onboarded_at: new Date().toISOString(),
@@ -93,7 +90,9 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
   // Full load, so the app reads the finished profile and the new trial.
   const leave = (path: string) => window.location.assign(path);
   const first = name?.trim().split(/\s+/)[0]?.slice(0, 24);
-  const dest = afterOnboardingPath(experience, markets);
+  const wanted = afterOnboardingPath(experience, markets);
+  // Live signals are locked on a free account, so it starts at the guide or the radar.
+  const dest = trial || wanted === "/guide" ? wanted : "/radar";
   const finishLabel = { finishGuide: b.guide, finishRadar: b.radar, finishSignals: b.signals }[onboardingFinishKey(dest)];
   const title = "text-[28px] font-semibold leading-[1.15] tracking-[-.03em] sm:text-[32px]";
   const lead = "mt-2 text-[15px] leading-6 text-[var(--ha-muted)]";
@@ -165,8 +164,9 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
         {!error && !saved && <p role="status" className="mt-6 text-[16px] font-medium text-[var(--ha-muted)]">{b.working}</p>}
         {saved && <>
           <h1 ref={heading} tabIndex={-1} className={"wl-rise mt-6 " + title}>{b.ready}</h1>
-          <p className={"wl-rise " + lead + (trial ? " !text-[var(--ha-bull)]" : "")} style={vars({ "--i": 1 })}>{trial ? b.trialOn(trial) : b.trialOff}</p>
-          <dl className="wl-rise mt-6 divide-y divide-[var(--ha-line)] rounded-2xl border border-[var(--ha-line-strong)] bg-[var(--ha-surface)] px-4 text-[14px]" style={vars({ "--i": 3 })}>
+          <p className={"wl-rise " + lead + (trial ? " !text-[var(--ha-bull)]" : "")} style={vars({ "--i": 1 })}>{trial ?? b.trialOff}</p>
+          {!trial && <div className="wl-rise mt-5" style={vars({ "--i": 2 })}><RedeemCode ask onDone={text => { setTrial(text); buzz(); }}/></div>}
+          <dl className="wl-rise mt-4 divide-y divide-[var(--ha-line)] rounded-2xl border border-[var(--ha-line-strong)] bg-[var(--ha-surface)] px-4 text-[14px]" style={vars({ "--i": 3 })}>
             {[[b.sumMarket, markets ? marketNames[markets][0] : "–"], [b.sumRisk, `${risk.toLocaleString(locale === "id" ? "id-ID" : "en-US")}% ${b.perTrade}`], [b.sumAlert, alerts === "granted" ? b.on : b.off]].map(([k, v]) =>
               <div key={k} className="flex justify-between gap-3 py-3"><dt className="text-[var(--ha-muted)]">{k}</dt><dd className="font-medium">{v}</dd></div>)}
           </dl>
@@ -188,7 +188,8 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
         </div>}
         {step === 4 && saved && <div className="wl-rise grid gap-1" style={vars({ "--i": 5 })}>
           <button type="button" onClick={() => leave(dest)} className="ha-btn-primary wl-big">{finishLabel} <ArrowRight size={19}/></button>
-          {dest !== "/radar" && <button type="button" onClick={() => leave("/radar")} className="min-h-12 text-[15px] font-medium text-[var(--ha-muted)]">{b.orRadar}</button>}
+          {trial && dest !== "/radar" && <button type="button" onClick={() => leave("/radar")} className="min-h-12 text-[15px] font-medium text-[var(--ha-muted)]">{b.orRadar}</button>}
+          {!trial && <a href="/billing" className="flex min-h-12 items-center justify-center text-[15px] font-medium text-[var(--ha-cyan)]">{b.plans}</a>}
         </div>}
       </div>
     </div>

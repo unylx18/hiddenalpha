@@ -11,10 +11,10 @@ export default function PrivacyPage() {
     <ul>
       <li><b className="text-[var(--ha-ink)]">Data akun:</b> alamat email, nama yang kamu berikan, dan jika masuk dengan Google, profil dasar yang dibagikan Google (nama dan email).</li>
       <li><b className="text-[var(--ha-ink)]">Jawaban pengaturan:</b> market yang kamu trade, tingkat pengalaman, dan risiko per trade pilihanmu.</li>
-      <li><b className="text-[var(--ha-ink)]">Data pembayaran:</b> paket, nomor invoice, jumlah, metode pembayaran, nama pengirim, bukti transfer yang kamu upload dan hash transaksi USDT. Bukti transfer disimpan privat dan hanya bisa dilihat kamu dan admin. Untuk mencegah penyalahgunaan trial kami menyimpan hash (bukan data asli) dari email, ID perangkat acak dan alamat IP saat trial diaktifkan.</li>
+      <li><b className="text-[var(--ha-ink)]">Data pembayaran:</b> paket, nomor invoice, jumlah, metode pembayaran, nama pengirim, bukti transfer yang kamu upload dan hash transaksi USDT. Bukti transfer disimpan privat dan hanya bisa dilihat kamu dan admin. Untuk mencegah penyalahgunaan trial kami menyimpan hash (bukan data asli) dari email, ID perangkat acak dan alamat IP saat trial atau kode VIP diaktifkan.</li>
       <li><b className="text-[var(--ha-ink)]">Telegram (opsional):</b> chat ID dan username Telegram jika kamu menghubungkan bot alert.</li>
       <li><b className="text-[var(--ha-ink)]">Referral:</b> siapa yang mengundangmu dan apakah hadiah sudah diberikan.</li>
-      <li><b className="text-[var(--ha-ink)]">Pencegahan penyalahgunaan trial:</b> hash satu arah (SHA-256) dari alamat email yang dinormalkan. Hash ini tidak bisa dibaca kembali menjadi email dan disimpan agar trial hanya diberikan sekali per email.</li>
+      <li><b className="text-[var(--ha-ink)]">Pencegahan penyalahgunaan trial:</b> hash satu arah (SHA-256) dari alamat email yang dinormalkan. Hash ini tidak bisa dibaca kembali menjadi email dan disimpan agar trial dan kode VIP tidak dipakai berulang oleh email yang sama.</li>
       <li><b className="text-[var(--ha-ink)]">Data teknis:</b> log yang diperlukan untuk menjalankan dan mengamankan layanan, seperti alamat IP dan waktu permintaan.</li>
     </ul>
     <p>Jurnal, entri portofolio, watchlist dan aturan risikomu disimpan di browser-mu sendiri, bukan di server kami.</p>

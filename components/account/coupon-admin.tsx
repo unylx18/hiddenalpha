@@ -14,9 +14,9 @@ const label = (c: Pick<CouponRow, "kind" | "value" | "tier">) => c.kind === "per
 /** Admin: named promo codes for social media (discount at checkout, or free days). */
 export default function CouponAdmin({ initial }: { initial: CouponRow[] }) {
   const [rows, setRows] = useState(initial);
-  const [code, setCode] = useState(""), [kind, setKind] = useState<"percent" | "free_days">("percent");
-  const [value, setValue] = useState(20), [tier, setTier] = useState<"any" | "vip" | "vvip">("any");
-  const [maxUses, setMaxUses] = useState(100), [days, setDays] = useState(30), [note, setNote] = useState("");
+  const [code, setCode] = useState(""), [kind, setKind] = useState<"percent" | "free_days">("free_days");
+  const [value, setValue] = useState(3), [tier, setTier] = useState<"any" | "vip" | "vvip">("vip");
+  const [maxUses, setMaxUses] = useState(50), [days, setDays] = useState(7), [note, setNote] = useState("");
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState("");
   const db = () => createClient();
   const reload = async () => { const { data } = await db().rpc("ha_admin_coupons"); if (data) setRows(data as CouponRow[]); };
@@ -35,13 +35,13 @@ export default function CouponAdmin({ initial }: { initial: CouponRow[] }) {
   return <section className="ha-panel mb-6 p-5">
     <h2 className="text-[15px] font-bold">Kupon promo</h2>
     <p className="mt-1 text-[12px] leading-5 text-[var(--ha-muted)]">
-      <b>Diskon</b> dipakai di kolom kupon saat memilih paket (dihitung saat pembayaran disetujui). <b>Hari gratis</b> dipakai di kotak &quot;Punya kode premium?&quot;, langsung aktif.
-      Tiap kupon hanya bisa dipakai sekali per email (variasi titik/plus Gmail dihitung sama).
+      <b>Kode VIP</b> membuka VIP selama beberapa hari. Bagikan link-nya (tombol &quot;Salin link&quot;): kodenya terisi sendiri setelah orang mendaftar. Kode VIP sampai 7 hari hanya bisa dipakai sekali dalam 30 hari per email dan per perangkat.
+      Hari gratis di atas 7 hari atau VVIP dihitung sebagai hadiah: sekali per email, tanpa cek perangkat. <b>Diskon</b> dipakai di kolom kupon saat memilih paket.
     </p>
     <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-      <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="KODE, mis. SOSMED20" maxLength={24} className="ha-input font-mono"/>
-      <select value={kind} onChange={e => { const k = e.target.value as "percent" | "free_days"; setKind(k); setValue(k === "percent" ? 20 : 30); if (k === "free_days" && tier === "any") setTier("vip"); }} className="ha-input">
-        <option value="percent">Diskon %</option><option value="free_days">Gratis hari</option>
+      <input value={code} onChange={e => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ""))} placeholder="KODE, mis. ALPHA3" maxLength={24} className="ha-input font-mono"/>
+      <select value={kind} onChange={e => { const k = e.target.value as "percent" | "free_days"; setKind(k); setValue(k === "percent" ? 20 : 3); setTier(k === "percent" ? "any" : "vip"); }} className="ha-input">
+        <option value="free_days">Kode VIP (gratis hari)</option><option value="percent">Diskon %</option>
       </select>
       <label className="flex items-center gap-2 text-[12px] text-[var(--ha-faint)]">{kind === "percent" ? "Diskon %" : "Jumlah hari"}
         <input type="number" min={1} max={kind === "percent" ? 90 : 365} value={value} onChange={e => setValue(Number(e.target.value))} className="ha-input w-24"/></label>
@@ -67,7 +67,7 @@ export default function CouponAdmin({ initial }: { initial: CouponRow[] }) {
         <td className="py-2 pr-3 tabular-nums">{c.uses}/{c.max_uses}</td>
         <td className="py-2 pr-3 text-[var(--ha-muted)]">{c.expires_at ? new Date(c.expires_at).toLocaleDateString("id-ID") : "—"}</td>
         <td className="py-2 pr-3 text-[var(--ha-muted)]">{c.note ?? ""}</td>
-        <td className="py-2 text-right"><button type="button" onClick={() => void toggle(c)} className="text-[12px] font-semibold text-[var(--ha-cyan)]">{c.active ? "Matikan" : "Aktifkan"}</button></td>
+        <td className="whitespace-nowrap py-2 text-right">{c.kind === "free_days" && <button type="button" onClick={() => void navigator.clipboard.writeText(`${window.location.origin}/signup?kode=${c.code}`).then(() => setMsg(`Link ${c.code} disalin.`))} className="mr-4 text-[12px] font-semibold text-[var(--ha-cyan)]">Salin link</button>}<button type="button" onClick={() => void toggle(c)} className="text-[12px] font-semibold text-[var(--ha-cyan)]">{c.active ? "Matikan" : "Aktifkan"}</button></td>
       </tr>)}</tbody>
     </table></div>}
   </section>;

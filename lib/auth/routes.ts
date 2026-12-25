@@ -15,7 +15,7 @@ export function isGuestOnlyPath(path: string) { return (GUEST_ONLY_PATHS as read
 
 /** Product APIs that consume market data or paid content. */
 export function isProtectedApi(path: string) {
-  return under(path, "/api/v2") || path === "/api/billing/checkout" || path === "/api/trial/claim";
+  return under(path, "/api/v2") || path === "/api/billing/checkout" || path === "/api/trial/claim" || path === "/api/redeem";
 }
 /**
  * APIs that need an active trial or plan, not just a login. Market data (Radar)
