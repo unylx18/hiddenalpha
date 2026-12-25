@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowRight, BellRing, BookOpen, Check, LineChart, Radar, Send, ShieldCheck } from "lucide-react";
+import { ArrowRight, BookOpen, Check, LineChart, Radar, Send } from "lucide-react";
 import { getUniverse } from "@/lib/market-data/bybit-universe";
-import { compactUsd, formatPrice, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
+import { compactUsd, marketPulse, type MarketPulse, type RadarRow } from "@/lib/trading/v2/market-pulse";
 import { PLANS, trialLength, formatIdr } from "@/lib/billing/plans";
 import { FEATURE_ROWS } from "@/lib/billing/tiers";
 import { MIN_SIGNALS_FOR_STATS, getEngineOpenCounts, openOnEngines, summarize } from "@/lib/track-record";
@@ -15,6 +15,12 @@ import { formatJourneyCapital, formatJourneyCompact, formatJourneyRisk } from "@
 import { dictionary, type Dictionary } from "@/lib/i18n/dictionary";
 import { localeTag } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
+import { welcomeCopy } from "@/lib/i18n/welcome-copy";
+import { HeatTiles, PlanDemo, ReplayDemo, StreakDemo } from "@/components/welcome/demos";
+import { Doors } from "@/components/welcome/doors";
+import { WelcomeMotion } from "@/components/welcome/motion";
+import { vars } from "@/components/welcome/vars";
+import "@/components/welcome/welcome.css";
 
 export async function generateMetadata(): Promise<Metadata> {
   const t = dictionary[await getLocale()].home;
@@ -26,8 +32,8 @@ export async function generateMetadata(): Promise<Metadata> {
 export const revalidate = 60;
 
 
-async function liveMarket(): Promise<{ pulse: MarketPulse; top: RadarRow[]; at: number } | null> {
-  try { const u = await getUniverse(); return { pulse: marketPulse(u.rows), top: u.rows.slice(0, 12), at: u.fetchedAt }; }
+async function liveMarket(): Promise<{ pulse: MarketPulse; top: RadarRow[]; strip: RadarRow[]; at: number } | null> {
+  try { const u = await getUniverse(); return { pulse: marketPulse(u.rows), top: u.rows.slice(0, 12), strip: u.rows.slice(12, 30), at: u.fetchedAt }; }
   catch { return null; }
 }
 
@@ -59,13 +65,7 @@ function MarketPreview({ live, t, locale }: { live: Awaited<ReturnType<typeof li
           <div style={{ width: `${up}%` }} className="bg-[var(--ha-bull)]"/><div style={{ width: `${100 - up - down}%` }}/><div style={{ width: `${down}%` }} className="bg-[var(--ha-bear)]"/>
         </div>
         <div className="mt-1.5 flex justify-between text-[11px] tabular-nums"><span className="text-[var(--ha-bull)]">{t.home.up(pulse.advancing)}</span><span className="text-[var(--ha-bear)]">{t.home.down(pulse.declining)}</span></div>
-        <div className="mt-4 grid grid-cols-4 gap-1.5">
-          {top.map(r => <div key={r.symbol} style={{ background: heat(r.change24h) }} className="rounded-lg px-2 py-2.5 text-center">
-            <div className="text-[12px] font-semibold text-white">{r.base}</div>
-            <div className="text-[11px] tabular-nums text-white/80">{r.change24h > 0 ? "+" : ""}{r.change24h.toFixed(2)}%</div>
-            <div className="mt-0.5 text-[10px] tabular-nums text-white/50">{formatPrice(r.price)}</div>
-          </div>)}
-        </div>
+        <HeatTiles coins={top.map(r => ({ symbol: r.symbol, base: r.base, price: r.price, change24h: r.change24h, turnover24h: r.turnover24h, funding: r.funding, high24h: r.high24h, low24h: r.low24h, rangePos: r.rangePos, color: heat(r.change24h) }))}/>
       </div>
     </div>
   </div>;
@@ -91,16 +91,15 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
   const money = (n: number) => "$" + Math.round(n).toLocaleString("en-US");
   const journeyLabel = t.capital.journeyStat(formatJourneyCompact(locale));
   const telegramOn = telegramAlertsEnabled();
+  const w = welcomeCopy[locale];
+  // Risk and signals have their own playable sections; the grid holds the rest.
   const features = [
-    t.home.features[0], t.home.features[1], t.home.features[2], t.home.features[3],
-    ...(telegramOn ? [{ title: t.home.telegramTitle, body: t.home.telegramOn }] : []),
-    t.home.features[4],
+    { ...t.home.features[0], Icon: Radar }, { ...t.home.features[1], Icon: LineChart }, { ...t.home.features[4], Icon: BookOpen },
+    ...(telegramOn ? [{ title: t.home.telegramTitle, body: t.home.telegramOn, Icon: Send }] : []),
   ];
-  const featureIcons = telegramOn
-    ? [Radar, LineChart, ShieldCheck, BellRing, Send, BookOpen]
-    : [Radar, LineChart, ShieldCheck, BellRing, BookOpen];
+  const demos = [{ copy: w.plan, demo: <PlanDemo/> }, { copy: w.replay, demo: <ReplayDemo/> }, { copy: w.streak, demo: <StreakDemo/> }];
 
-  return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
+  return <WelcomeMotion className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <SiteHeader/>
 
     {deleted && <p role="status" className="mx-auto mt-4 max-w-4xl rounded-lg border border-[var(--ha-line-strong)] px-4 py-3 text-center text-[13px] text-[var(--ha-muted)]">{t.home.deleted}</p>}
@@ -109,11 +108,14 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       <div aria-hidden className="pointer-events-none absolute inset-0 [background-image:radial-gradient(900px_460px_at_30%_-15%,rgba(34,200,245,.14),transparent)]"/>
       <div className="relative mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-16 lg:grid-cols-[1.05fr_1fr] lg:pt-24">
         <div>
+          <div className="wl-mark mb-6"><Doors className="h-full w-full"/></div>
           <p className="mb-5 inline-flex items-center gap-2 rounded-full border border-[var(--ha-line-strong)] px-3 py-1 text-[12px] font-medium text-[var(--ha-muted)]">
             <span className="ha-live-dot"/>{live ? t.home.pairsLive(live.pulse.pairs) : t.home.terminalFallback}
           </p>
           <h1 className="text-[40px] font-semibold leading-[1.05] tracking-[-0.03em] sm:text-[56px]">
-            {t.home.hero1}<br/>{t.home.hero2}<br/><span className="text-[var(--ha-cyan)]">{t.home.heroAccent}</span>
+            <span className="wl-rise block" style={vars({ "--i": 1 })}>{t.home.hero1}</span>
+            <span className="wl-rise block" style={vars({ "--i": 2 })}>{t.home.hero2}</span>
+            <span className="wl-rise block text-[var(--ha-cyan)]" style={vars({ "--i": 4 })}>{t.home.heroAccent}</span>
           </h1>
           <p className="mt-6 max-w-xl text-[17px] leading-8 text-[var(--ha-muted)]">{t.home.lede}</p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
@@ -126,8 +128,12 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       </div>
     </section>
 
-    <section id="track-record" className="mx-auto max-w-5xl scroll-mt-20 px-5 pb-16">
-      <div className="ha-panel p-6">
+    {live && <div className="wl-strip" data-live aria-hidden="true"><div>
+      {[0, 1].flatMap(copy => live.strip.map(r => <span key={copy + r.symbol}><b className="font-semibold">{r.base}</b><i className={"not-italic " + (r.change24h >= 0 ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{r.change24h > 0 ? "+" : ""}{r.change24h.toFixed(2)}%</i></span>))}
+    </div></div>}
+
+    <section id="track-record" className="mx-auto max-w-5xl scroll-mt-20 px-5 pb-10 pt-16">
+      <div className="ha-panel p-6" data-reveal>
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="text-[18px] font-bold">{t.home.trackTitle}</h2>
@@ -158,13 +164,22 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
       </div>
     </section>
 
-    <section className="mx-auto max-w-6xl px-5 pb-20">
-      <h2 className="mb-2 text-center text-[30px] font-semibold tracking-[-0.02em]">{t.home.featuresTitle}</h2>
-      <p className="mb-10 text-center text-[15px] text-[var(--ha-muted)]">{t.home.featuresLede}</p>
+    <section className="mx-auto max-w-6xl overflow-x-clip px-5">
+      {demos.map(({ copy, demo }, i) => <div key={copy.title[0]} className={"wl-block " + (i % 2 ? "wl-flip" : "")}>
+        <div data-reveal>
+          <h2 className="wl-h2">{copy.title[0]}<br/><em>{copy.title[1]}</em></h2>
+          <p className="mt-4 max-w-[46ch] text-[16px] leading-7 text-[var(--ha-muted)]">{copy.lede}</p>
+        </div>
+        <div data-reveal>{demo}</div>
+      </div>)}
+    </section>
+
+    <section className="mx-auto max-w-6xl px-5 pb-20 pt-12">
+      <h2 className="mb-2 text-center text-[30px] font-semibold tracking-[-0.02em]">{w.more.title}</h2>
+      <p className="mb-10 text-center text-[15px] text-[var(--ha-muted)]">{w.more.lede}</p>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {features.map((f, i) => {
-          const Icon = featureIcons[i];
-          return <div key={f.title} className="ha-panel p-5">
+        {features.map(({ Icon, ...f }) => {
+          return <div key={f.title} className="ha-panel p-5" data-reveal>
             <Icon size={20} className="text-[var(--ha-cyan)]"/>
             <h3 className="mt-3 text-[15px] font-semibold">{f.title}</h3>
             <p className="mt-1.5 text-[13px] leading-6 text-[var(--ha-muted)]">{f.body}</p>
@@ -214,12 +229,13 @@ export default async function LandingPage({ searchParams }: { searchParams: Prom
     </section>
 
     <section className="mx-auto max-w-4xl px-5 pb-20 text-center">
-      <div className="ha-panel p-10">
+      <div className="ha-panel p-10" data-reveal>
+        <Doors className="mx-auto mb-5 h-20 w-20"/>
         <h2 className="text-[24px] font-bold tracking-tight">{t.home.closing}</h2>
         <Link href="/signup" className="ha-btn-primary mt-6 px-6 py-3 text-[15px]">{t.home.startTrial(trialLength(locale))} <ArrowRight size={16}/></Link>
       </div>
     </section>
 
     <SiteFooter/>
-  </div>;
+  </WelcomeMotion>;
 }

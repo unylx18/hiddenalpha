@@ -1,51 +1,56 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, BellRing, Check, Loader2, Target } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BellRing, Check, ShieldCheck } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
-import { afterOnboardingPath, onboardingFinishKey } from "@/lib/account/prefs";
+import { afterOnboardingPath, onboardingFinishKey, type Experience, type Markets } from "@/lib/account/prefs";
 import { claimStoredReferral, claimTrial } from "@/lib/billing/claim-client";
+import { referralTrialLength, trialLength } from "@/lib/billing/plans";
 import { DEFAULT_DISCIPLINE_RULES, DISCIPLINE_RULES_STORAGE_KEY } from "@/lib/trading/v2/discipline-rules";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
-import { AuthShell } from "@/components/auth/auth-shell";
 import PushToggle from "@/components/account/push-toggle";
 import { useI18n } from "@/components/i18n/provider";
+import { LanguageSwitcher } from "@/components/i18n/language-switcher";
+import { Logo, LogoMark } from "@/components/v2/logo-mark";
+import { StreakDemo, useWelcomeCopy } from "@/components/welcome/demos";
+import { IntroScene, RevealDoors } from "@/components/welcome/doors";
+import { vars } from "@/components/welcome/vars";
+import "@/components/welcome/welcome.css";
 
-type Markets = "crypto" | "forex" | "both";
-type Experience = "new" | "intermediate" | "experienced";
-
-/** Everyone starts at 1% per trade. It can be changed in the Risk Calculator. */
+/** Everyone starts at 1% per trade. The slider changes it here, the Risk Calculator later. */
 const DEFAULT_RISK = 1;
+const buzz = () => { try { navigator.vibrate?.(8); } catch { /* not supported */ } };
 
-function Choice<T extends string>({ value, current, onPick, title, hint }: {
-  value: T; current: T | null; onPick: (v: T) => void; title: string; hint: string;
-}) {
-  const on = current === value;
-  return <button type="button" aria-pressed={on} onClick={() => onPick(value)}
-    className={"flex w-full min-w-0 items-start gap-3 rounded-xl border px-4 py-2.5 text-left transition " +
-      (on ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan-soft)]" : "border-[var(--ha-line)] bg-[var(--ha-surface)] hover:border-[var(--ha-line-strong)]")}>
-    <span className={"mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border " + (on ? "border-[var(--ha-cyan)] bg-[var(--ha-cyan)] text-[#03121c]" : "border-[var(--ha-line-strong)]")}>
-      {on && <Check size={12} strokeWidth={3}/>}
-    </span>
-    <span className="min-w-0 flex-1">
-      <span className="block break-words text-[14px] font-semibold">{title}</span>
-      <span className="mt-0.5 block break-words text-[12px] leading-5 text-[var(--ha-muted)]">{hint}</span>
-    </span>
-  </button>;
-}
+/** Small candle groups that wake up when their market is picked. Decorative. */
+const MINI: Record<Markets, readonly (readonly [number, number, string])[]> = {
+  crypto: [[26, 9, "#ff5a66"], [34, -4, "#22d38a"], [20, -12, "#22d38a"], [38, 2, "#ff5a66"], [30, -9, "#22d38a"]],
+  forex: [[18, 9, "#f5b942"], [20, 5, "#f5b942"], [22, 1, "#f5b942"], [22, -4, "#f5b942"], [24, -8, "#f5b942"]],
+  both: [[30, 7, "#22c8f5"], [22, -6, "#f5b942"], [36, 2, "#22c8f5"], [24, -8, "#f5b942"], [32, -3, "#22c8f5"]],
+};
 
 export default function OnboardingFlow({ userId, name }: { userId: string; name: string | null }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const o = t.onboarding;
+  const w = useWelcomeCopy(), b = w.ob;
   const telegramOn = telegramAlertsEnabled();
   const bot = (process.env.NEXT_PUBLIC_TELEGRAM_BOT_USERNAME ?? "").replace(/^@/, "");
+  /** 0 intro, 1 market, 2 risk, 3 alerts, 4 result */
   const [step, setStep] = useState(0);
+  const [back, setBack] = useState(false);
+  const [risk, setRisk] = useState(DEFAULT_RISK);
+  const [trial, setTrial] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
   const [markets, setMarkets] = useState<Markets | null>(null);
   const [experience, setExperience] = useState<Experience | null>(null);
   const [alerts, setAlerts] = useState<NotificationPermission | "unsupported">(
     typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  const heading = useRef<HTMLHeadingElement>(null);
+  // Move keyboard and screen reader users to the new question.
+  useEffect(() => { if (step > 0) { window.scrollTo(0, 0); heading.current?.focus({ preventScroll: true }); } }, [step, saved]);
+  function go(next: number) { setBack(next < step); setError(""); setStep(next); buzz(); }
 
   async function enableAlerts() {
     if (typeof Notification === "undefined") return;
@@ -59,89 +64,133 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
   }
 
   async function finish() {
+    if (saving) return;
     setSaving(true); setError("");
-    const dest = afterOnboardingPath(experience, markets);
+    // Keep the doors shut long enough to read, even on a fast connection.
+    const pause = new Promise(resolve => window.setTimeout(resolve, 1400));
     try {
-      window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: DEFAULT_RISK }));
+      window.localStorage.setItem(DISCIPLINE_RULES_STORAGE_KEY, JSON.stringify({ ...DEFAULT_DISCIPLINE_RULES, maxRiskPercent: risk }));
     } catch { /* private mode: rules stay at defaults */ }
-    // Trial first, then the referral, so a running trial can be extended.
-    // The database also accepts the referral before the trial exists.
-    await claimTrial();
-    await claimStoredReferral();
-    const db = createClient();
-    const { error } = await db.from("profiles").update({
-      onboarding: { markets, experience, riskPercent: DEFAULT_RISK, alerts },
-      onboarded_at: new Date().toISOString(),
-    }).eq("id", userId);
-    if (error) { setSaving(false); setError(o.saveFailed); return; }
-    window.location.assign(dest);
+    try {
+      // Trial first, then the referral, so a running trial can be extended.
+      // The database also accepts the referral before the trial exists.
+      const result = await claimTrial();
+      const referral = await claimStoredReferral();
+      // Only promise a running trial when the server says it started now. A retry keeps the first answer.
+      if (result === "granted") setTrial(referral === "claimed" ? referralTrialLength(locale) : trialLength(locale));
+      const { error: saveError } = await createClient().from("profiles").update({
+        onboarding: { markets, experience, riskPercent: risk, alerts },
+        onboarded_at: new Date().toISOString(),
+      }).eq("id", userId);
+      if (saveError) { setError(o.saveFailed); return; }
+      await pause;
+      setSaved(true);
+      try { navigator.vibrate?.([12, 60, 20]); } catch { /* not supported */ }
+    } catch { setError(o.saveFailed); }
+    finally { setSaving(false); }
   }
 
-  const steps = o.steps;
-  const canNext = step === 0 ? Boolean(markets && experience) : true;
-  const first = name?.split(" ")[0];
+  // Full load, so the app reads the finished profile and the new trial.
+  const leave = (path: string) => window.location.assign(path);
+  const first = name?.trim().split(/\s+/)[0]?.slice(0, 24);
   const dest = afterOnboardingPath(experience, markets);
-  const finishLabel = o[onboardingFinishKey(dest)];
+  const finishLabel = { finishGuide: b.guide, finishRadar: b.radar, finishSignals: b.signals }[onboardingFinishKey(dest)];
+  const title = "text-[28px] font-semibold leading-[1.15] tracking-[-.03em] sm:text-[32px]";
+  const lead = "mt-2 text-[15px] leading-6 text-[var(--ha-muted)]";
+  const marketNames: Record<Markets, [string, string]> = { crypto: [o.crypto, o.cryptoHint], forex: [o.forex, o.forexHint], both: [o.both, o.bothHint] };
+  const levels: [Experience, string, string][] = [["new", o.new, o.newHint], ["intermediate", o.mid, o.midHint], ["experienced", o.experienced, o.experiencedHint]];
 
-  return <AuthShell roomy title={first ? o.hello(first) : o.welcome}
-    subtitle={o.subtitle}>
-    <ol className="mb-5 flex items-center justify-center gap-2" aria-label={o.progress}>
-      {steps.map((s, i) => <li key={s} className="flex items-center gap-2">
-        <span className={"flex h-6 w-6 items-center justify-center rounded-full text-[11px] font-bold " +
-          (i < step ? "bg-[var(--ha-bull)] text-[#03121c]" : i === step ? "bg-[var(--ha-cyan)] text-[#03121c]" : "border border-[var(--ha-line-strong)] text-[var(--ha-faint)]")}>
-          {i < step ? <Check size={12} strokeWidth={3}/> : i + 1}</span>
-        <span className={"text-[12px] " + (i === step ? "font-semibold text-[var(--ha-ink)]" : "text-[var(--ha-faint)]")}>{s}</span>
-        {i < steps.length - 1 && <span className="mx-1 h-px w-6 bg-[var(--ha-line-strong)]"/>}
-      </li>)}
-    </ol>
+  return <main className="wl-ob" style={vars({ "--step": step })}>
+    <div className="mx-auto flex min-h-[100svh] max-w-lg flex-col px-5 pt-[max(1.25rem,env(safe-area-inset-top))]">
+      {step === 0 && <header className="flex items-center justify-between"><Logo size={32}/><LanguageSwitcher compact/></header>}
+      {step > 0 && step < 4 && <div className="mb-6 flex items-center gap-4">
+        <button type="button" onClick={() => go(step - 1)} aria-label={o.back} className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-[var(--ha-muted)]"><ArrowLeft size={21}/></button>
+        <div role="progressbar" aria-label={o.progress} aria-valuemin={1} aria-valuemax={3} aria-valuenow={step} aria-valuetext={b.stepOf(step)} className="wl-track">{[1, 2, 3].map(n => <span key={n} data-on={n <= step}/>)}</div>
+        <span aria-hidden="true" className="text-[13px] tabular-nums text-[var(--ha-muted)]">{step}/3</span>
+      </div>}
 
-    <div className="ha-panel p-5">
-      {step === 0 && <div className="space-y-5">
-        <div>
-          <h2 className="mb-2.5 flex items-center gap-2 text-[13px] font-bold"><Target size={15} className="text-[var(--ha-cyan)]"/> {o.marketsTitle}</h2>
-          <div className="grid gap-2">
-            <Choice value="crypto" current={markets} onPick={setMarkets} title={o.crypto} hint={o.cryptoHint}/>
-            <Choice value="forex" current={markets} onPick={setMarkets} title={o.forex} hint={o.forexHint}/>
-            <Choice value="both" current={markets} onPick={setMarkets} title={o.both} hint={o.bothHint}/>
-          </div>
-        </div>
-        <div>
-          <h2 className="mb-2.5 text-[13px] font-bold">{o.experience}</h2>
-          <div className="@container">
-            <div className="grid grid-cols-1 gap-2 @min-[40rem]:grid-cols-3">
-              <Choice value="new" current={experience} onPick={setExperience} title={o.new} hint={o.newHint}/>
-              <Choice value="intermediate" current={experience} onPick={setExperience} title={o.mid} hint={o.midHint}/>
-              <Choice value="experienced" current={experience} onPick={setExperience} title={o.experienced} hint={o.experiencedHint}/>
-            </div>
-          </div>
+      {step === 0 && <div className="flex flex-1 flex-col text-center">
+        <div className="flex flex-1 items-center justify-center"><IntroScene t={w}/></div>
+        <div className="pb-6">
+          <p className="wl-rise mb-2 text-[15px] font-medium text-[var(--ha-cyan)]">{first ? o.hello(first) : o.welcome}</p>
+          <h1 className={"wl-rise " + title} style={vars({ "--i": 1 })}>{b.introTitle}</h1>
+          <p className={"wl-rise mx-auto max-w-sm " + lead} style={vars({ "--i": 2 })}>{b.introBody}</p>
         </div>
       </div>}
 
-      {step === 1 && <div>
-        <h2 className="mb-1 flex items-center gap-2 text-[13px] font-bold"><BellRing size={15} className="text-[var(--ha-cyan)]"/> {o.alertTitle}</h2>
-        <p className="mb-4 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertBody}</p>
-        {alerts === "granted"
-          ? <p className="flex items-center gap-2 rounded-lg border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-3 py-2.5 text-[13px] text-[var(--ha-bull)]"><Check size={15}/> {o.alertOn}</p>
-          : alerts === "unsupported"
-            ? <p className="text-[12px] text-[var(--ha-muted)]">{o.alertUnsupported}</p>
-            : <button type="button" onClick={enableAlerts} className="ha-btn-ghost w-full justify-center py-3"><BellRing size={15}/> {o.enable}</button>}
-        {alerts === "denied" && <p className="mt-2 text-[11px] text-[var(--ha-warn)]">{o.alertDenied}</p>}
-        <div className="mt-4"><PushToggle/></div>
-        {telegramOn && bot && <button type="button" onClick={() => void connectTelegram()} className="ha-btn-ghost mt-3 w-full justify-center py-3">{o.connectTelegram}</button>}
-        {telegramOn && <p className="mt-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertTelegram}</p>}
-        <div className="mt-5 rounded-lg border border-[var(--ha-line)] p-3 text-[11px] leading-5 text-[var(--ha-muted)]">
-          {o.legal} <a href="/risk-disclosure" className="text-[var(--ha-cyan)] underline">{o.riskLink}</a>.
-        </div>
+      {step > 0 && step < 4 && <div key={step} className="wl-step flex-1 pb-6" data-back={back}>
+        {step === 1 && <>
+          <h1 ref={heading} tabIndex={-1} className={title}>{b.marketTitle}</h1>
+          <p className={lead}>{b.marketBody}</p>
+          <div className="mt-6 grid gap-3">
+            {(["crypto", "forex", "both"] as const).map(m => <button key={m} type="button" aria-pressed={markets === m} onClick={() => { setMarkets(m); buzz(); }} className="wl-pick">
+              <span className="wl-mini" aria-hidden="true">{MINI[m].map(([h, y, c], i) => <i key={i} style={vars({ "--h": `${h}px`, "--y": `${y}px`, "--c": c, "--i": i })}/>)}</span>
+              <span className="min-w-0"><span className="block text-[17px] font-semibold">{marketNames[m][0]}</span><span className="mt-0.5 block text-[13px] leading-5 text-[var(--ha-muted)]">{marketNames[m][1]}</span></span>
+              <span className="wl-tick" aria-hidden="true"><Check size={15} strokeWidth={3}/></span>
+            </button>)}
+          </div>
+        </>}
+
+        {step === 2 && <>
+          <h1 ref={heading} tabIndex={-1} className={title}>{b.riskTitle}</h1>
+          <p className={lead}>{b.riskBody}</p>
+          <div role="group" aria-label={o.experience} className="mt-5 grid grid-cols-3 gap-2">
+            {levels.map(([key, label, hint]) => <button key={key} type="button" aria-pressed={experience === key} onClick={() => { setExperience(key); buzz(); }} className="wl-level-pick">
+              <span className="block text-[12px] font-semibold sm:text-[13px]">{label}</span><span className="block text-[11px] leading-4 text-[var(--ha-muted)]">{hint}</span></button>)}
+          </div>
+          <div className="mt-4 rounded-[22px] border border-[var(--ha-line-strong)] bg-[var(--ha-surface)] p-4"><StreakDemo bare max={5} risk={risk} onRisk={setRisk}/></div>
+          <p className="mt-3 text-center text-[12px] leading-5 text-[var(--ha-muted)]">{b.riskSaved}</p>
+        </>}
+
+        {step === 3 && <>
+          <div className="wl-phone" aria-hidden="true"><div className="wl-note"><LogoMark compact framed className="h-8 w-8 shrink-0"/><span className="min-w-0"><b>{b.sampleSignal}</b><small>{b.samplePlan}</small></span></div></div>
+          <h1 ref={heading} tabIndex={-1} className={"text-center " + title}>{b.alertTitle}</h1>
+          <p className={"mb-5 text-center " + lead}>{o.alertBody}</p>
+          {alerts === "granted"
+            ? <p className="wl-swap flex items-center gap-2 rounded-xl border border-[var(--ha-bull-line)] bg-[var(--ha-bull-soft)] px-4 py-3 text-[14px] text-[var(--ha-bull)]"><Check size={16}/> {o.alertOn}</p>
+            : alerts === "unsupported"
+              ? <p className="text-[13px] text-[var(--ha-muted)]">{o.alertUnsupported}</p>
+              : <button type="button" onClick={enableAlerts} className="ha-btn-ghost wl-big"><BellRing size={17}/> {o.enable}</button>}
+          {alerts === "denied" && <p className="mt-2 text-[12px] text-[var(--ha-warn)]">{o.alertDenied}</p>}
+          <div className="mt-3"><PushToggle/></div>
+          {telegramOn && bot && <button type="button" onClick={() => void connectTelegram()} className="ha-btn-ghost wl-big mt-3">{o.connectTelegram}</button>}
+          {telegramOn && <p className="mt-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertTelegram}</p>}
+          <p className="mt-5 text-[12px] leading-5 text-[var(--ha-muted)]">{o.legal} <a href="/risk-disclosure" className="text-[var(--ha-cyan)] underline">{o.riskLink}</a>.</p>
+          {error && <p role="alert" className="mt-3 text-[13px] text-[var(--ha-bear)]">{error}</p>}
+        </>}
       </div>}
 
-      {error && <p role="alert" className="mt-4 text-[12px] text-[var(--ha-bear)]">{error}</p>}
-      <div className="mt-6 flex items-center justify-between gap-3">
-        {step > 0 ? <button type="button" onClick={() => setStep(step - 1)} className="ha-btn-ghost"><ArrowLeft size={15}/> {o.back}</button> : <span/>}
-        {step < 1
-          ? <button type="button" disabled={!canNext} onClick={() => setStep(step + 1)} className="ha-btn-primary disabled:opacity-40">{o.next} <ArrowRight size={15}/></button>
-          : <button type="button" disabled={saving} onClick={finish} className="ha-btn-primary disabled:opacity-60">
-              {saving ? <Loader2 size={15} className="animate-spin"/> : null} {finishLabel} <ArrowRight size={15}/></button>}
+      {step === 4 && <div className="flex flex-1 flex-col justify-center py-8 text-center" aria-live="polite">
+        {!error && <RevealDoors open={saved}/>}
+        {!error && !saved && <p role="status" className="mt-6 text-[16px] font-medium text-[var(--ha-muted)]">{b.working}</p>}
+        {saved && <>
+          <h1 ref={heading} tabIndex={-1} className={"wl-rise mt-6 " + title}>{b.ready}</h1>
+          <p className={"wl-rise " + lead + (trial ? " !text-[var(--ha-bull)]" : "")} style={vars({ "--i": 1 })}>{trial ? b.trialOn(trial) : b.trialOff}</p>
+          <dl className="wl-rise mt-6 divide-y divide-[var(--ha-line)] rounded-2xl border border-[var(--ha-line-strong)] bg-[var(--ha-surface)] px-4 text-[14px]" style={vars({ "--i": 3 })}>
+            {[[b.sumMarket, markets ? marketNames[markets][0] : "–"], [b.sumRisk, `${risk.toLocaleString(locale === "id" ? "id-ID" : "en-US")}% ${b.perTrade}`], [b.sumAlert, alerts === "granted" ? b.on : b.off]].map(([k, v]) =>
+              <div key={k} className="flex justify-between gap-3 py-3"><dt className="text-[var(--ha-muted)]">{k}</dt><dd className="font-medium">{v}</dd></div>)}
+          </dl>
+        </>}
+        {error && <p role="alert" className="rounded-2xl border border-[var(--ha-bear-line)] bg-[var(--ha-bear-soft)] p-4 text-[15px] leading-6">{error}</p>}
+      </div>}
+
+      <div className="sticky bottom-0 z-10 -mx-5 mt-auto bg-gradient-to-t from-[var(--ha-bg)] via-[var(--ha-bg)] to-transparent px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-6">
+        {step === 0 && <>
+          <button type="button" onClick={() => go(1)} className="ha-btn-primary wl-big">{b.start} <ArrowRight size={19}/></button>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-[13px] text-[var(--ha-muted)]"><ShieldCheck size={15} className="text-[var(--ha-cyan)]"/>{b.minute}</p>
+        </>}
+        {step === 1 && <button type="button" disabled={!markets} onClick={() => go(2)} className="ha-btn-primary wl-big">{o.next} <ArrowRight size={19}/></button>}
+        {step === 2 && <button type="button" disabled={!experience} onClick={() => go(3)} className="ha-btn-primary wl-big">{o.next} <ArrowRight size={19}/></button>}
+        {step === 3 && <button type="button" onClick={() => { go(4); void finish(); }} className="ha-btn-primary wl-big">{b.see} <ArrowRight size={19}/></button>}
+        {step === 4 && error && <div className="flex gap-3">
+          <button type="button" onClick={() => go(3)} className="ha-btn-ghost px-5">{o.back}</button>
+          <button type="button" disabled={saving} onClick={() => void finish()} className="ha-btn-primary wl-big flex-1">{b.retry}</button>
+        </div>}
+        {step === 4 && saved && <div className="wl-rise grid gap-1" style={vars({ "--i": 5 })}>
+          <button type="button" onClick={() => leave(dest)} className="ha-btn-primary wl-big">{finishLabel} <ArrowRight size={19}/></button>
+          {dest !== "/radar" && <button type="button" onClick={() => leave("/radar")} className="min-h-12 text-[15px] font-medium text-[var(--ha-muted)]">{b.orRadar}</button>}
+        </div>}
       </div>
     </div>
-  </AuthShell>;
+  </main>;
 }
