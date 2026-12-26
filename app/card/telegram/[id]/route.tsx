@@ -129,6 +129,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
           <div style={{ display: "flex", fontSize: 36, marginTop: 4, ...bold(INK, 0.9) }}>{v}</div>
         </div>)}
       </div>
+      <div style={{ display: "flex", justifyContent: "center", marginTop: 22, fontSize: 23, color: MUTED }}>Bukan ajakan membeli atau menjual. Keputusan dan risiko ada di tanganmu.</div>
     </div>,
     { width: 1080, height: 1080, headers: { "Cache-Control": "private, no-store" } },
   );
