@@ -5,6 +5,7 @@ import { Check, Copy, Download, Gift, Languages, Loader2, Send, Trash2, UserRoun
 import { createClient } from "@/lib/supabase/client";
 import { LanguageSwitcher } from "@/components/i18n/language-switcher";
 import { useI18n } from "@/components/i18n/provider";
+import TelegramConnect from "@/components/account/telegram-connect";
 
 const input = "w-full rounded-lg border border-[var(--ha-line-strong)] bg-[var(--ha-bg)] px-3.5 py-2.5 text-[14px] text-[var(--ha-ink)] outline-none focus:border-[var(--ha-cyan)]";
 
@@ -26,7 +27,6 @@ export default function AccountSettings(props: {
   const [copied, setCopied] = useState(false);
   const [tg, setTg] = useState(props.telegram);
   const [tgBusy, setTgBusy] = useState(false);
-  const [tgError, setTgError] = useState("");
   const [exporting, setExporting] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [deleting, setDeleting] = useState(false);
@@ -43,20 +43,6 @@ export default function AccountSettings(props: {
 
   async function copyReferral() {
     try { await navigator.clipboard.writeText(referralLink); setCopied(true); setTimeout(() => setCopied(false), 1800); } catch { /* ignore */ }
-  }
-
-  async function connectTelegram() {
-    if (!props.telegramBot) return;
-    setTgBusy(true); setTgError("");
-    const { data, error } = await createClient().rpc("ha_telegram_link_code");
-    setTgBusy(false);
-    if (error || typeof data !== "string") { setTgError(a.linkFailed); return; }
-    window.open(`https://t.me/${props.telegramBot}?start=${data}`, "_blank", "noopener");
-  }
-
-  async function refreshTelegram() {
-    const { data } = await createClient().from("telegram_links").select("username,linked_at").eq("user_id", props.userId).maybeSingle();
-    setTg(data ? { username: data.username, linkedAt: data.linked_at } : null);
   }
 
   async function disconnectTelegram() {
@@ -142,13 +128,8 @@ export default function AccountSettings(props: {
         </div>
         : <div className="space-y-3">
           <p className="text-[13px] leading-6 text-[var(--ha-muted)]">{a.telegramBody}</p>
-          <div className="flex flex-wrap gap-2">
-            <button onClick={connectTelegram} disabled={tgBusy} className="ha-btn-primary">
-              {tgBusy ? <Loader2 size={14} className="animate-spin"/> : <Send size={14}/>} {a.connect}</button>
-            <button onClick={refreshTelegram} className="ha-btn-ghost">{a.alreadyStarted}</button>
-          </div>
+          <TelegramConnect userId={props.userId} bot={props.telegramBot} onLinked={setTg}/>
           <p className="text-[11px] text-[var(--ha-faint)]">{a.telegramHint}</p>
-          {tgError && <p className="text-[12px] text-[var(--ha-bear)]">{tgError}</p>}
         </div>}
     </Card> : null}
 

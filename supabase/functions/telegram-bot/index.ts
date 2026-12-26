@@ -137,38 +137,55 @@ const usd = (v: number) => {
   return `${v > 0 ? "+" : v < 0 ? "-" : ""}$${a.toLocaleString("en-US", { maximumFractionDigits: a >= 100 ? 0 : 2 })}`;
 };
 
-/** The public $30,000 journey (same rule as the website): 1% of equity at entry, compounding. */
-async function journeyFor(id: string, engine = "") {
-  // Crypto and gold each run their own $30,000 journey.
-  const gold = engine.startsWith("gold-");
-  const engines = Object.keys(CATEGORY).filter(e => e.startsWith("gold-") === gold).join(",");
-  const rows = await (await rest(`ha_signals?select=id,result_r,signal_at,filled_at,closed_at&source=eq.live&engine=in.(${engines})&status=in.(WIN,LOSS,TIMEOUT)&order=closed_at.asc&limit=5000`)).json() as
-    { id: string; result_r: number | null; signal_at: string; filled_at: string | null; closed_at: string | null }[];
-  const done: { at: number; pnl: number }[] = [];
-  let equity = JOURNEY_START, mine = 0;
-  for (const t of rows) {
-    if (t.result_r === null || !t.closed_at) continue;
-    const entered = Date.parse(t.filled_at ?? t.signal_at);
-    const base = JOURNEY_START + done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), 0);
-    const pnl = Number(t.result_r) * Math.max(0, base) * JOURNEY_RISK;
-    done.push({ at: Date.parse(t.closed_at), pnl });
-    equity += pnl;
-    if (t.id === id) mine = pnl;
+/** Engines in the public track record. Keep equal to ACTIVE_MODEL_ENGINES on the website. */
+const BOOK = ["trend-d1", "swing-4h", "gold-grid", "gold-ny-5m", "gold-swing-4h", "gold-trend-d1"];
+type Closed = { id: string; result_r: number | null; signal_at: string; filled_at: string | null; closed_at: string | null };
+async function closedRows(table: string, filter: string) {
+  const out: Closed[] = [];
+  for (let from = 0; from < 50_000; from += 1000) {
+    const page = await (await rest(`${table}?select=id,result_r,signal_at,filled_at,closed_at&${filter}&status=in.(WIN,LOSS,TIMEOUT)&order=closed_at.asc,id.asc&limit=1000&offset=${from}`)).json() as Closed[];
+    out.push(...page);
+    if (page.length < 1000) break;
   }
-  return { pnl: mine, equity };
+  return out;
+}
+/**
+ * The same $30,000 balance as the website's track record: the simulated months, then live signals.
+ * 1% of equity at entry, compounding. Crypto and gold each run their own. null when it cannot be read.
+ */
+export async function journeyFor(id: string, engine = ""): Promise<{ pnl: number; equity: number } | null> {
+  if (!BOOK.includes(engine)) return null;
+  const engines = `engine=in.(${BOOK.filter(e => e.startsWith("gold-") === engine.startsWith("gold-")).join(",")})`;
+  try {
+    const [live, sim] = await Promise.all([closedRows("ha_signals", `source=eq.live&${engines}`), closedRows("ha_sim_signals", engines)]);
+    const rows = [...live, ...sim.filter(t => t.filled_at)].filter(t => t.result_r !== null && t.closed_at)
+      .sort((a, b) => Date.parse(a.closed_at!) - Date.parse(b.closed_at!) || a.id.localeCompare(b.id));
+    const done: { at: number; pnl: number }[] = [];
+    let equity = JOURNEY_START, mine: number | null = null;
+    for (const t of rows) {
+      const entered = Date.parse(t.filled_at ?? t.signal_at);
+      const base = done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), JOURNEY_START);
+      const pnl = Number(t.result_r) * Math.max(0, base) * JOURNEY_RISK;
+      done.push({ at: Date.parse(t.closed_at!), pnl });
+      equity += pnl;
+      if (t.id === id) mine = pnl;
+    }
+    return mine === null ? null : { pnl: mine, equity };
+  } catch (e) { console.error("journey failed", String(e)); return null; }
 }
 
-export function formatClosed(s: Signal, j: { pnl: number; equity: number }) {
+export function formatClosed(s: Signal, j: { pnl: number; equity: number } | null) {
   const r = s.result_r === null ? null : Number(s.result_r);
   const win = (r ?? 0) > 0;
   const head = win ? "🟢💰 PROFIT" : s.exit_reason === "channel" || s.exit_reason === "trail" ? "↩️ Exit trailing" : s.exit_reason === "time" ? "⏱ Waktu habis" : "⛔ Stop loss";
   const cat = CATEGORY[s.engine ?? ""] ?? esc(s.timeframe);
+  const result = r === null ? "" : j ? usd(j.pnl) : `${r > 0 ? "+" : ""}${r.toFixed(2)}R`;
   return [
     `${head}: <b>${s.side} ${esc(s.symbol)}</b> · ${cat}`,
-    r === null ? "" : win ? `Hasil: <b>${usd(j.pnl)}</b> 🚀` : `Hasil: ${usd(j.pnl)}`,
+    r === null ? "" : win ? `Hasil: <b>${result}</b> 🚀` : `Hasil: ${result}`,
     `Dibuka ${wib(s.signal_at)} · ditutup ${wib(s.closed_at)}`,
-    `Saldo journey: <b>$${Math.round(j.equity).toLocaleString("en-US")}</b> (modal awal $30.000)`,
-    "<i>Simulasi: risiko 1% dari saldo per sinyal, sebelum biaya.</i>",
+    j ? `Saldo journey: <b>$${Math.round(j.equity).toLocaleString("en-US")}</b> (modal awal $30.000)` : "",
+    j ? "<i>Sama dengan website: Juni sampai awal Desember simulasi, setelah itu sinyal live. Risiko 1% per sinyal, sebelum biaya.</i>" : "",
   ].filter(Boolean).join("\n");
 }
 

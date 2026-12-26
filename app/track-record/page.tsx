@@ -3,10 +3,12 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { SiteFooter, SiteHeader } from "@/components/site-footer";
 import { EquityCurve, SignalTable, Stats, journeyOf, type Usd } from "@/components/track-record/record-parts";
+import { SIM_WINDOW } from "@/lib/sim-record";
 import { JOURNEY } from "@/lib/trading/v2/stake";
 import { getPublicStrategyRecord } from "@/lib/trading/v2/strategy-history";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { dictionary } from "@/lib/i18n/dictionary";
+import { localeTag } from "@/lib/i18n/locale";
 import { getLocale } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -40,6 +42,7 @@ export default async function TrackRecordPage({ searchParams }: { searchParams: 
   const usdArchive: Usd = r => ja.byId.get(r.id) ?? 0;
   const capital = formatJourneyCapital(locale);
   const risk = formatJourneyRisk(locale, JOURNEY.riskPct);
+  const day = (iso: string) => new Date(iso).toLocaleDateString(localeTag(locale), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
   return <div className="min-h-screen bg-[var(--ha-bg)] text-[var(--ha-ink)]">
     <SiteHeader/>
@@ -56,6 +59,7 @@ export default async function TrackRecordPage({ searchParams }: { searchParams: 
             </Link>)}
         </nav>
         {tab === "gold" && <p className="mt-4 text-[13px] text-[var(--ha-muted)]">{t.track.separateJourney(capital, risk)}</p>}
+        <p className="mt-4 rounded-lg border border-[var(--ha-line-strong)] px-4 py-3 text-[13px] leading-6">{t.track.simNote(day(SIM_WINDOW[tab].from), day(SIM_WINDOW[tab].to))}</p>
         {rows.length ? <>
           <Stats rows={rows} usd={usd} t={t}/>
           <div className="mt-5"><EquityCurve rows={rows} t={t} locale={locale}/></div>
