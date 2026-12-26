@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
+import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, Lock, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
 import { signalMarket } from "@/lib/account/prefs";
 import SignalGuide from "./signal-guide";
@@ -14,7 +14,8 @@ import type { TopWin } from "@/lib/trading/v2/signal-feed";
 import { createClient } from "@/lib/supabase/client";
 import { formatR, isClosedStatus } from "@/lib/trading/v2/closed-trade";
 import { CRYPTO_ENGINES, GOLD_ENGINES, feedStats, isGoldEngine, leverageForRisk, maxLeverageFor, minutesLeft, stopDistancePct, type FeedSignal } from "@/lib/trading/v2/signal-feed";
-import { liveStop, markR } from "@/lib/trading/v2/signal-row";
+import { liveStop } from "@/lib/trading/v2/signal-row";
+import { entryBalance, openPnl, type LockedOpen } from "@/lib/trading/v2/open-pnl";
 import { JOURNEY, formatUsd, type JourneyResult } from "@/lib/trading/v2/stake";
 import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
@@ -60,77 +61,6 @@ const pnlTone = (v: number) =>
   : v < 0 ? "text-[var(--ha-bear)]"
   : "text-[var(--ha-muted)]";
 
-// Match the existing journey's entry-time risk basis.
-function entryBalance(
-  signal: FeedSignal,
-  account: AccountJourney
-): number | null {
-  const entered = Date.parse(
-    signal.filledAt ?? signal.signalAt ?? ""
-  );
-
-  if (!Number.isFinite(entered)) return null;
-
-  let balance = account.start;
-
-  for (const point of account.curve) {
-    if (Date.parse(point.at) <= entered) {
-      balance = point.equity;
-    }
-  }
-
-  return Math.max(0, balance);
-}
-
-// Separate locked partial profit from floating profit.
-// Both remain outside the closed-only journey balance.
-function openPnl(
-  signal: FeedSignal,
-  price: number | null | undefined,
-  balance: number | null
-) {
-  if (
-    signal.status !== "OPEN" ||
-    price == null ||
-    !Number.isFinite(price) ||
-    balance == null ||
-    !Number.isFinite(balance)
-  ) return null;
-
-  const r = markR(signal, price);
-
-  if (r == null || !Number.isFinite(r)) return null;
-
-  const risk = balance * JOURNEY.riskPct / 100;
-  const total = r * risk;
-
-  let partial = 0;
-
-  if (signal.partialPrice != null) {
-    const partialR = markR(
-      { ...signal, partialPrice: null },
-      signal.partialPrice
-    );
-
-    const fraction = signal.partialFraction == null
-      ? 0.5
-      : Math.min(1, Math.max(0, signal.partialFraction));
-
-    if (partialR == null) return null;
-
-    partial = partialR * fraction * risk;
-  }
-
-  if (![total, partial].every(Number.isFinite)) return null;
-
-  return {
-    r,
-    total,
-    partial,
-    floating: total - partial,
-  };
-}
-
 type SideF = "all" | "LONG" | "SHORT";
 /** Same rule as the public track record: WIN, LOSS or TIMEOUT, even if R was not stored. */
 const isClosed = (s: FeedSignal) => isClosedStatus(s.status);
@@ -168,6 +98,8 @@ function TopWins({ wins }: { wins: TopWin[] }) {
     </div>
   </section>;
 }
+/** Calendar day in WIB, as a day number. */
+const wibDay = (at: string | number) => Math.floor((new Date(at).getTime() + 7 * 3_600_000) / 86_400_000);
 /** Signals published since 00:00 WIB today. */
 const todayWib = (items: FeedSignal[], now: number) => {
   const start = Math.floor((now + 7 * 3_600_000) / 86_400_000) * 86_400_000 - 7 * 3_600_000;
@@ -181,7 +113,7 @@ const todayWib = (items: FeedSignal[], now: number) => {
  * equity per trade so results compound. Nobody has to enter a capital amount.
  */
 function Hero({
-  items, all, j, usd, now, prices, ready, stale, hasFeed,
+  items, all, j, usd, now, prices, ready, stale, hasFeed, locked, lockedToday,
 }: {
   items: FeedSignal[];
   all: FeedSignal[];
@@ -192,6 +124,9 @@ function Hero({
   ready: boolean;
   stale: boolean;
   hasFeed: boolean;
+  /** Running signals this account cannot open: the reference account holds them too. */
+  locked: LockedOpen;
+  lockedToday: number;
 }) {
   const { t, locale } = useI18n();
   const closed = items.filter(isClosed);
@@ -207,8 +142,8 @@ function Hero({
     )
   );
 
-  const complete = hasFeed && ready && (active.length === 0 || (!stale && values.every(v => v !== null)));
-  const open = complete ? values.reduce((sum, v) => sum + (v?.total ?? 0), 0) : null;
+  const complete = hasFeed && ready && locked.pnl !== null && (active.length === 0 || (!stale && values.every(v => v !== null)));
+  const open = complete ? values.reduce((sum, v) => sum + (v?.total ?? 0), locked.pnl ?? 0) : null;
   const equity = open === null ? null : j.equity + open;
   const pnl = j.pnl;
   const pct = j.pct;
@@ -233,11 +168,11 @@ function Hero({
         {[
           { k: t.signal.winRate, v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
           { k: t.signal.bestTrade, v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
-          { k: t.signal.active, v: String(items.filter(s => s.status === "OPEN").length), icon: CircleDot },
-          { k: t.signal.today, v: String(todayWib(items, now)), icon: CalendarDays },
-        ].map(({ k, v, icon: Icon, good }) => <div key={k} className="min-w-0">
+          { k: t.signal.active, v: String(items.filter(s => s.status === "OPEN").length + locked.count), icon: CircleDot, lock: locked.count > 0 },
+          { k: t.signal.today, v: String(todayWib(items, now) + lockedToday), icon: CalendarDays },
+        ].map(({ k, v, icon: Icon, good, lock }) => <div key={k} className="min-w-0">
           <div className="flex items-center gap-1 text-[10px] font-semibold uppercase tracking-[.12em] text-[var(--ha-faint)]"><Icon size={11}/>{k}</div>
-          <div className={"mt-0.5 truncate text-[18px] font-bold tabular-nums " + (good ? "text-[var(--ha-bull)]" : "")}>{v}</div>
+          <div className={"mt-0.5 truncate text-[18px] font-bold tabular-nums " + (good ? "text-[var(--ha-bull)]" : "")}>{v}{lock && <Lock size={13} role="img" aria-label={t.signal.lockedIncluded} className="ml-1.5 inline align-baseline text-[var(--ha-cyan)]"/>}</div>
         </div>)}
       </div>
     </div>
@@ -537,7 +472,12 @@ export default function SignalFeedTable() {
       <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
     </tr>;
   };
-  const locked = feed.teasers.filter(s => (market === "gold") === isGoldEngine(s.engine) && s.symbol);
+  const teasers = feed.teasers.filter(s => (market === "gold") === isGoldEngine(s.engine) && s.symbol);
+  // "Live" means still waiting or running. Finished ones are in the results list below.
+  const locked = teasers.filter(s => s.status === "PENDING" || s.status === "OPEN");
+  const lockedOpen = feed.lockedOpen?.[market] ?? { count: locked.filter(s => s.status === "OPEN").length, pnl: locked.length ? null : 0 };
+  const readable = new Set(items.map(s => s.id));
+  const lockedToday = teasers.filter(s => !readable.has(s.id) && wibDay(s.signalAt) === wibDay(now)).length;
 
   return <main className="min-w-0">
     <header className="sticky top-14 z-30 flex items-center gap-3 border-b border-[var(--ha-line)] bg-[rgba(3,9,15,.86)] px-4 py-3 backdrop-blur-xl lg:top-0 lg:px-6">
@@ -566,7 +506,7 @@ export default function SignalFeedTable() {
       {locked.length > 0 && <section className="space-y-3">
         <div>
           <h2 className="text-[14px] font-bold">{t.tiers.lockedFeedTitle}</h2>
-          <p className="text-[12px] text-[var(--ha-muted)]">{t.tiers.lockedFeedBody(locked.length)}</p>
+          <p className="text-[12px] text-[var(--ha-muted)]">{t.tiers.lockedFeedBody(Math.max(lockedOpen.count, locked.length))}</p>
         </div>
         <div className="grid gap-3 md:grid-cols-2">{locked.slice(0, 4).map(s => <LockedSignalPreview key={s.id} teaser={s}/>)}</div>
       </section>}
@@ -586,6 +526,8 @@ export default function SignalFeedTable() {
         prices={prices}
         stale={snapshot.stale}
         hasFeed={feed.updatedAt !== null}
+        locked={lockedOpen}
+        lockedToday={lockedToday}
         ready={!loading && !error && feed.updatedAt !== null &&
           now - feed.updatedAt < 90_000}
       />
