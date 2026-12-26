@@ -107,8 +107,8 @@ export const idDict = {
       name: "Swing 4 Jam",
       short: "Swing",
       tf: "4J",
-      perDay: "± 1 / hari",
-      style: "Breakout 4 jam, stop ikut naik (trailing) saat harga jalan.",
+      perDay: "± 1–2 / hari",
+      style: "Breakout 4 jam, stop awal lebar (3× ATR), lalu ikut bergerak (trailing) saat harga jalan.",
     },
     "intraday-15m": {
       name: "Intraday 15m",

@@ -108,8 +108,8 @@ export const enDict = {
       name: "4-Hour Swing",
       short: "Swing",
       tf: "4H",
-      perDay: "± 1 / day",
-      style: "4-hour breakout with a trailing stop as price moves.",
+      perDay: "± 1–2 / day",
+      style: "4-hour breakout with a wide initial stop (3× ATR) that trails as price moves.",
     },
     "intraday-15m": {
       name: "Intraday 15m",
