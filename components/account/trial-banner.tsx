@@ -26,7 +26,7 @@ export function ExpiryBanner({ access }: { access: AccessState }) {
   if (!stage || hidden) return null;
 
   const calm = stage === "welcome" || stage === "grace" || stage === "free";
-  const bar = "sticky top-0 z-50 flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-2 text-center text-[12px] " +
+  const bar = "flex flex-wrap items-center justify-center gap-x-3 gap-y-1 border-b px-4 py-2 text-center text-[12px] " +
     (calm ? "border-[var(--ha-cyan)]/30 bg-[var(--ha-cyan-soft)] text-[var(--ha-ink)]" : "border-[#f5b942]/30 bg-[#2a1f05] text-[#f5d58a]");
   const link = calm ? "font-bold text-[var(--ha-cyan)] underline underline-offset-2" : "font-bold text-[#ffe3a3] underline underline-offset-2 hover:text-white";
   const message = stage === "welcome" ? t.banner.welcome
