@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 globalThis.Deno = { env: { get: () => "" }, serve() {} };
-const { closedKind, compose, composeBatch, sizeText, statusText } = await import("../supabase/functions/telegram-bot/index.ts");
+const { channelsOf, closedKind, compose, composeBatch, sizeTable, sizeText, statusText } = await import("../supabase/functions/telegram-bot/index.ts");
 const s = { id: "a".repeat(8) + "-1111-2222-3333-" + "b".repeat(12), symbol: "BTCUSDT", side: "LONG", engine: "swing-4h", tier: "vip", timeframe: "4h", source: "live", status: "LOSS",
   entry: 50000, stop: 48750, take_profit: null, current_stop: 48750, partial_price: null, partial_fraction: null, exit_price: 48740, exit_reason: "stop", cancel_reason: null,
   result_r: -1.0078, result_pct: -2.52, signal_at: "2026-12-25T12:00:00Z", filled_at: "2026-12-25T12:00:00Z", closed_at: "2026-12-26T03:56:00Z", valid_until: "2026-12-26T00:00:00Z" };
@@ -32,4 +32,14 @@ test("levels and popups", () => {
   assert.match(sizeText(open, 1000), /Posisi \$400 [\s\S]*rugi \$10/);
   for (const t of [statusText(open, 51250), sizeText(open, 10000)]) assert.ok(t.length <= 200);
   assert.equal(composeBatch([open, { ...open, symbol: "ETHUSDT" }]).buttons[0].length, 2);
+});
+test("VVIP signals never reach the VIP channel", () => {
+  const c = { mode: "channel", channel_vip: "-1001", channel_vvip: "-1002" };
+  assert.deepEqual(channelsOf(c, true), ["-1002"]);
+  assert.deepEqual(channelsOf(c, false), ["-1001", "-1002"]);
+  assert.deepEqual(channelsOf({ mode: "channel", channel_vip: "-1001" }, true), []);
+});
+test("the shared size popup fits", () => {
+  assert.match(sizeTable(s), /Modal \$1,000 → posisi \$400/);
+  assert.ok(sizeTable({ ...s, symbol: "1000PEPEUSDT" }).length <= 200);
 });
