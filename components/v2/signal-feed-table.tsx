@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { CalendarDays, Check, CircleDot, Clock3, Flame, Loader2, RefreshCw, Trophy, UserPlus, Users, X } from "lucide-react";
 import { useAccount } from "@/components/account/account-context";
 import { signalMarket } from "@/lib/account/prefs";
@@ -20,9 +20,11 @@ import { useI18n } from "@/components/i18n/provider";
 import { formatJourneyCapital, formatJourneyRisk } from "@/lib/i18n/capital";
 import { feedErrorText, formatWhen, sizeText, stopPhaseText, cancelText, pendingText } from "@/lib/i18n/trade-copy";
 import CoinIcon from "./coin-icon";
+import EquitySpark from "./equity-spark";
 import { formatPrice, useSignalFeed } from "./use-signal-feed";
 import { ProgressMeter, useLivePriceSnapshot } from "./signal-progress";
 import { inModel } from "@/lib/trading/v2/strategy-account";
+import { groupLosses } from "@/lib/trading/v2/loss-groups";
 import { useStrategyAccount } from "./use-strategy-account";
 
 type Filter = "all" | "pending" | "active" | "closed" | "cancelled";
@@ -214,8 +216,8 @@ function Hero({
   const note = !hasFeed ? t.signal.loadingShort : !ready ? t.signal.historyDelayed
     : stale && active.length > 0 ? t.signal.pricesDelayed : !complete ? t.signal.pricesUnavailable : "";
   return <section className="relative overflow-hidden rounded-2xl border border-[var(--ha-line-strong)] bg-[radial-gradient(120%_140%_at_0%_0%,rgba(34,200,245,.14),transparent_55%),radial-gradient(90%_120%_at_100%_100%,rgba(31,196,127,.12),transparent_60%),var(--ha-surface)] p-4 md:p-5">
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-3 sm:gap-x-6">
+      <div className="min-w-0 max-w-[60%] sm:max-w-none">
         <div className="text-[10px] font-semibold uppercase tracking-[.14em] text-[var(--ha-faint)]" title={t.signal.executionTitle(formatJourneyCapital(locale), formatJourneyRisk(locale))}>{t.signal.executionAccount}</div>
         <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3">
           <span className={"text-[30px] font-bold leading-none tracking-tight tabular-nums md:text-[36px] " + (up ? "text-[var(--ha-bull)] [text-shadow:0_0_24px_rgba(31,196,127,.45)]" : pnl < 0 ? "text-[var(--ha-bear)]" : "text-[var(--ha-ink)]")}>{hasFeed ? money(j.equity) : "—"}</span>
@@ -226,7 +228,8 @@ function Hero({
           <span>{t.signal.totalEquity} <b className="text-[var(--ha-ink)]">{equity === null ? "—" : money2(equity)}</b></span>
         </div>}
       </div>
-      <div className="grid w-full grid-cols-4 gap-2 sm:w-auto sm:gap-5">
+      {hasFeed && <EquitySpark account={j} className="min-w-0 flex-1"/>}
+      <div className="grid w-full grid-cols-4 gap-2 sm:gap-5 xl:w-auto">
         {[
           { k: t.signal.winRate, v: st.winRate === null ? "—" : `${st.winRate}%`, icon: Trophy },
           { k: t.signal.bestTrade, v: best ? formatUsd(usd(best)) : "—", icon: Flame, good: Boolean(best) },
@@ -500,6 +503,40 @@ export default function SignalFeedTable() {
     : isClosed(s));
   const visibleRows = rows.slice(0, shown);
   const { loading, error } = feed;
+  // Free accounts see runs of losing signals folded into one line that keeps their count and total.
+  // Win rate, balance and charts always use every signal.
+  const [openLosses, setOpenLosses] = useState<ReadonlySet<string>>(new Set());
+  const groups = groupLosses(visibleRows, membership === "none" && (filter === "all" || filter === "closed"));
+  const lossBar = (g: { key: string; rows: FeedSignal[] }) => {
+    const open = openLosses.has(g.key);
+    return <button type="button" aria-expanded={open} onClick={() => setOpenLosses(prev => { const next = new Set(prev); if (!next.delete(g.key)) next.add(g.key); return next; })}
+      className="flex min-h-11 w-full items-center gap-2 px-4 py-2.5 text-left text-[12px]! text-[var(--ha-muted)] transition hover:bg-[var(--ha-panel-2)]">
+      <span className="flex -space-x-1.5">{[...new Set(g.rows.map(s => s.symbol))].slice(0, 3).map(x => <CoinIcon key={x} symbol={x} size={18}/>)}</span>
+      <span>{t.signal.lossGroup(g.rows.length)}</span>
+      <b className="tabular-nums text-[var(--ha-bear)]">{formatUsd(g.rows.reduce((sum, s) => sum + usd(s), 0))}</b>
+      <span className="ml-auto font-semibold text-[var(--ha-cyan)] md:ml-2">{open ? t.signal.lossHide : t.signal.lossShow}</span>
+    </button>;
+  };
+  const mobileRow = (s: FeedSignal) => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={entryBalance(s, jOf(s))} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>;
+  const desktopRow = (s: FeedSignal) => {
+    const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
+    return <tr key={s.id} onClick={s.source === "replay" ? undefined : () => router.push(`/signals/${s.id}`)} className={(s.source === "replay" ? "" : "cursor-pointer ") + "border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
+      (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
+      <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
+      <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
+      <td className="px-4 py-3.5">{s.source === "replay" ? <span className="flex items-center gap-2"><CoinIcon symbol={s.symbol} size={22}/><b>{base(s.symbol)}/USDT</b></span> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]"><CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link>}</td>
+      <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
+      <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">{t.signal.gridPlan(gridStages(s)![0], gridStages(s)![1])}</span>}</td>
+      <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
+        ? <span className="text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</span>
+        : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">{t.signal.trailing}</span><span className="text-[11px] text-[var(--ha-faint)]">{t.signal.followsTrend}</span></span>}</td>
+      <td className="px-4 py-3.5"><StopCell s={s}/></td>
+      <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s} risk={JOURNEY.riskPct}/></td>
+      <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={prices.get(s.symbol)!}/></div>}</td>
+      <td className="px-4 py-3.5"><Pnl s={s} usd={usd} price={prices.get(s.symbol) ?? null} equity={entryBalance(s, jOf(s))}/></td>
+      <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
+    </tr>;
+  };
   const locked = feed.teasers.filter(s => (market === "gold") === isGoldEngine(s.engine) && s.symbol);
 
   return <main className="min-w-0">
@@ -569,7 +606,10 @@ export default function SignalFeedTable() {
           {!loading && <p className="mx-auto mt-1 max-w-md text-[12px] leading-5 text-[var(--ha-faint)]">{t.signal.emptyHint}</p>}
         </div>}
         {rows.length > 0 && <ul className="divide-y divide-[var(--ha-line)] md:hidden">
-          {visibleRows.map(s => <MobileSignal key={s.id} s={s} usd={usd} now={now} equity={entryBalance(s, jOf(s))} price={prices.get(s.symbol) ?? null} onOpen={() => router.push(`/signals/${s.id}`)} follow={<Follow s={s} onChange={() => void feed.reload()}/>}/>)}
+          {groups.map(g => <Fragment key={g.key}>
+            {g.losses && <li>{lossBar(g)}</li>}
+            {(!g.losses || openLosses.has(g.key)) && g.rows.map(mobileRow)}
+          </Fragment>)}
         </ul>}
         {rows.length > 0 && <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[1080px] text-left text-[13px]">
@@ -579,25 +619,10 @@ export default function SignalFeedTable() {
               </tr>
             </thead>
             <tbody>
-              {visibleRows.map(s => {
-                const win = isClosed(s) && (s.resultR ?? 0) > 0, loss = isClosed(s) && !win;
-                return <tr key={s.id} onClick={s.source === "replay" ? undefined : () => router.push(`/signals/${s.id}`)} className={(s.source === "replay" ? "" : "cursor-pointer ") + "border-b border-[var(--ha-line)] last:border-b-0 transition hover:bg-[var(--ha-panel-2)] " +
-                  (win ? "bg-[linear-gradient(90deg,rgba(31,196,127,.13),transparent_70%)] shadow-[inset_3px_0_0_var(--ha-bull)]" : loss ? "text-[var(--ha-muted)]" : "hover:bg-[var(--ha-panel-2)]")}>
-                  <td className="px-4 py-3.5 text-[12px] text-[var(--ha-muted)] tabular-nums">{formatWhen(s.signalAt, locale)}</td>
-                  <td className="px-4 py-3.5"><EngineTag engine={s.engine} tier={s.tier}/></td>
-                  <td className="px-4 py-3.5">{s.source === "replay" ? <span className="flex items-center gap-2"><CoinIcon symbol={s.symbol} size={22}/><b>{base(s.symbol)}/USDT</b></span> : <Link href={`/signals/${s.id}`} onClick={e => e.stopPropagation()} className="flex items-center gap-2 hover:text-[var(--ha-cyan)]"><CoinIcon symbol={s.symbol} size={22}/><b className={loss ? "font-semibold" : ""}>{base(s.symbol)}/USDT</b></Link>}</td>
-                  <td className={"px-4 py-3.5 font-bold tracking-wider " + (loss ? "opacity-70 " : "") + (s.side === "LONG" ? "text-[var(--ha-bull)]" : "text-[var(--ha-bear)]")}>{s.side}</td>
-                  <td className="px-4 py-3.5 tabular-nums">{formatPrice(s.entry)}{gridStages(s) && <span className="block text-[11px] text-[var(--ha-faint)]">{t.signal.gridPlan(gridStages(s)![0], gridStages(s)![1])}</span>}</td>
-                  <td className="px-4 py-3.5 tabular-nums">{s.takeProfit !== null
-                    ? <span className="text-[var(--ha-bull)]">{formatPrice(s.takeProfit)}</span>
-                    : <span className="inline-flex flex-col"><span className="font-medium text-[var(--ha-cyan)]">{t.signal.trailing}</span><span className="text-[11px] text-[var(--ha-faint)]">{t.signal.followsTrend}</span></span>}</td>
-                  <td className="px-4 py-3.5"><StopCell s={s}/></td>
-                  <td className="px-4 py-3.5 tabular-nums"><SizeCell s={s} risk={JOURNEY.riskPct}/></td>
-                  <td className="px-4 py-3.5"><Status s={s} now={now}/>{prices.has(s.symbol) && (s.status === "OPEN" || s.status === "PENDING") && <div className="mt-1.5 w-[170px]"><ProgressMeter s={{ ...s, stop: liveStop(s) }} price={prices.get(s.symbol)!}/></div>}</td>
-                  <td className="px-4 py-3.5"><Pnl s={s} usd={usd} price={prices.get(s.symbol) ?? null} equity={entryBalance(s, jOf(s))}/></td>
-                  <td className="px-4 py-3.5">{<Follow s={s} onChange={() => void feed.reload()}/>}</td>
-                </tr>;
-              })}
+              {groups.map(g => <Fragment key={g.key}>
+                {g.losses && <tr className="border-b border-[var(--ha-line)]"><td colSpan={11} className="p-0">{lossBar(g)}</td></tr>}
+                {(!g.losses || openLosses.has(g.key)) && g.rows.map(desktopRow)}
+              </Fragment>)}
             </tbody>
           </table>
         </div>}
