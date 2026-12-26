@@ -4,6 +4,8 @@ import { signalTier } from "@/lib/billing/tiers";
 
 import { collectHistory } from "@/lib/trading/v2/history-pages";
 import { getStrategyClosedHistory } from "@/lib/trading/v2/strategy-history";
+import { valuedOpenSignals } from "@/lib/trading/v2/locked-open";
+import { sumLocked } from "@/lib/trading/v2/open-pnl";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -86,11 +88,12 @@ export async function GET(request: Request) {
     const own = new Set(((mine ?? []) as { signal_id: string }[]).map(m => m.signal_id));
     for (const s of followedItems) { s.followers = byId.get(s.id) ?? 0; s.following = own.has(s.id); }
   }
-  const [{ data: engines }, teaserRes, winsRes, tierRes] = await Promise.all([
+  const [{ data: engines }, teaserRes, winsRes, tierRes, valued] = await Promise.all([
     db.rpc("ha_public_engine_stats"),
     db.rpc("ha_signal_teasers", { p_limit: 40 }),
     db.rpc("ha_public_top_wins", { p_days: 30, p_limit: 6 }),
     db.rpc("ha_public_tier_stats"),
+    valuedOpenSignals(),
   ]);
   const teasers: SignalTeaser[] = ((teaserRes.data ?? []) as { id: string; tier: string; engine: string; timeframe: string; signal_at: string; status: string; symbol?: string; side?: string; rr?: number | string | null }[])
     .map(r => ({
@@ -112,6 +115,8 @@ export async function GET(request: Request) {
   const tierStats: TierStat[] = ((tierRes.data ?? []) as Record<string, unknown>[]).map(r => ({
     tier: r.tier === "vvip" ? "vvip" : "vip", closed: Number(r.closed), wins: Number(r.wins), netR: Number(r.net_r), openNow: Number(r.open_now),
   }));
-  return Response.json({ success: true, engine, engines: engines ?? [], items, history, stats: feedStats(history), teasers, topWins, tierStats, fetchedAt: new Date().toISOString() },
+  // Running signals this viewer cannot open, as a count and one rounded total per market.
+  const lockedOpen = valued && sumLocked(valued, new Set(history.map(s => s.id)));
+  return Response.json({ success: true, engine, engines: engines ?? [], items, history, stats: feedStats(history), teasers, topWins, tierStats, lockedOpen, fetchedAt: new Date().toISOString() },
     { headers: { "Cache-Control": "no-store" } });
 }

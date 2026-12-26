@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { dictionary } from "@/lib/i18n/dictionary";
+import type { LockedOpenByMarket } from "@/lib/trading/v2/open-pnl";
 import type { FeedSignal, FeedStats, SignalTeaser, TierStat, TopWin } from "@/lib/trading/v2/signal-feed";
 
 export type EngineStat = { engine: string; active_engine: boolean; closed: number; wins: number; net_r: number; first_signal: string | null; last_signal: string | null; open_now: number };
 export type FeedState = { items: FeedSignal[]; history: FeedSignal[]; stats: FeedStats | null; engines: EngineStat[];
-  teasers: SignalTeaser[]; topWins: TopWin[]; tierStats: TierStat[]; error: string; loading: boolean; updatedAt: number | null };
+  teasers: SignalTeaser[]; topWins: TopWin[]; tierStats: TierStat[]; lockedOpen: LockedOpenByMarket | null; error: string; loading: boolean; updatedAt: number | null };
 
 /*
  * One shared poller for every component on the page (bell, feed table, ...):
@@ -14,7 +15,7 @@ export type FeedState = { items: FeedSignal[]; history: FeedSignal[]; stats: Fee
  */
 type Listener = { onState: (s: FeedState) => void; onNew?: (fresh: FeedSignal[]) => void; intervalMs: number };
 const listeners = new Set<Listener>();
-let shared: FeedState = { items: [], history: [], stats: null, engines: [], teasers: [], topWins: [], tierStats: [], error: "", loading: true, updatedAt: null };
+let shared: FeedState = { items: [], history: [], stats: null, engines: [], teasers: [], topWins: [], tierStats: [], lockedOpen: null, error: "", loading: true, updatedAt: null };
 let known: Set<string> | null = null;
 let timer: number | undefined;
 let currentInterval = 0;
@@ -37,7 +38,7 @@ async function fetchFeed() {
       known = new Set(items.map(s => s.id));
       shared = { items, history, stats: j.stats, engines: Array.isArray(j.engines) ? j.engines : [],
         teasers: Array.isArray(j.teasers) ? j.teasers : [], topWins: Array.isArray(j.topWins) ? j.topWins : [],
-        tierStats: Array.isArray(j.tierStats) ? j.tierStats : [], error: "", loading: false, updatedAt: Date.now() };
+        tierStats: Array.isArray(j.tierStats) ? j.tierStats : [], lockedOpen: j.lockedOpen ?? null, error: "", loading: false, updatedAt: Date.now() };
     } catch (e) {
       shared = { ...shared, loading: false, error: e instanceof Error ? e.message : "Signal feed unavailable" };
     } finally {
