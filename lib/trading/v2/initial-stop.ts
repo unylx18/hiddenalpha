@@ -3,22 +3,26 @@
  * then clamped so 1% account risk is neither a dust position nor a stop
  * inside the noise.
  *
- * Swing cap 2.5% => 1% risk is at least 0.40× equity (was ~0.12× on a 8% stop).
+ * Swing 4 Jam (26 Dec 2026): 3× ATR, no structure and no cap. The 2.5% cap put 34 of 35 live stops
+ * on the cap. Over Mar 2023 – Dec 2026 the wider stop lost less than the capped one in every period,
+ * with a much smaller drawdown, but it is still about break-even after costs, not a proven edge.
+ * Test: claude/riset-swing-rugi-beruntun-2026-12-26.md. Average stop is ~7.6%, so 1% risk is ~0.13× equity.
  * Floor 0.8% => size stays at most 1.25× equity.
  */
 export type Side = "LONG" | "SHORT";
 
 export type StopProfile = {
   atrMultiple: number;
+  /** Prior bars for the structure stop. 0 = ATR only. */
   structureLookback: number;
   /** Widened up to this fraction of entry when structure/ATR is tighter than the noise. */
   minStopPct: number;
-  /** Tightened down to this fraction of entry. */
+  /** Tightened down to this fraction of entry. 0 = no cap. */
   maxStopPct: number;
 };
 
 export const INITIAL_STOP: Record<"swing-4h" | "intraday-15m" | "trend-d1", StopProfile> = {
-  "swing-4h": { atrMultiple: 1.5, structureLookback: 6, minStopPct: 0.008, maxStopPct: 0.025 },
+  "swing-4h": { atrMultiple: 3, structureLookback: 0, minStopPct: 0.008, maxStopPct: 0 },
   "intraday-15m": { atrMultiple: 1.2, structureLookback: 8, minStopPct: 0.004, maxStopPct: 0.012 },
   "trend-d1": { atrMultiple: 1.5, structureLookback: 10, minStopPct: 0.015, maxStopPct: 0.06 },
 };
@@ -38,7 +42,7 @@ export function initialStop(input: {
   profile: StopProfile;
 }): StopChoice {
   const { side, entry, atr, priorBars, profile } = input;
-  const look = priorBars.slice(-profile.structureLookback);
+  const look = profile.structureLookback > 0 ? priorBars.slice(-profile.structureLookback) : [];
   const atrDist = Math.max(0, profile.atrMultiple * Math.max(0, atr));
   let struct = Number.POSITIVE_INFINITY;
   if (look.length && entry > 0) {

@@ -205,7 +205,7 @@ async function swingScan(now: number, open: SwingRow[]) {
     found.set(symbol, { engine: SWING, source: "live", symbol, timeframe: "4h", side, entry: c, stop, take_profit: null,
       exit_level: stop, current_stop: stop, stop_phase: "initial", leverage: leverageFor(c, stop), confidence: 50, status: "PENDING",
       signal_at: iso(signalAt), bar_time: iso(b[i].t), valid_until: iso(signalAt + timeCapCandlesFor(SWING)! * H4),
-      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
+      reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`, `Stop awal ${stopPct.toFixed(1)}% (3× ATR 4 jam). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`] });
   });
   const perSide = (s: Side) => open.filter(r => r.side === s).length;
   const [live, cooling] = await Promise.all([liveSides(), recentCancels(SWING, now)]);

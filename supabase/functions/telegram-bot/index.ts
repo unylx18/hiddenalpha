@@ -119,7 +119,7 @@ export function formatNew(s: Signal) {
     s.take_profit_2 ? `TP2: <code>${px(s.take_profit_2)}</code>` : null,
     `SL: <code>${px(s.stop)}</code>`,
     trend ? `Exit: trailing, keluar saat close harian ${s.side === "LONG" ? "di bawah" : "di atas"} <code>${px(s.exit_level ?? null)}</code> (${s.side === "LONG" ? "low" : "high"} 10 hari, ikut bergerak)` : null,
-    swing ? "Exit: trailing, stop ikut bergeser 3× ATR dari harga terbaik setiap candle 4 jam tutup" : null,
+    swing ? "Exit: trailing, breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR 4 jam dari harga terbaik" : null,
     sizing(s),
     `Waktu: ${wib(s.signal_at)}`,
     s.status === "PENDING" && trend ? "⏱ Sinyal harian: masuk di sekitar harga entry. Kalau harga sudah lari jauh, lewati." : null,

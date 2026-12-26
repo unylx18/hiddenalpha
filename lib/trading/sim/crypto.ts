@@ -147,7 +147,7 @@ export function swingCandidates(symbol: string, b4: readonly K[], h1: readonly K
       engine: SWING, symbol, timeframe: "4h", side, entry: r8(c), stop: r8(chosen.stop), take_profit: null, leverage: leverageFor(c, chosen.stop),
       signal_at: iso(signalAt), filled_at: null, cancel_reason: null, ...openRow,
       reasons: [`Close 4 jam ${side === "LONG" ? "di atas high" : "di bawah low"} 55 candle (${side === "LONG" ? hh : ll})`,
-        `Stop awal ${stopPct.toFixed(1)}% (struktur atau 1,5× ATR, maks 2,5%). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`],
+        `Stop awal ${stopPct.toFixed(1)}% (3× ATR 4 jam). Breakeven di +1R, 50% di +1,5R, sisanya trailing 2× ATR`],
     };
     let k = firstAt(h1, signalAt);
     let state: ExitState | null = null;
