@@ -33,7 +33,6 @@ async function recipientsFor(vvip: boolean) {
 }
 // One product per market (11 Dec 2026): members see the market, not the strategy behind a signal.
 const CATEGORY: Record<string, string> = { "trend-d1": "Crypto", "swing-4h": "Crypto", "intraday-15m": "Crypto", "gold-scalp-5m": "Gold XAU", "gold-scalp-15m": "Gold XAU", "gold-grid": "Gold XAU", "gold-ny-5m": "Gold XAU", "gold-swing-4h": "Gold XAU", "gold-trend-d1": "Gold XAU" };
-const JOURNEY_START = 30_000, JOURNEY_RISK = 0.01;
 const APP_URL = Deno.env.get("HIDDENALPHA_APP_URL") ?? "https://www.hiddenalpha.app";
 
 type Signal = {
@@ -41,6 +40,7 @@ type Signal = {
   take_profit: number; take_profit_2: number | null; leverage: number | null; status: string;
   signal_at: string; closed_at: string | null; result_r: number | null; source: string; valid_until: string | null;
   engine?: string; exit_level?: number | null; exit_reason?: string | null; cancel_reason?: string | null;
+  result_pct?: number | null; exit_price?: number | null;
 };
 
 async function rest(path: string, init: RequestInit = {}) {
@@ -131,61 +131,20 @@ export function formatNew(s: Signal) {
   return lines.filter((line): line is string => line !== null).join("\n");
 }
 
-/** Result in dollars for the reference stake shown on the site: $10,000 capital, 1% risk per signal. */
-const usd = (v: number) => {
-  const a = Math.abs(v);
-  return `${v > 0 ? "+" : v < 0 ? "-" : ""}$${a.toLocaleString("en-US", { maximumFractionDigits: a >= 100 ? 0 : 2 })}`;
-};
-
-/** Engines in the public track record. Keep equal to ACTIVE_MODEL_ENGINES on the website. */
-const BOOK = ["trend-d1", "swing-4h", "gold-grid", "gold-ny-5m", "gold-swing-4h", "gold-trend-d1"];
-type Closed = { id: string; result_r: number | null; signal_at: string; filled_at: string | null; closed_at: string | null };
-async function closedRows(table: string, filter: string) {
-  const out: Closed[] = [];
-  for (let from = 0; from < 50_000; from += 1000) {
-    const page = await (await rest(`${table}?select=id,result_r,signal_at,filled_at,closed_at&${filter}&status=in.(WIN,LOSS,TIMEOUT)&order=closed_at.asc,id.asc&limit=1000&offset=${from}`)).json() as Closed[];
-    out.push(...page);
-    if (page.length < 1000) break;
-  }
-  return out;
-}
-/**
- * The same $30,000 balance as the website's track record: the simulated months, then live signals.
- * 1% of equity at entry, compounding. Crypto and gold each run their own. null when it cannot be read.
- */
-export async function journeyFor(id: string, engine = ""): Promise<{ pnl: number; equity: number } | null> {
-  if (!BOOK.includes(engine)) return null;
-  const engines = `engine=in.(${BOOK.filter(e => e.startsWith("gold-") === engine.startsWith("gold-")).join(",")})`;
-  try {
-    const [live, sim] = await Promise.all([closedRows("ha_signals", `source=eq.live&${engines}`), closedRows("ha_sim_signals", engines)]);
-    const rows = [...live, ...sim.filter(t => t.filled_at)].filter(t => t.result_r !== null && t.closed_at)
-      .sort((a, b) => Date.parse(a.closed_at!) - Date.parse(b.closed_at!) || a.id.localeCompare(b.id));
-    const done: { at: number; pnl: number }[] = [];
-    let equity = JOURNEY_START, mine: number | null = null;
-    for (const t of rows) {
-      const entered = Date.parse(t.filled_at ?? t.signal_at);
-      const base = done.reduce((sum, d) => (d.at <= entered ? sum + d.pnl : sum), JOURNEY_START);
-      const pnl = Number(t.result_r) * Math.max(0, base) * JOURNEY_RISK;
-      done.push({ at: Date.parse(t.closed_at!), pnl });
-      equity += pnl;
-      if (t.id === id) mine = pnl;
-    }
-    return mine === null ? null : { pnl: mine, equity };
-  } catch (e) { console.error("journey failed", String(e)); return null; }
-}
-
-export function formatClosed(s: Signal, j: { pnl: number; equity: number } | null) {
+/** The signal's own result only. No account balance: that would mix simulated months into a live message. */
+export function formatClosed(s: Signal) {
   const r = s.result_r === null ? null : Number(s.result_r);
+  const pct = s.result_pct === null || s.result_pct === undefined ? null : Number(s.result_pct);
   const win = (r ?? 0) > 0;
   const head = win ? "🟢💰 PROFIT" : s.exit_reason === "channel" || s.exit_reason === "trail" ? "↩️ Exit trailing" : s.exit_reason === "time" ? "⏱ Waktu habis" : "⛔ Stop loss";
   const cat = CATEGORY[s.engine ?? ""] ?? esc(s.timeframe);
-  const result = r === null ? "" : j ? usd(j.pnl) : `${r > 0 ? "+" : ""}${r.toFixed(2)}R`;
+  const signed = (v: number, unit: string) => `${v > 0 ? "+" : ""}${v.toFixed(2)}${unit}`;
+  const result = r === null ? "" : pct === null ? signed(r, "R") : `${signed(pct, "%")} (${signed(r, "R")})`;
   return [
     `${head}: <b>${s.side} ${esc(s.symbol)}</b> · ${cat}`,
     r === null ? "" : win ? `Hasil: <b>${result}</b> 🚀` : `Hasil: ${result}`,
+    s.exit_price ? `Entry <code>${px(s.entry)}</code> · keluar <code>${px(s.exit_price)}</code>` : "",
     `Dibuka ${wib(s.signal_at)} · ditutup ${wib(s.closed_at)}`,
-    j ? `Saldo journey: <b>$${Math.round(j.equity).toLocaleString("en-US")}</b> (modal awal $30.000)` : "",
-    j ? "<i>Sama dengan website: Juni sampai awal Desember simulasi, setelah itu sinyal live. Risiko 1% per sinyal, sebelum biaya.</i>" : "",
   ].filter(Boolean).join("\n");
 }
 
@@ -294,7 +253,7 @@ async function broadcast(type: "new" | "closed" | "expired", id: string) {
   const rows = await (await rest(`ha_signals?id=eq.${encodeURIComponent(id)}&select=*`)).json() as Signal[];
   const s = rows[0];
   if (!s || s.source !== "live" || (type === "new" && !eligibleNew(s))) return { sent: 0 };
-  const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s, await journeyFor(s.id, s.engine ?? "")) : formatExpired(s);
+  const text = type === "new" ? formatNew(s) : type === "closed" ? formatClosed(s) : formatExpired(s);
   const channels: Record<string, boolean> = {};
   // Profitable results go out as the share card image, everything else as text.
   const card = type === "closed" && Number(s.result_r ?? 0) > 0;
