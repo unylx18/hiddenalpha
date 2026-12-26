@@ -8,6 +8,7 @@ import { claimInvite } from "@/lib/billing/claim-client";
 import { referralTrialLength } from "@/lib/billing/plans";
 import { DEFAULT_DISCIPLINE_RULES, DISCIPLINE_RULES_STORAGE_KEY } from "@/lib/trading/v2/discipline-rules";
 import { telegramAlertsEnabled } from "@/lib/telegram/enabled";
+import TelegramConnect, { type TelegramLink } from "@/components/account/telegram-connect";
 import PushToggle from "@/components/account/push-toggle";
 import RedeemCode from "@/components/account/redeem-code";
 import { useI18n } from "@/components/i18n/provider";
@@ -47,6 +48,7 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
     typeof Notification === "undefined" ? "unsupported" : Notification.permission);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [telegram, setTelegram] = useState<TelegramLink | null>(null);
 
   const heading = useRef<HTMLHeadingElement>(null);
   // Move keyboard and screen reader users to the new question.
@@ -56,12 +58,6 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
   async function enableAlerts() {
     if (typeof Notification === "undefined") return;
     setAlerts(await Notification.requestPermission());
-  }
-
-  async function connectTelegram() {
-    const { data, error: linkError } = await createClient().rpc("ha_telegram_link_code");
-    if (linkError || typeof data !== "string" || !bot) { setError(o.saveFailed); return; }
-    window.open(`https://t.me/${bot}?start=${data}`, "_blank", "noopener,noreferrer");
   }
 
   async function finish() {
@@ -152,7 +148,9 @@ export default function OnboardingFlow({ userId, name }: { userId: string; name:
               : <button type="button" onClick={enableAlerts} className="ha-btn-ghost wl-big"><BellRing size={17}/> {o.enable}</button>}
           {alerts === "denied" && <p className="mt-2 text-[12px] text-[var(--ha-warn)]">{o.alertDenied}</p>}
           <div className="mt-3"><PushToggle/></div>
-          {telegramOn && bot && <button type="button" onClick={() => void connectTelegram()} className="ha-btn-ghost wl-big mt-3">{o.connectTelegram}</button>}
+          {telegramOn && bot && <div className="mt-3">{telegram
+            ? <p role="status" className="flex items-center gap-2 text-[14px] text-[var(--ha-bull)]"><Check size={16}/> {t.account.telegramConnected(telegram.username ?? "")}</p>
+            : <TelegramConnect userId={userId} bot={bot} onLinked={setTelegram} className="ha-btn-ghost wl-big"/>}</div>}
           {telegramOn && <p className="mt-2 text-[12px] leading-5 text-[var(--ha-muted)]">{o.alertTelegram}</p>}
           <p className="mt-5 text-[12px] leading-5 text-[var(--ha-muted)]">{o.legal} <a href="/risk-disclosure" className="text-[var(--ha-cyan)] underline">{o.riskLink}</a>.</p>
           {error && <p role="alert" className="mt-3 text-[13px] text-[var(--ha-bear)]">{error}</p>}
