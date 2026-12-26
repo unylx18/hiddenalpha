@@ -6,17 +6,21 @@
 //  2. Database triggers: header x-cron-secret, checked by ha_verify_cron_secret.
 //     {type: "new-batch", ids} {type: "opened"|"tp1"|"breakeven"|"closed"|"expired", id} {type: "chat", id}
 //  3. Owner, same x-cron-secret: {action: "setup"} registers the webhook,
-//     {action: "demo"} sends one example of every message to the admin's own chat only.
+//     {action: "demo"} sends one example of every message to the admin's own chat only
+//     ({action: "demo", to: "channels"} to the two channels), {action: "sweep"} invites and removes channel members.
 //
-// Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, optional TELEGRAM_CHANNEL_ID (VIP),
-// TELEGRAM_VVIP_CHANNEL_ID, TELEGRAM_PUBLIC_CHANNEL_ID (finished results only). VVIP never goes to the VIP channel.
+// Private channels: the owner adds the bot as admin to a channel named "... VIP" or "... VVIP"; it registers itself.
+// People ask to join, and the bot lets in only linked accounts with that plan. Signals go to the channels once
+// telegram_mode is 'channel' (ha_private.settings); before that they go to each member's chat.
+//
+// Secrets: TELEGRAM_BOT_TOKEN, TELEGRAM_WEBHOOK_SECRET, optional TELEGRAM_PUBLIC_CHANNEL_ID (finished results only).
 
 declare const Deno: { env: { get(name: string): string | undefined }; serve(h: (req: Request) => Response | Promise<Response>): void };
 
 const env = (name: string) => Deno.env.get(name) ?? "";
 const SUPABASE_URL = env("SUPABASE_URL"), SERVICE_KEY = env("SUPABASE_SERVICE_ROLE_KEY");
 const BOT_TOKEN = env("TELEGRAM_BOT_TOKEN"), WEBHOOK_SECRET = env("TELEGRAM_WEBHOOK_SECRET");
-const VIP_CHANNEL = env("TELEGRAM_CHANNEL_ID"), VVIP_CHANNEL = env("TELEGRAM_VVIP_CHANNEL_ID"), PUBLIC_CHANNEL = env("TELEGRAM_PUBLIC_CHANNEL_ID");
+const PUBLIC_CHANNEL = env("TELEGRAM_PUBLIC_CHANNEL_ID");
 const APP_URL = env("HIDDENALPHA_APP_URL") || "https://www.hiddenalpha.app";
 
 type Side = "LONG" | "SHORT";
@@ -37,7 +41,11 @@ async function rest(path: string, init: RequestInit = {}) {
   if (!res.ok) throw new Error(`PostgREST ${res.status}: ${(await res.text()).slice(0, 200)}`);
   return res;
 }
-const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => (await rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) })).json() as Promise<T>;
+/** Functions that return nothing answer with an empty body. */
+const rpc = async <T>(fn: string, args: Record<string, unknown> = {}) => {
+  const text = await (await rest(`rpc/${fn}`, { method: "POST", body: JSON.stringify(args) })).text();
+  return (text ? JSON.parse(text) : null) as T;
+};
 const rows = async (query: string) => (await rest(`ha_signals?select=*&source=eq.live&${query}`)).json() as Promise<Signal[]>;
 type Reply = { status: number; body: { ok?: boolean; result?: Record<string, unknown>; description?: string } | null };
 async function telegram(method: string, payload: Record<string, unknown> | FormData): Promise<Reply> {
@@ -73,7 +81,7 @@ async function deliver(chats: (number | string)[], m: Message, secret: string) {
     }
     if (!r?.body?.ok && r?.status !== 403) r = await send(chat, m.text, m.buttons);
     if (r.body?.ok) sent++;
-    else if (r.status === 403 && typeof chat === "number") await rpc("ha_telegram_unlink_chat", { p_chat_id: chat }).catch(() => null);
+    else if (r.status === 403 && typeof chat === "number" && chat > 0) await rpc("ha_telegram_unlink_chat", { p_chat_id: chat }).catch(() => null);
     await wait(40); // stay under Telegram's 30 messages per second
   }
   return sent;
@@ -173,7 +181,18 @@ export function sizeText(s: Signal, capital: number): string {
   return `🧮 ${coin(s)}, modal ${usd(capital)}\nPosisi ${usd(size)} (${qty.toLocaleString("en-US", { maximumSignificantDigits: 4 })} ${coin(s)})\nLeverage minimal ${lev}x\nKalau kena stop: rugi ${usd(risk)} (1%)`;
 }
 
+/** In a channel everyone shares the buttons, so the popup lists a few account sizes at once. */
+export function sizeTable(s: Signal): string {
+  const times = 1 / riskPct(s), lev = Math.max(1, Math.ceil(times)), max = maxLeverage(s);
+  if (lev > max) return `Stop terlalu dekat: risiko 1% butuh leverage di atas ${max}x. Kecilkan risikonya.`;
+  const usd = (v: number) => `$${v.toLocaleString("en-US", { maximumFractionDigits: v < 100 ? 1 : 0 })}`;
+  return [`🧮 ${coin(s)}, risiko 1%, leverage min ${lev}x`, ...[100, 500, 1000, 5000, 10000].map(c => `Modal ${usd(c)} → posisi ${usd(c * times)}`)].join("\n");
+}
+
 // ---------- who gets what ----------
+type Tier = "vip" | "vvip";
+type Config = { mode: string; channel_vip?: string; channel_vvip?: string; invite_vip?: string; invite_vvip?: string };
+const config = () => rpc<Config>("ha_telegram_config");
 const chatsOf = async (vvip: boolean) => (await rpc<{ chat_id: number }[]>("ha_telegram_recipients_tier", { p_tier: vvip ? "vvip" : "vip" })).map(x => x.chat_id);
 const admins = async () => (await rpc<{ chat_id: number }[]>("ha_admin_telegram_chats")).map(x => x.chat_id);
 async function levelOf(chat: number) {
@@ -195,8 +214,10 @@ async function prices(symbols: string[]) {
 }
 
 // ---------- Telegram updates ----------
+type Rights = { status?: string; can_post_messages?: boolean; can_invite_users?: boolean; can_restrict_members?: boolean };
 type Update = {
-  channel_post?: { chat?: Chat }; my_chat_member?: { chat?: Chat };
+  chat_join_request?: { chat: Chat; from: { id: number }; user_chat_id: number };
+  my_chat_member?: { chat?: Chat; from?: { id: number }; new_chat_member?: Rights };
   message?: { chat?: Chat; from?: { username?: string }; text?: string };
   callback_query?: { id: string; data?: string; from: { id: number }; message?: { message_id: number; chat: Chat } };
 };
@@ -214,6 +235,7 @@ async function onButton(q: NonNullable<Update["callback_query"]>) {
     return popup(p === undefined && ["OPEN", "PENDING"].includes(s.status) ? "Harga belum tersedia, coba lagi sebentar." : statusText(s, p ?? 0));
   }
   if (action === "sz" && amount) return popup(sizeText(s, Number(amount)));
+  if (action === "sz" && q.message?.chat.type !== "private") return popup(sizeTable(s));
   if (action === "sz" || action === "bk") {
     const base = compose(s, "open").buttons;
     if (q.message) await telegram("editMessageReplyMarkup", { chat_id: q.message.chat.id, message_id: q.message.message_id, reply_markup: { inline_keyboard: action === "bk" ? base
@@ -223,10 +245,67 @@ async function onButton(q: NonNullable<Update["callback_query"]>) {
   return popup("Tombol ini sudah tidak berlaku.");
 }
 
+const invitation = (tier: Tier, link: string): [string, Button[][]] => [
+  `${tier === "vvip" ? "👑" : "⭐"} <b>Channel ${tier.toUpperCase()} kamu sudah siap</b>\n\nSemua sinyal dan update posisi masuk ke sana. Tekan tombol di bawah, lalu <b>Request to Join</b>. Kamu langsung diterima otomatis.`,
+  [[{ text: `Masuk channel ${tier.toUpperCase()}`, url: link }]]];
+async function invite(chat: number, tier: Tier, c: Config) {
+  const link = c[`invite_${tier}`];
+  if (!link) return false;
+  const r = await send(chat, ...invitation(tier, link));
+  if (r.body?.ok) await rpc("ha_telegram_channel_mark", { p_chat: chat, p_tier: tier, p_event: "invited" });
+  return Boolean(r.body?.ok);
+}
+
+/** The bot was added to a channel. Only an admin of Hidden Alpha can connect one. */
+async function onChannel(m: NonNullable<Update["my_chat_member"]>) {
+  const owner = m.from?.id, chat = m.chat, me = m.new_chat_member;
+  if (!owner || !chat || me?.status !== "administrator" || !(await admins()).includes(owner)) return;
+  const name = chat.title ?? "", tier: Tier | null = /vvip/i.test(name) ? "vvip" : /vip/i.test(name) ? "vip" : null;
+  if (!tier) return send(owner, `Channel <b>${esc(name)}</b> belum tersambung: namanya harus mengandung VIP atau VVIP.`);
+  const lacking = [me.can_post_messages ? "" : "Post Messages", me.can_invite_users ? "" : "Add Subscribers"].filter(Boolean);
+  if (lacking.length) return send(owner, `Channel <b>${esc(name)}</b> belum tersambung. Aktifkan izin bot: ${lacking.join(", ")}.`);
+  const link = await telegram("createChatInviteLink", { chat_id: chat.id, name: "Member Hidden Alpha", creates_join_request: true });
+  const url = link.body?.result?.invite_link;
+  if (typeof url !== "string") return send(owner, `Channel <b>${esc(name)}</b> belum tersambung: ${esc(link.body?.description ?? "link masuk gagal dibuat")}.`);
+  await rpc("ha_telegram_set_channel", { p_tier: tier, p_chat: chat.id, p_link: url });
+  return send(owner, `✅ Channel <b>${esc(name)}</b> tersambung sebagai <b>${tier.toUpperCase()}</b>.${me.can_restrict_members ? "" : "\n\n⚠️ Bot belum punya izin mengeluarkan member."}`);
+}
+
+async function onJoin(j: NonNullable<Update["chat_join_request"]>) {
+  const c = await config(), id = String(j.chat.id), tier: Tier | null = id === c.channel_vvip ? "vvip" : id === c.channel_vip ? "vip" : null;
+  if (!tier) return;
+  const ok = await levelOf(j.from.id) >= (tier === "vvip" ? 2 : 1);
+  const r = await telegram(ok ? "approveChatJoinRequest" : "declineChatJoinRequest", { chat_id: j.chat.id, user_id: j.from.id });
+  if (ok && r.body?.ok) return rpc("ha_telegram_channel_mark", { p_chat: j.from.id, p_tier: tier, p_event: "joined" });
+  if (!ok) return send(j.user_chat_id, `Channel ${tier.toUpperCase()} hanya untuk member ${tier.toUpperCase()}. Hubungkan akun Hidden Alpha kamu dulu di halaman Akun.`,
+    [[{ text: "Buka halaman Akun", url: `${APP_URL}/account` }], [{ text: "Lihat paket", url: `${APP_URL}/billing` }]]);
+}
+
+/** Hourly: invite members who gained a plan, remove those whose plan ended. */
+async function sweep() {
+  const c = await config();
+  if (c.mode !== "channel") return { sent: 0, skipped: "mode dm" };
+  let invited = 0, removed = 0;
+  for (const p of await rpc<{ chat_id: number; tier: Tier; action: string }[]>("ha_telegram_channel_plan")) {
+    if (p.action === "invite") { if (await invite(p.chat_id, p.tier, c)) invited++; }
+    else {
+      const channel = c[`channel_${p.tier}`];
+      if (!channel) continue;
+      // Ban then unban: the person leaves now and can join again after renewing.
+      const r = await telegram("banChatMember", { chat_id: channel, user_id: p.chat_id });
+      if (!r.body?.ok) { console.error("remove failed", r.body?.description); continue; }
+      await telegram("unbanChatMember", { chat_id: channel, user_id: p.chat_id, only_if_banned: true });
+      await rpc("ha_telegram_channel_mark", { p_chat: p.chat_id, p_tier: p.tier, p_event: "removed" });
+      removed++;
+    }
+    await wait(60);
+  }
+  return { invited, removed };
+}
+
 async function onUpdate(u: Update) {
-  // Channel ids are logged so the owner can fill in the channel secrets.
-  const ch = (u.channel_post ?? u.my_chat_member)?.chat;
-  if (ch?.type === "channel") console.log("telegram channel", JSON.stringify({ id: ch.id, title: ch.title, username: ch.username ?? null }));
+  if (u.my_chat_member?.chat?.type === "channel") return onChannel(u.my_chat_member);
+  if (u.chat_join_request) return onJoin(u.chat_join_request);
   if (u.callback_query) return onButton(u.callback_query);
   const chat = u.message?.chat, text = (u.message?.text ?? "").trim();
   if (!chat?.id || chat.type !== "private") return;
@@ -235,16 +314,27 @@ async function onUpdate(u: Update) {
     const account = [[{ text: "Buka halaman Akun", url: `${APP_URL}/account` }]];
     if (!/^[a-f0-9]{24}$/.test(code)) return send(chat.id, "👋 Halo! Untuk menerima sinyal, buka <b>Akun</b> di Hidden Alpha lalu tekan <b>Hubungkan Telegram</b>.", account);
     const linked = await rpc<string>("ha_telegram_redeem", { p_code: code, p_chat_id: chat.id, p_username: u.message?.from?.username ?? null });
-    return linked === "linked"
-      ? send(chat.id, `✅ <b>Terhubung!</b>\n\nKamu akan menerima sinyal baru, update posisi, dan hasilnya sesuai paketmu.\nKetik /stop untuk berhenti.`)
-      : send(chat.id, "Link ini sudah kedaluwarsa atau sudah dipakai. Buat link baru di halaman Akun.", account);
+    if (linked === "linked") {
+      const c = await config();
+      if (c.mode !== "channel") return send(chat.id, "✅ <b>Terhubung!</b>\n\nKamu akan menerima sinyal baru, update posisi, dan hasilnya sesuai paketmu.\nKetik /stop untuk berhenti.");
+      const level = await levelOf(chat.id);
+      if (!level) return send(chat.id, "✅ <b>Terhubung!</b>\n\nChannel sinyal terbuka begitu paket VIP atau VVIP kamu aktif. Link masuknya dikirim ke sini.", [[{ text: "Lihat paket", url: `${APP_URL}/billing` }]]);
+      await send(chat.id, "✅ <b>Terhubung!</b>");
+      return invite(chat.id, level === 2 ? "vvip" : "vip", c);
+    }
+    return send(chat.id, "Link ini sudah kedaluwarsa atau sudah dipakai. Buat link baru di halaman Akun.", account);
   }
   if (text === "/stop") { await rpc("ha_telegram_unlink_chat", { p_chat_id: chat.id }); return send(chat.id, "🔕 Alert dihentikan. Hubungkan lagi kapan saja dari halaman Akun."); }
   return send(chat.id, "Ketik /stop untuk berhenti menerima alert.");
 }
 
 // ---------- database events ----------
-const channelsFor = (s: Signal, closed: boolean) => [isVvip(s) ? VVIP_CHANNEL : VIP_CHANNEL, closed ? PUBLIC_CHANNEL : ""].filter(Boolean);
+/** VIP signals go to both channels, VVIP signals only to the VVIP channel. */
+export const channelsOf = (c: Config, vvip: boolean) => [vvip ? "" : c.channel_vip, c.channel_vvip].filter((x): x is string => Boolean(x));
+async function targets(vvip: boolean, closed = false): Promise<(number | string)[]> {
+  const c = await config(), channels = channelsOf(c, vvip);
+  return [...(c.mode === "channel" && channels.length ? channels : await chatsOf(vvip)), ...(closed && PUBLIC_CHANNEL ? [PUBLIC_CHANNEL] : [])];
+}
 async function onBatch(ids: string[], secret: string) {
   const safe = ids.filter(id => /^[0-9a-f-]{36}$/i.test(id));
   if (!safe.length) return { sent: 0 };
@@ -252,7 +342,7 @@ async function onBatch(ids: string[], secret: string) {
   let sent = 0;
   for (const vvip of [false, true]) {
     const list = fresh.filter(s => isVvip(s) === vvip).sort((a, b) => a.symbol.localeCompare(b.symbol));
-    if (list.length) sent += await deliver([...channelsFor(list[0], false), ...await chatsOf(vvip)], composeBatch(list), secret);
+    if (list.length) sent += await deliver(await targets(vvip), composeBatch(list), secret);
   }
   return { sent, count: fresh.length };
 }
@@ -260,7 +350,7 @@ async function onSignal(type: string, id: string, secret: string) {
   const [s] = await rows(`id=eq.${encodeURIComponent(id)}`);
   if (!s) return { sent: 0 };
   const kind: Kind | undefined = type === "closed" ? closedKind(s) : ({ opened: "open", tp1: "tp1", breakeven: "be", expired: "expired" } as Record<string, Kind>)[type];
-  return kind ? { sent: await deliver([...channelsFor(s, type === "closed"), ...await chatsOf(isVvip(s))], compose(s, kind), secret) } : { sent: 0 };
+  return kind ? { sent: await deliver(await targets(isVvip(s), type === "closed"), compose(s, kind), secret) } : { sent: 0 };
 }
 /** Private Analyst: forward a chat message to the other side's Telegram. */
 async function onChat(id: string) {
@@ -274,9 +364,10 @@ async function onChat(id: string) {
 }
 
 /** One example of every message, built from real signals, to the admin's own chat only. */
-async function demo(secret: string) {
-  const chats = await admins();
-  if (!chats.length) return { sent: 0, error: "Admin belum menghubungkan Telegram" };
+async function demo(secret: string, toChannels: boolean) {
+  const own = await admins(), c = await config();
+  const to = (vvip: boolean) => toChannels ? channelsOf(c, vvip) : own;
+  if (!to(true).length) return { sent: 0, error: toChannels ? "Channel belum tersambung" : "Admin belum menghubungkan Telegram" };
   const last = async (q: string) => (await rows(`${q}&order=signal_at.desc&limit=1`))[0];
   const half = await last("engine=eq.swing-4h&partial_price=not.is.null&exit_reason=eq.trail&result_r=gt.1"), open = await last("tier=eq.vip&engine=eq.swing-4h&status=eq.OPEN");
   const plan: [Signal | undefined, Kind, string][] = [
@@ -291,11 +382,11 @@ async function demo(secret: string) {
   const tag = (m: Message, label: string) => ({ ...m, text: `🧪 <i>TES: ${label}</i>\n\n${m.text}` });
   for (const [s, kind, label] of plan) {
     if (!s) { skipped.push(label); continue; }
-    sent += await deliver(chats, tag(compose({ ...s, valid_until: kind === "new" ? new Date(Date.now() + 12 * 36e5).toISOString() : s.valid_until }, kind), label), secret);
+    sent += await deliver(to(isVvip(s)), tag(compose({ ...s, valid_until: kind === "new" ? new Date(Date.now() + 12 * 36e5).toISOString() : s.valid_until }, kind), label), secret);
     await wait(300);
   }
   const batch = await rows("tier=eq.vip&engine=eq.swing-4h&order=signal_at.desc&limit=3");
-  if (batch.length > 1) sent += await deliver(chats, tag(composeBatch(batch), "Beberapa sinyal sekaligus"), secret);
+  if (batch.length > 1) sent += await deliver(to(false), tag(composeBatch(batch), "Beberapa sinyal sekaligus"), secret);
   return { sent, skipped };
 }
 
@@ -310,15 +401,15 @@ Deno.serve(async req => {
   }
   const secret = req.headers.get("x-cron-secret") ?? "";
   if (secret.length < 32 || await rpc<boolean>("ha_verify_cron_secret", { p_secret: secret }).catch(() => false) !== true) return Response.json({ ok: false }, { status: 401 });
-  const b = await req.json().catch(() => ({})) as { action?: string; type?: string; id?: string; ids?: unknown[] };
+  const b = await req.json().catch(() => ({})) as { action?: string; to?: string; type?: string; id?: string; ids?: unknown[] };
   try {
     if (b.action === "setup") {
       if (WEBHOOK_SECRET.length < 32) return Response.json({ ok: false, error: "TELEGRAM_WEBHOOK_SECRET must be at least 32 characters" }, { status: 400 });
-      const r = await telegram("setWebhook", { url: `${SUPABASE_URL}/functions/v1/telegram-bot`, secret_token: WEBHOOK_SECRET, allowed_updates: ["message", "channel_post", "my_chat_member", "callback_query"] });
+      const r = await telegram("setWebhook", { url: `${SUPABASE_URL}/functions/v1/telegram-bot`, secret_token: WEBHOOK_SECRET, allowed_updates: ["message", "my_chat_member", "callback_query", "chat_join_request"] });
       const me = await telegram("getMe", {});
       return Response.json({ ok: Boolean(r.body?.ok), webhook: r.body?.description, username: me.body?.result?.username ?? null });
     }
-    const out = b.action === "demo" ? await demo(secret)
+    const out = b.action === "demo" ? await demo(secret, b.to === "channels") : b.action === "sweep" ? await sweep()
       : b.type === "new-batch" && Array.isArray(b.ids) ? await onBatch(b.ids.filter((x): x is string => typeof x === "string"), secret)
       : typeof b.id !== "string" ? null : b.type === "chat" ? await onChat(b.id) : await onSignal(b.type ?? "", b.id, secret);
     return out ? Response.json({ ok: true, ...out }) : Response.json({ ok: false, error: "bad request" }, { status: 400 });
