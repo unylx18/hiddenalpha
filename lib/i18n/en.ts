@@ -454,6 +454,7 @@ export const enDict = {
     metaDescription: "Every finished Hidden Alpha signal: entry, stop loss, target, the dollar result and the time.",
     title: "Track record",
     lede: "Every finished signal (win, loss, or time stop), the same closed rows as the Signal page: exit price, exit time, and the result in R and dollars. Signals that are still open, and ones that never filled, are not included.",
+    simNote: (from: string, to: string) => `Signals from ${from} to ${to} are simulated on past price data. Everything after that is live.`,
     categoriesLead: "Three signal categories, recorded separately.",
     categoriesBody: "Every crypto signal counts as one track record; Gold XAU is separate.",
     unavailable: "The track record could not be loaded. Try again in a moment.",

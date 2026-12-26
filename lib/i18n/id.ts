@@ -453,6 +453,7 @@ export const idDict = {
     metaDescription: "Setiap sinyal Hidden Alpha yang sudah selesai: entry, stop loss, target, hasil dalam dolar dan waktunya.",
     title: "Track record",
     lede: "Setiap sinyal yang sudah selesai (menang, kalah, atau waktu habis), sama dengan baris tertutup di halaman Sinyal: harga keluar, waktu keluar, hasil dalam R dan dolar. Sinyal yang masih berjalan, dan yang tidak tereksekusi, tidak masuk ke sini.",
+    simNote: (from: string, to: string) => `Sinyal ${from} – ${to} adalah simulasi dari data harga lama. Setelah itu sinyal live.`,
     categoriesLead: "Tiga kategori sinyal, dicatat terpisah.",
     categoriesBody: "Semua sinyal crypto dihitung sebagai satu track record, Gold XAU terpisah.",
     unavailable: "Data track record sedang tidak bisa dimuat. Coba lagi sebentar lagi.",
